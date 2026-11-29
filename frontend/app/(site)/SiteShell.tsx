@@ -89,6 +89,7 @@ function Header() {
       ...page(onSchedule(role) || perms.approveTimeOff, '/time-off', 'Time off'),
       ...page(perms.approveTimeOff, '/time-off/calendar', 'Time off calendar'),
       ...page(onSchedule(role) || isOwner, '/paid-time-off', 'Paid Time Off'),
+      ...page(perms.callIns, '/call-ins', 'Call ins'),
     ] },
     { label: 'Training', items: [
       ...page(isStaff, '/videos', 'Videos'),
@@ -259,6 +260,7 @@ function Gate({ children }: { children: React.ReactNode }) {
   const needsTodos = pathname.startsWith('/todos');
   const needsPayrollNotes = pathname.startsWith('/payroll-notes');
   const needsPayroll = pathname === '/payroll' || pathname.startsWith('/payroll/');
+  const needsCallIns = pathname.startsWith('/call-ins');
   // Schedule access follows the owner's Settings.
   const needsScheduleView = pathname.startsWith('/schedule');
   const needsScheduleEdit = pathname.startsWith('/schedule/edit');
@@ -273,6 +275,7 @@ function Gate({ children }: { children: React.ReactNode }) {
     || (needsTodos && !hasTodos(user.roles))
     || (needsPayrollNotes && !perms.payrollNotes)
     || (needsPayroll && !perms.viewPayroll)
+    || (needsCallIns && !perms.callIns)
     || (needsScheduleView && !seesSchedule(perms))
     || (needsScheduleEdit && !perms.editSchedule && !perms.approveSchedule));
 

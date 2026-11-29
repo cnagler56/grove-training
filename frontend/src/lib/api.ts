@@ -215,6 +215,25 @@ export interface MyPermissions {
   viewPayroll: boolean;
   /** The monthly goals card on Home. */
   viewGoals: boolean;
+  /** The Call ins tab, and call ins on Team profiles. */
+  callIns: boolean;
+}
+
+/** An employee called in on a day. */
+export interface CallInView {
+  id: number;
+  userId: number;
+  name: string;
+  date: string;
+  note: string | null;
+  loggedByName: string | null;
+  loggedAt: string | null;
+}
+
+/** The Call ins tab: who can be picked, and the call ins (newest first). */
+export interface CallIns {
+  people: Person[];
+  callIns: CallInView[];
 }
 
 export interface TeamComment {
@@ -362,7 +381,7 @@ export interface VacationPayQueue {
   approved: VacationPayRequest[];
 }
 
-export type PermissionKey = 'VIEW_SCHEDULE' | 'EDIT_SCHEDULE' | 'APPROVE_SCHEDULE' | 'APPROVE_TIME_OFF' | 'POST_UPDATES'
+export type PermissionKey = 'VIEW_SCHEDULE' | 'EDIT_SCHEDULE' | 'APPROVE_SCHEDULE' | 'APPROVE_TIME_OFF' | 'CALL_INS' | 'POST_UPDATES'
   | 'PAYROLL_NOTES' | 'VIEW_PAYROLL' | 'TIMECARD_ALERTS' | 'VIEW_GOALS';
 
 /** A month's goals; null = no goal for that one. */
@@ -1091,6 +1110,10 @@ export const api = {
   salesSummaryRecipients: () => send<SummaryRecipient[]>('/api/owner/daily-sales/recipients'),
   setSalesSummaryRecipient: (userId: number, on: boolean) =>
     send<SummaryRecipient[]>('/api/owner/daily-sales/recipients', 'PUT', { userId, on }),
+  callIns: (userId?: number) => send<CallIns>(`/api/call-ins${userId ? `?userId=${userId}` : ''}`),
+  addCallIn: (userId: number, date: string, note: string) =>
+    send<CallInView>('/api/call-ins', 'POST', { userId, date, note: note.trim() || null }),
+  deleteCallIn: (id: number) => send<void>(`/api/call-ins/${id}`, 'DELETE'),
   modCandidates: () => send<ModCandidate[]>('/api/owner/manager-on-duty'),
   setModCandidate: (userId: number, on: boolean) =>
     send<ModCandidate[]>('/api/owner/manager-on-duty', 'PUT', { userId, on }),

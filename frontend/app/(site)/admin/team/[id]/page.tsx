@@ -8,6 +8,7 @@ import { canManage, canManageSite, roleOptions, roleBadgeClass, roleLabel } from
 import { displayPhone, employeeName, formatDate, formatPhone, tenure } from '@/src/lib/format';
 import { useUser } from '@/src/lib/UserContext';
 import DateField from '@/src/components/DateField';
+import CallInsCard from '@/src/components/CallInsCard';
 import { useDialogs } from '@/src/components/Dialogs';
 
 const today = () => new Date().toLocaleDateString('en-CA'); // "YYYY-MM-DD" in local time
@@ -15,7 +16,7 @@ const today = () => new Date().toLocaleDateString('en-CA'); // "YYYY-MM-DD" in l
 export default function EmployeePage() {
   const { id } = useParams<{ id: string }>();
   const userId = Number(id);
-  const { user } = useUser();
+  const { user, perms } = useUser();
   const router = useRouter();
   const dialogs = useDialogs();
   const self = user?.userId === userId;
@@ -250,6 +251,13 @@ export default function EmployeePage() {
               )}
             </div>
           </section>
+        )}
+
+        {/* Only for people the owner lets track call ins (Settings). */}
+        {perms.callIns && (
+          <div className="lg:col-span-2">
+            <CallInsCard userId={userId} name={employeeName(member)} />
+          </div>
         )}
       </div>
     </div>

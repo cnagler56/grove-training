@@ -25,6 +25,7 @@ import com.grove.Domain.Dtos.TeamMemberUpdate;
 import com.grove.Domain.LoginDTO;
 import com.grove.Domain.Role;
 import com.grove.Domain.User;
+import com.grove.Repository.CallInRepository;
 import com.grove.Repository.ContestEntryRepository;
 import com.grove.Repository.ManagerOnDutyRepository;
 import com.grove.Repository.ShiftRepository;
@@ -68,6 +69,7 @@ public class UserService {
 	private final ContestEntryRepository contestEntryRepo;
 	private final UserNotificationRepository notificationRepo;
 	private final ManagerOnDutyRepository modRepo;
+	private final CallInRepository callInRepo;
 	private final PasswordEncoder passwordEncoder;
 	private final String signupCode;
 	private final Set<String> adminEmails;
@@ -78,7 +80,8 @@ public class UserService {
 			PayrollNoteRepository payrollNoteRepo,
 			ScheduleNoteRepository scheduleNoteRepo, TeamPostLikeRepository teamLikeRepo,
 			PushSubscriptionRepository pushRepo, TodoAssignmentRepository todoRepo, ContestEntryRepository contestEntryRepo,
-			UserNotificationRepository notificationRepo, ManagerOnDutyRepository modRepo, PasswordEncoder passwordEncoder,
+			UserNotificationRepository notificationRepo, ManagerOnDutyRepository modRepo, CallInRepository callInRepo,
+			PasswordEncoder passwordEncoder,
 			@Value("${app.signup-code:}") String signupCode,
 			@Value("${app.admin-emails:}") String adminEmails) {
 		this.userRepo = userRepo;
@@ -96,6 +99,7 @@ public class UserService {
 		this.contestEntryRepo = contestEntryRepo;
 		this.notificationRepo = notificationRepo;
 		this.modRepo = modRepo;
+		this.callInRepo = callInRepo;
 		this.passwordEncoder = passwordEncoder;
 		this.signupCode = signupCode.trim();
 		this.adminEmails = Arrays.stream(adminEmails.split(","))
@@ -255,6 +259,7 @@ public class UserService {
 		completionRepo.deleteByUserId(user.getUserId());
 		shiftRepo.deleteByUserId(user.getUserId());
 		modRepo.deleteByUserId(user.getUserId());
+		callInRepo.deleteByUserId(user.getUserId());
 		assignmentRepo.deleteByUserId(user.getUserId());
 		timeOffRepo.deleteByUserId(user.getUserId());
 		vacationPayRepo.deleteByUserId(user.getUserId());

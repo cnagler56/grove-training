@@ -72,7 +72,8 @@ export default function TeamPage() {
               <tr key={m.userId} className="hover:bg-[var(--surface-2)]">
                 <td className="px-4 py-3">
                   <div className="font-bold">
-                    {employeeName(m)}
+                    {/* Opens their profile: details, and call ins for people allowed to see them. */}
+                    <Link href={`/admin/team/${m.userId}`} className="hover:underline">{employeeName(m)}</Link>
                     {m.userId === user?.userId && <span className="font-normal opacity-60"> (you)</span>}
                     {m.inactiveSince && (
                       <span className="ml-2 rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-xs font-bold opacity-80"
