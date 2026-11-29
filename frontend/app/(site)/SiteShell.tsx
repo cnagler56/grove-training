@@ -37,7 +37,10 @@ function Count({ n, label, tone = 'accent' }: { n: number; label: string; tone?:
 
 /** Pages with wide tables and card grids get a wider layout (header included, so it lines up). */
 const WIDE_PAGES = ['/payroll', '/my-week', '/admin/stats', '/schedule/edit', '/time-off/calendar'];
-const pageWidth = (pathname: string) => (WIDE_PAGES.some((p) => pathname.startsWith(p)) ? 'max-w-7xl' : 'max-w-5xl');
+/** A Team profile, e.g. /admin/team/12: wide for its Every week table. */
+const PROFILE = /^\/admin\/team\/\d+/;
+const pageWidth = (pathname: string) =>
+  (WIDE_PAGES.some((p) => pathname.startsWith(p)) || PROFILE.test(pathname) ? 'max-w-7xl' : 'max-w-5xl');
 
 const hasMyWeek = (r: string | undefined) => !!r && !['CUSTOMER', 'OWNER', 'RECEPTIONIST'].includes(r);
 

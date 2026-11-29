@@ -22,23 +22,23 @@ export default function EveryWeekTable({ weeks, picked, onPick }: {
 
   return (
     <table className="mt-3 w-full text-left text-sm">
-      <thead className="border-b border-[var(--border)] text-xs uppercase tracking-wide opacity-60">
+      <thead className="whitespace-nowrap border-b border-[var(--border)] text-xs uppercase tracking-wide opacity-60">
         <tr>
-          <th className="px-5 py-2 font-semibold">Week of</th>
-          {showCounts && <th className="px-3 py-2 text-right font-semibold">Services</th>}
-          {showCounts && <th className="px-3 py-2 text-right font-semibold">Clients</th>}
-          {showServices && <th className="px-3 py-2 text-right font-semibold">Colors</th>}
-          {showServices && <th className="px-3 py-2 text-right font-semibold">Treatments</th>}
-          {showServices && <th className="px-3 py-2 text-right font-semibold">Waxes</th>}
-          <th className="px-3 py-2 text-right font-semibold">Service</th>
-          <th className="px-3 py-2 text-right font-semibold">Retail</th>
-          <th className="px-3 py-2 text-right font-semibold">Per guest</th>
-          <th className="px-3 py-2 text-right font-semibold">PPH</th>
-          {showPay && <th className="px-3 py-2 text-right font-semibold">Rate</th>}
-          {showTips && <th className="px-3 py-2 text-right font-semibold">Tips</th>}
-          {showTips && <th className="px-3 py-2 text-right font-semibold">Tips/hr</th>}
-          {showPay && showTips && <th className="px-3 py-2 text-right font-semibold">Total/hr</th>}
-          <th className="px-5 py-2 text-right font-semibold">Hours</th>
+          <th className="px-4 py-2 font-semibold">Week of</th>
+          {showCounts && <th className="px-2 py-2 text-right font-semibold">Services</th>}
+          {showCounts && <th className="px-2 py-2 text-right font-semibold">Clients</th>}
+          {showServices && <th className="px-2 py-2 text-right font-semibold">Colors</th>}
+          {showServices && <th className="px-2 py-2 text-right font-semibold">Treatments</th>}
+          {showServices && <th className="px-2 py-2 text-right font-semibold">Waxes</th>}
+          <th className="px-2 py-2 text-right font-semibold">Service</th>
+          <th className="px-2 py-2 text-right font-semibold">Retail</th>
+          <th className="px-2 py-2 text-right font-semibold">Per guest</th>
+          <th className="px-2 py-2 text-right font-semibold">PPH</th>
+          {showPay && <th className="px-2 py-2 text-right font-semibold">Rate</th>}
+          {showTips && <th className="px-2 py-2 text-right font-semibold">Tips</th>}
+          {showTips && <th className="px-2 py-2 text-right font-semibold">Tips/hr</th>}
+          {showPay && showTips && <th className="px-2 py-2 text-right font-semibold">Total/hr</th>}
+          <th className="px-4 py-2 text-right font-semibold">Hours</th>
         </tr>
       </thead>
       <tbody className="divide-y divide-[var(--border)]">
@@ -50,23 +50,23 @@ export default function EveryWeekTable({ weeks, picked, onPick }: {
               ? `cursor-pointer ${i === picked ? 'bg-[var(--accent-soft)] font-semibold' : 'hover:bg-[var(--surface-2)]'}`
               : ''}
           >
-            <td className="whitespace-nowrap px-5 py-2">{weekRangeLabel(w.weekStart)}</td>
-            {showCounts && <td className="px-3 py-2 text-right">{w.services ?? ''}</td>}
-            {showCounts && <td className="px-3 py-2 text-right">{w.clients ?? ''}</td>}
-            {showServices && <td className="px-3 py-2 text-right">{w.colors ?? ''}</td>}
-            {showServices && <td className="px-3 py-2 text-right">{w.treatments ?? ''}</td>}
-            {showServices && <td className="px-3 py-2 text-right">{w.waxes ?? ''}</td>}
-            <td className="px-3 py-2 text-right">{money(w.serviceSales)}</td>
-            <td className="px-3 py-2 text-right">{money(w.retailSales)}</td>
-            <td className="px-3 py-2 text-right">{moneyCents(w.productPerGuest)}</td>
-            <td className="px-3 py-2 text-right">{w.floorHours > 0 ? moneyCents(w.pph) : ''}</td>
-            {showPay && <td className="px-3 py-2 text-right">{w.payRate === null ? '' : moneyCents(w.payRate)}</td>}
-            {showTips && <td className="px-3 py-2 text-right">{w.tips === null ? '' : money(w.tips)}</td>}
-            {showTips && <td className="px-3 py-2 text-right">{w.tipsPerHour === null ? '' : moneyCents(w.tipsPerHour)}</td>}
+            <td className="whitespace-nowrap px-4 py-2">{weekRangeLabel(w.weekStart)}</td>
+            {showCounts && <td className="px-2 py-2 text-right">{w.services ?? ''}</td>}
+            {showCounts && <td className="px-2 py-2 text-right">{w.clients ?? ''}</td>}
+            {showServices && <td className="px-2 py-2 text-right">{w.colors ?? ''}</td>}
+            {showServices && <td className="px-2 py-2 text-right">{w.treatments ?? ''}</td>}
+            {showServices && <td className="px-2 py-2 text-right">{w.waxes ?? ''}</td>}
+            <td className="px-2 py-2 text-right">{money(w.serviceSales)}</td>
+            <td className="px-2 py-2 text-right">{money(w.retailSales)}</td>
+            <td className="px-2 py-2 text-right">{moneyCents(w.productPerGuest)}</td>
+            <td className="px-2 py-2 text-right">{w.floorHours > 0 ? moneyCents(w.pph) : ''}</td>
+            {showPay && <td className="px-2 py-2 text-right">{w.payRate === null ? '' : moneyCents(w.payRate)}</td>}
+            {showTips && <td className="px-2 py-2 text-right">{w.tips === null ? '' : money(w.tips)}</td>}
+            {showTips && <td className="px-2 py-2 text-right">{w.tipsPerHour === null ? '' : moneyCents(w.tipsPerHour)}</td>}
             {showPay && showTips && (
-              <td className="px-3 py-2 text-right font-semibold">{w.totalPerHour === null ? '' : moneyCents(w.totalPerHour)}</td>
+              <td className="px-2 py-2 text-right font-semibold">{w.totalPerHour === null ? '' : moneyCents(w.totalPerHour)}</td>
             )}
-            <td className="px-5 py-2 text-right">{hours(w.floorHours)}</td>
+            <td className="px-4 py-2 text-right">{hours(w.floorHours)}</td>
           </tr>
         ))}
       </tbody>
