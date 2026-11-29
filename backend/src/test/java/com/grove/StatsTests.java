@@ -148,6 +148,20 @@ class StatsTests {
 			.andExpect(jsonPath("$.rows[0].stats.pph").exists())
 			.andExpect(jsonPath("$.rows[0].stats.payRate").doesNotExist())
 			.andExpect(jsonPath("$.rows[0].stats.tips").doesNotExist());
+		// Ava's Team profile shows her My week numbers: with pay for the owner (Payroll tab),
+		// without it for a manager, and not at all to staff.
+		Long avaId = users.findByEmail("ava@grove.test").orElseThrow().getUserId();
+		mvc.perform(get("/api/admin/team/" + avaId + "/weeks").cookie(owner))
+			.andExpect(jsonPath("$.linked").value(true))
+			.andExpect(jsonPath("$.weeks[0].payRate").value(17.00))
+			.andExpect(jsonPath("$.weeks[0].tips").value(99.00))
+			.andExpect(jsonPath("$.weeks[0].totalPerHour").value(20.25));
+		mvc.perform(get("/api/admin/team/" + avaId + "/weeks").cookie(manager))
+			.andExpect(jsonPath("$.weeks[0].pph").value(38.05))
+			.andExpect(jsonPath("$.weeks[0].services").value(44))
+			.andExpect(jsonPath("$.weeks[0].payRate").doesNotExist())
+			.andExpect(jsonPath("$.weeks[0].tips").doesNotExist());
+		mvc.perform(get("/api/admin/team/" + avaId + "/weeks").cookie(ava)).andExpect(status().isForbidden());
 		mvc.perform(get("/api/owner/pay-rules").cookie(manager)).andExpect(status().isForbidden());
 		// Receptionists don't get My week.
 		mvc.perform(get("/api/stats/mine").cookie(desk)).andExpect(status().isForbidden());

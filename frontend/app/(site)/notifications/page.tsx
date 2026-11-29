@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api, type AppNotification } from '@/src/lib/api';
+import { useDialogs } from '@/src/components/Dialogs';
 import { formatDateTime } from '@/src/lib/format';
 
 /** Tells the header to refresh its unread count. */
@@ -10,10 +11,12 @@ const changed = () => window.dispatchEvent(new Event('notifications-changed'));
 
 /**
  * Everything the app has told you over the last 30 days, newest first. Tapping one
- * opens its page; opening that page any other way marks it read too.
+ * opens its page; opening that page any other way marks it read too. You can delete
+ * any of your own, or all of them.
  */
 export default function NotificationsPage() {
   const router = useRouter();
+  const dialogs = useDialogs();
   const [list, setList] = useState<AppNotification[] | null>(null);
   const [unread, setUnread] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -42,6 +45,35 @@ export default function NotificationsPage() {
     }
   }
 
+  async function remove(n: AppNotification) {
+    setError(null);
+    try {
+      await api.deleteNotification(n.id);
+      setList((l) => l && l.filter((x) => x.id !== n.id));
+      if (!n.read) setUnread((u) => Math.max(0, u - 1));
+      changed();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not delete it');
+    }
+  }
+
+  async function removeAll() {
+    if (!(await dialogs.confirm({
+      title: 'Delete all your notifications?',
+      message: 'This empties your Notifications list. It can’t be undone.',
+      confirmLabel: 'Delete all',
+      danger: true,
+    }))) return;
+    setError(null);
+    try {
+      await api.deleteAllNotifications();
+      changed();
+      load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not delete them');
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -49,7 +81,10 @@ export default function NotificationsPage() {
           <h1 className="text-3xl font-extrabold tracking-tight">Notifications</h1>
           <p className="mt-1 text-sm opacity-70">What the app has told you over the last 30 days. Tap one to open it.</p>
         </div>
-        {unread > 0 && <button className="btn-ghost" onClick={() => void readAll()}>Mark all read</button>}
+        <div className="flex flex-wrap gap-2">
+          {unread > 0 && <button className="btn-ghost" onClick={() => void readAll()}>Mark all read</button>}
+          {!!list?.length && <button className="btn-ghost" onClick={() => void removeAll()}>Delete all</button>}
+        </div>
       </div>
 
       {error && <p className="text-sm text-[var(--danger)]">{error}</p>}
@@ -61,9 +96,9 @@ export default function NotificationsPage() {
       ) : (
         <ul className="card divide-y divide-[var(--border)] overflow-hidden">
           {list.map((n) => (
-            <li key={n.id}>
+            <li key={n.id} className={`flex items-stretch ${n.read ? '' : 'bg-[var(--accent-soft)]'}`}>
               <button
-                className={`block w-full px-5 py-3.5 text-left hover:bg-[var(--surface-2)] ${n.read ? '' : 'bg-[var(--accent-soft)]'}`}
+                className="block min-w-0 flex-1 px-5 py-3.5 text-left hover:bg-[var(--surface-2)]"
                 onClick={() => void open(n)}
               >
                 <span className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -74,6 +109,13 @@ export default function NotificationsPage() {
                   <span className="text-xs opacity-60">{formatDateTime(n.createdAt)}</span>
                 </span>
                 {n.body && <span className="mt-0.5 block break-words text-sm opacity-80">{n.body}</span>}
+              </button>
+              <button
+                className="shrink-0 px-4 text-xs font-bold text-[var(--danger)] hover:bg-[var(--surface-2)] hover:underline"
+                aria-label={`Delete "${n.title}"`}
+                onClick={() => void remove(n)}
+              >
+                Delete
               </button>
             </li>
           ))}

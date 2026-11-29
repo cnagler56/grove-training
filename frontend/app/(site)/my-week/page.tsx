@@ -5,6 +5,7 @@ import { api, type MyStats, type StatLine } from '@/src/lib/api';
 import { hours, money, moneyCents } from '@/src/lib/format';
 import { weekRangeLabel } from '@/src/lib/schedule';
 import MonthlyServices from '@/src/components/MonthlyServices';
+import EveryWeekTable from '@/src/components/EveryWeekTable';
 
 /** How many past weeks make up "your average". */
 const AVERAGE_WEEKS = 8;
@@ -66,11 +67,6 @@ export default function MyWeekPage() {
     format: count,
     hint: teamWeek?.[key] != null ? `Whole team: ${count(teamWeek[key])}` : undefined,
   }));
-  const showServices = weeks.some((w) => w.colors !== null);
-  const showPay = weeks.some((w) => w.payRate !== null);
-  const showTips = weeks.some((w) => w.tips !== null);
-  const showCounts = weeks.some((w) => w.services !== null);
-
   return (
     <div className="space-y-6">
       <div>
@@ -104,54 +100,7 @@ export default function MyWeekPage() {
           <section className="card overflow-x-auto">
             <h2 className="px-5 pt-5 text-lg font-extrabold">Every week</h2>
             <p className="px-5 text-xs opacity-60">Pick a week to see it above.</p>
-            <table className="mt-3 w-full text-left text-sm">
-              <thead className="border-b border-[var(--border)] text-xs uppercase tracking-wide opacity-60">
-                <tr>
-                  <th className="px-5 py-2 font-semibold">Week of</th>
-                  {showCounts && <th className="px-3 py-2 text-right font-semibold">Services</th>}
-                  {showCounts && <th className="px-3 py-2 text-right font-semibold">Clients</th>}
-                  {showServices && <th className="px-3 py-2 text-right font-semibold">Colors</th>}
-                  {showServices && <th className="px-3 py-2 text-right font-semibold">Treatments</th>}
-                  {showServices && <th className="px-3 py-2 text-right font-semibold">Waxes</th>}
-                  <th className="px-3 py-2 text-right font-semibold">Service</th>
-                  <th className="px-3 py-2 text-right font-semibold">Retail</th>
-                  <th className="px-3 py-2 text-right font-semibold">Per guest</th>
-                  <th className="px-3 py-2 text-right font-semibold">PPH</th>
-                  {showPay && <th className="px-3 py-2 text-right font-semibold">Rate</th>}
-                  {showTips && <th className="px-3 py-2 text-right font-semibold">Tips</th>}
-                  {showTips && <th className="px-3 py-2 text-right font-semibold">Tips/hr</th>}
-                  {showPay && showTips && <th className="px-3 py-2 text-right font-semibold">Total/hr</th>}
-                  <th className="px-5 py-2 text-right font-semibold">Hours</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border)]">
-                {weeks.map((w, i) => (
-                  <tr
-                    key={w.weekStart}
-                    onClick={() => setPicked(i)}
-                    className={`cursor-pointer ${i === picked ? 'bg-[var(--accent-soft)] font-semibold' : 'hover:bg-[var(--surface-2)]'}`}
-                  >
-                    <td className="whitespace-nowrap px-5 py-2">{weekRangeLabel(w.weekStart)}</td>
-                    {showCounts && <td className="px-3 py-2 text-right">{w.services ?? ''}</td>}
-                    {showCounts && <td className="px-3 py-2 text-right">{w.clients ?? ''}</td>}
-                    {showServices && <td className="px-3 py-2 text-right">{w.colors ?? ''}</td>}
-                    {showServices && <td className="px-3 py-2 text-right">{w.treatments ?? ''}</td>}
-                    {showServices && <td className="px-3 py-2 text-right">{w.waxes ?? ''}</td>}
-                    <td className="px-3 py-2 text-right">{money(w.serviceSales)}</td>
-                    <td className="px-3 py-2 text-right">{money(w.retailSales)}</td>
-                    <td className="px-3 py-2 text-right">{moneyCents(w.productPerGuest)}</td>
-                    <td className="px-3 py-2 text-right">{w.floorHours > 0 ? moneyCents(w.pph) : ''}</td>
-                    {showPay && <td className="px-3 py-2 text-right">{w.payRate === null ? '' : moneyCents(w.payRate)}</td>}
-                    {showTips && <td className="px-3 py-2 text-right">{w.tips === null ? '' : money(w.tips)}</td>}
-                    {showTips && <td className="px-3 py-2 text-right">{w.tipsPerHour === null ? '' : moneyCents(w.tipsPerHour)}</td>}
-                    {showPay && showTips && (
-                      <td className="px-3 py-2 text-right font-semibold">{w.totalPerHour === null ? '' : moneyCents(w.totalPerHour)}</td>
-                    )}
-                    <td className="px-5 py-2 text-right">{hours(w.floorHours)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <EveryWeekTable weeks={weeks} picked={picked} onPick={setPicked} />
           </section>
         </>
       )}

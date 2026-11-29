@@ -91,6 +91,20 @@ public class NotificationService {
 		notifications.markAllRead(viewer.getUserId(), LocalDateTime.now(zone));
 	}
 
+	/** Delete one of your own from the list. */
+	@Transactional
+	public void delete(User viewer, Long id) {
+		if (notifications.deleteOwn(id, viewer.getUserId()) == 0) {
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Notification not found");
+		}
+	}
+
+	/** Empty your own list. */
+	@Transactional
+	public void deleteAll(User viewer) {
+		notifications.deleteByUserId(viewer.getUserId());
+	}
+
 	/**
 	 * You opened this page, so whatever pointed you to it has been seen. Returns how many
 	 * are still unread. Not Home: the app opens there, so that alone doesn't mean you saw

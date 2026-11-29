@@ -33,4 +33,9 @@ public interface UserNotificationRepository extends JpaRepository<UserNotificati
 	@Modifying
 	@Query("delete from UserNotification n where n.userId = :userId")
 	void deleteByUserId(@Param("userId") Long userId);
+
+	/** Deletes one, only if it's this person's own. */
+	@Modifying
+	@Query("delete from UserNotification n where n.id = :id and n.userId = :userId")
+	int deleteOwn(@Param("id") Long id, @Param("userId") Long userId);
 }

@@ -219,6 +219,24 @@ public class StatsService {
 			.map(s -> ownLine(s, rates.apply(s))).toList(), teamWeeks());
 	}
 
+	/**
+	 * One employee's weeks for their Team profile, newest first: the same numbers as their
+	 * My week. Pay rate and tips only with {@code withPay} (people who can see the Payroll
+	 * tab); otherwise just what managers see on the leaderboards.
+	 */
+	public MyStats person(Long userId, boolean withPay) {
+		User u = users.findById(userId)
+			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "That person isn't on the team"));
+		String name = u.getSalonUltimateName();
+		if (name == null || name.isBlank()) return new MyStats(false, null, List.of(), List.of());
+		var rates = withPay ? pay.rates(name) : null;
+		boolean receptionist = u.getRoles() == Role.RECEPTIONIST;
+		return new MyStats(true, name, stats.findBySuNameIgnoreCaseOrderByWeekStartDesc(name).stream()
+			.map(s -> rates != null ? ownLine(s, rates.apply(s)) : line(s, null))
+			.map(l -> receptionist ? withoutServiceTypes(l) : l)
+			.toList(), List.of());
+	}
+
 	/** Everyone's numbers for one week (latest finished week by default). */
 	public TeamStats team(LocalDate week) {
 		catchUp();

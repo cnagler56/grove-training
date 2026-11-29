@@ -63,6 +63,31 @@ class NotificationTests {
 	}
 
 	@Test
+	void everyoneCanDeleteTheirOwnNotifications() throws Exception {
+		push.notify(NotificationKind.MY_REQUESTS, List.of(avaId), "Time off approved", "Owner approved Dec 7", "/time-off");
+		push.notify(NotificationKind.CONTESTS, List.of(avaId, miaId), "Treatment Blitz", "You moved up to 1st", "/contests");
+		push.notify(NotificationKind.VIDEOS, List.of(avaId), "New video", "Watch it this week", "/videos");
+		Long blitz = notifications.findAll().stream()
+			.filter(n -> n.getUserId().equals(avaId) && n.getTitle().equals("Treatment Blitz")).findFirst().orElseThrow().getId();
+		Long miasBlitz = notifications.findAll().stream()
+			.filter(n -> n.getUserId().equals(miaId)).findFirst().orElseThrow().getId();
+
+		// One at a time, only your own.
+		mvc.perform(delete("/api/notifications/" + blitz).cookie(ava)).andExpect(status().isNoContent());
+		mvc.perform(delete("/api/notifications/" + miasBlitz).cookie(ava)).andExpect(status().isNotFound());
+		mvc.perform(get("/api/notifications").cookie(ava))
+			.andExpect(jsonPath("$.notifications.length()").value(2))
+			.andExpect(jsonPath("$.unread").value(2));
+
+		// Or all of them at once; someone else's stay.
+		mvc.perform(delete("/api/notifications").cookie(ava)).andExpect(status().isNoContent());
+		mvc.perform(get("/api/notifications").cookie(ava))
+			.andExpect(jsonPath("$.notifications.length()").value(0))
+			.andExpect(jsonPath("$.unread").value(0));
+		assertThat(notifications.findById(miasBlitz)).isPresent();
+	}
+
+	@Test
 	void everythingSentIsListedNewestFirstEvenWithoutPhoneNotifications() throws Exception {
 		push.notify(NotificationKind.MY_REQUESTS, List.of(avaId), "Time off approved", "Owner approved Dec 7", "/time-off");
 		push.notify(NotificationKind.CONTESTS, List.of(avaId, miaId), "Treatment Blitz", "You moved up to 1st", "/contests");

@@ -9,6 +9,7 @@ import { displayPhone, employeeName, formatDate, formatPhone, tenure } from '@/s
 import { useUser } from '@/src/lib/UserContext';
 import DateField from '@/src/components/DateField';
 import CallInsCard from '@/src/components/CallInsCard';
+import EveryWeekCard from '@/src/components/EveryWeekCard';
 import { useDialogs } from '@/src/components/Dialogs';
 
 const today = () => new Date().toLocaleDateString('en-CA'); // "YYYY-MM-DD" in local time
@@ -257,6 +258,13 @@ export default function EmployeePage() {
         {perms.callIns && (
           <div className="lg:col-span-2">
             <CallInsCard userId={userId} name={employeeName(member)} />
+          </div>
+        )}
+
+        {/* Their My week table. Owners aren't paid through Salon Ultimate, so they have none. */}
+        {member.role !== 'OWNER' && member.role !== 'CUSTOMER' && (
+          <div className="lg:col-span-2">
+            <EveryWeekCard userId={userId} name={employeeName(member)} />
           </div>
         )}
       </div>

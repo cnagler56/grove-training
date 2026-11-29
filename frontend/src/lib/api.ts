@@ -1110,6 +1110,8 @@ export const api = {
   salesSummaryRecipients: () => send<SummaryRecipient[]>('/api/owner/daily-sales/recipients'),
   setSalesSummaryRecipient: (userId: number, on: boolean) =>
     send<SummaryRecipient[]>('/api/owner/daily-sales/recipients', 'PUT', { userId, on }),
+  /** One employee's My week numbers for their Team profile (pay only for people who see the Payroll tab). */
+  memberWeeks: (userId: number) => send<MyStats>(`/api/admin/team/${userId}/weeks`),
   callIns: (userId?: number) => send<CallIns>(`/api/call-ins${userId ? `?userId=${userId}` : ''}`),
   addCallIn: (userId: number, date: string, note: string) =>
     send<CallInView>('/api/call-ins', 'POST', { userId, date, note: note.trim() || null }),
@@ -1195,6 +1197,8 @@ export const api = {
   notificationsSeen: (path: string) => send<{ unread: number }>('/api/notifications/seen', 'POST', { path }),
   readNotification: (id: number) => send<void>(`/api/notifications/${id}/read`, 'PUT', {}),
   readAllNotifications: () => send<void>('/api/notifications/read-all', 'PUT', {}),
+  deleteNotification: (id: number) => send<void>(`/api/notifications/${id}`, 'DELETE'),
+  deleteAllNotifications: () => send<void>('/api/notifications', 'DELETE'),
   /** My account: the kinds of notifications that can reach you, and which you get. */
   notificationChoices: () => send<NotificationChoice[]>('/api/notifications/choices'),
   setNotificationChoice: (kind: NotificationKind, on: boolean) =>

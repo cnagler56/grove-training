@@ -21,8 +21,10 @@ import com.grove.Domain.Dtos.SalonUltimateName;
 import com.grove.Domain.Dtos.StatsImportView;
 import com.grove.Domain.Dtos.TeamMember;
 import com.grove.Domain.Dtos.TeamStats;
+import com.grove.Domain.Permission;
 import com.grove.Domain.Role;
 import com.grove.Domain.User;
+import com.grove.Service.PermissionService;
 import com.grove.Service.SessionService;
 import com.grove.Service.StatsService;
 import com.grove.Service.UserService;
@@ -38,11 +40,24 @@ public class StatsController {
 	private final StatsService stats;
 	private final SessionService sessions;
 	private final UserService users;
+	private final PermissionService perms;
 
-	public StatsController(StatsService stats, SessionService sessions, UserService users) {
+	public StatsController(StatsService stats, SessionService sessions, UserService users, PermissionService perms) {
 		this.stats = stats;
 		this.sessions = sessions;
 		this.users = users;
+		this.perms = perms;
+	}
+
+	/**
+	 * One employee's weeks for their Team profile (managers and up). Pay rate and tips
+	 * only for people who can see the Payroll tab; everyone else gets leaderboard numbers.
+	 */
+	@GetMapping("/api/admin/team/{userId}/weeks")
+	public MyStats person(@PathVariable Long userId,
+			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
+		User viewer = sessions.requireAdmin(token);
+		return stats.person(userId, perms.has(viewer, Permission.VIEW_PAYROLL));
 	}
 
 	@GetMapping("/api/stats/mine")
