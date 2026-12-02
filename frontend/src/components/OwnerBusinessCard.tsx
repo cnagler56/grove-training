@@ -142,7 +142,7 @@ export default function OwnerBusinessCard() {
         <Comparison days={data.days} yearAgo={data.yearAgo} />
         {showTable
           ? <SalesTable days={data.days} yearAgo={data.yearAgo} />
-          : <SalesChart days={data.days} yearAgo={data.yearAgo} today={today} />}
+          : <SalesChart days={data.days} yearAgo={data.yearAgo} today={today} todayIn={data.today?.status === 'OK'} />}
       </div>
 
       <p className="text-xs opacity-50">Sales are services after discounts plus retail, from Salon Ultimate.</p>
@@ -211,12 +211,19 @@ function Comparison({ days, yearAgo }: { days: DailySalesDay[]; yearAgo: DailySa
   );
 }
 
-/** Two bars per day, a year ago then this year, oldest day on the left. Closed days and days that didn't save have no bar. */
-function SalesChart({ days, yearAgo, today }: { days: DailySalesDay[]; yearAgo: DailySalesDay[]; today: string }) {
+/**
+ * Two bars per day, a year ago then this year, oldest day on the left. Closed days and days that
+ * didn't save have no bar. Once today's numbers are in, tomorrow is added on the right with just
+ * its year-ago bar, so the owner sees what's coming up.
+ */
+function SalesChart({ days, yearAgo, today, todayIn }: {
+  days: DailySalesDay[]; yearAgo: DailySalesDay[]; today: string; todayIn: boolean;
+}) {
   const [hover, setHover] = useState<string | null>(null);
   const byDate = new Map(days.map((d) => [d.date, d]));
   const before = new Map(yearAgo.map((d) => [d.date, d]));
   const dates = Array.from({ length: 15 }, (_, i) => addDays(today, i - 14));
+  if (todayIn) dates.push(addDays(today, 1));
   const max = Math.max(1, ...[...days, ...yearAgo].map((d) => sales(d) ?? 0));
   const height = (v: number | null) => (v ? Math.max(2, (v / max) * 100) : 0);
   const hovered = hover ? byDate.get(hover) : undefined;
@@ -301,6 +308,7 @@ function SalesChart({ days, yearAgo, today }: { days: DailySalesDay[]; yearAgo: 
 }
 
 function statusWord(d: DailySalesDay | undefined, date: string, today: string) {
+  if (!d && today && date > today) return 'Tomorrow';
   if (!d) return date === today ? 'Not in yet' : 'Not pulled yet';
   if (d.status === 'BLOCKED') return 'Waiting on an open timecard';
   if (d.status === 'FAILED') return 'Couldn’t pull this day';

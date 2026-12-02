@@ -375,11 +375,14 @@ public class DailySalesService {
 		LocalDate today = LocalDate.now(zone);
 		List<DailySales> recent = days.findByDateBetweenOrderByDateAsc(today.minusDays(DAYS_SHOWN - 1L), today);
 		LocalDate chartFrom = today.minusDays(CHART_DAYS - 1L);
-		List<DailySales> yearAgo = days.findByDateBetweenOrderByDateAsc(yearAgo(chartFrom), yearAgo(today));
+		DailySales todays = recent.stream().filter(d -> d.getDate().equals(today)).findFirst().orElse(null);
+		// Once today's numbers are in, tomorrow's year-ago day joins the chart (the owner asked to
+		// see what's coming up as soon as tonight's pull lands). Backfill already pulls that day.
+		LocalDate lastChartDay = todays != null && todays.getStatus() == Status.OK ? today.plusDays(1) : today;
+		List<DailySales> yearAgo = days.findByDateBetweenOrderByDateAsc(yearAgo(chartFrom), yearAgo(lastChartDay));
 		YearMonth month = YearMonth.from(today);
 		Projection p = projection(month);
 		DailySales latest = recent.stream().filter(DailySales::wasOpen).reduce((a, b) -> b).orElse(null);
-		DailySales todays = recent.stream().filter(d -> d.getDate().equals(today)).findFirst().orElse(null);
 		return new DailySalesView(
 			salonUltimate.isConfigured(),
 			pullTime(today),

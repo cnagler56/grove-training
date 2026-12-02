@@ -99,6 +99,24 @@ class DailySalesTests {
 	}
 
 	@Test
+	void onceTodaysNumbersAreInTomorrowsYearAgoDayJoinsTheChart() throws Exception {
+		LocalDate today = LocalDate.now(java.time.ZoneId.of("America/Chicago"));
+		LocalDate tomorrowLastYear = DailySalesService.yearAgo(today.plusDays(1));
+		service.pull(tomorrowLastYear, false);
+		when(salonUltimate.isConfigured()).thenReturn(false); // no background catch-up adding days mid-test
+
+		// Before tonight's pull: not on the chart yet.
+		mvc.perform(get("/api/owner/daily-sales").cookie(owner))
+			.andExpect(jsonPath("$.yearAgo[?(@.date == '" + tomorrowLastYear + "')]").isEmpty());
+
+		// Today's numbers land: tomorrow a year ago shows up next to them.
+		service.pull(today, false);
+		mvc.perform(get("/api/owner/daily-sales").cookie(owner))
+			.andExpect(jsonPath("$.today.status").value("OK"))
+			.andExpect(jsonPath("$.yearAgo[?(@.date == '" + tomorrowLastYear + "')]").isNotEmpty());
+	}
+
+	@Test
 	void aDayIsPulledAgainTheNextMorningAndWhenItLooksWrong() {
 		LocalDate tue = LocalDate.of(2026, 11, 24);
 		DailySales d = new DailySales(tue);
