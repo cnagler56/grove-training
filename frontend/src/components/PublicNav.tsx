@@ -4,12 +4,16 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api } from '@/src/lib/api';
 import { SALON } from '@/src/lib/salon';
+import { useHomeContent } from '@/src/lib/useHomeContent';
 
 /**
  * Navigation bar for the public pages (home, apply). "Sign in" always reads
  * the same, but goes straight to the staff Home when someone is signed in.
+ * The home page passes its booking link; other pages load it.
  */
-export default function PublicNav() {
+export default function PublicNav({ bookingUrl: given }: { bookingUrl?: string }) {
+  const live = useHomeContent(given === undefined);
+  const bookingUrl = given ?? live.bookingUrl;
   const [signedIn, setSignedIn] = useState(false);
   useEffect(() => {
     api.getMe().then(() => setSignedIn(true)).catch(() => {});
@@ -29,8 +33,8 @@ export default function PublicNav() {
           <Link href="/apply" className="hidden rounded-full px-3 py-1.5 font-semibold opacity-75 hover:bg-[var(--surface-2)] hover:opacity-100 sm:inline">
             Join our team
           </Link>
-          {SALON.bookingUrl && (
-            <a href={SALON.bookingUrl} target="_blank" rel="noopener noreferrer" className="btn">Book now</a>
+          {bookingUrl && (
+            <a href={bookingUrl} target="_blank" rel="noopener noreferrer" className="btn">Book now</a>
           )}
           <Link href={signedIn ? '/home' : '/signin'} className="btn-ghost">
             Sign in

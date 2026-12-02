@@ -90,7 +90,8 @@ function Header() {
     { label: 'Schedule', items: [
       ...page(seesSchedule(perms), '/schedule', 'Schedule'),
       ...page(onSchedule(role) || perms.approveTimeOff, '/time-off', 'Time off'),
-      ...page(perms.approveTimeOff, '/time-off/calendar', 'Time off calendar'),
+      // People who only see marketing get the same calendar without time off on it.
+      ...page(perms.approveTimeOff || perms.viewMarketing, '/time-off/calendar', perms.approveTimeOff ? 'Time off calendar' : 'Marketing calendar'),
       ...page(onSchedule(role) || isOwner, '/paid-time-off', 'Paid Time Off'),
       ...page(perms.callIns, '/call-ins', 'Call ins'),
     ] },
@@ -257,8 +258,8 @@ function Gate({ children }: { children: React.ReactNode }) {
   const needsStaff = pathname.startsWith('/videos') || pathname.startsWith('/account') || pathname.startsWith('/contests')
     || pathname.startsWith('/notifications');
   const needsMyWeek = pathname.startsWith('/my-week');
-  const needsTimeOff = pathname.startsWith('/time-off');
   const needsTimeOffCalendar = pathname.startsWith('/time-off/calendar');
+  const needsTimeOff = pathname.startsWith('/time-off') && !needsTimeOffCalendar;
   const needsVacationPay = pathname.startsWith('/paid-time-off');
   const needsTodos = pathname.startsWith('/todos');
   const needsPayrollNotes = pathname.startsWith('/payroll-notes');
@@ -273,7 +274,7 @@ function Gate({ children }: { children: React.ReactNode }) {
     || (needsStaff && user.roles === 'CUSTOMER')
     || (needsMyWeek && !hasMyWeek(user.roles))
     || (needsTimeOff && !onSchedule(user.roles) && !perms.approveTimeOff)
-    || (needsTimeOffCalendar && !perms.approveTimeOff)
+    || (needsTimeOffCalendar && !perms.approveTimeOff && !perms.viewMarketing)
     || (needsVacationPay && !onSchedule(user.roles) && user.roles !== 'OWNER')
     || (needsTodos && !hasTodos(user.roles))
     || (needsPayrollNotes && !perms.payrollNotes)

@@ -38,6 +38,15 @@ this app only stores titles, categories, who's watched what, and accounts.
   Weeks pulled before these were saved stay blank until **Pull again**.
 - **Tracking:** each video page shows managers who has watched it. The Team
   page shows how many videos each person has watched.
+- **Public home page:** prices, hours, contact details, an announcement bar, and
+  the page's wording are edited by an Owner on the home page itself ("Edit this
+  page", shown only to Owners). They're stored in the `site_content` table,
+  which starts from `backend/src/main/resources/home-content.json` (a copy of
+  `frontend/src/lib/salon.ts`). `salon.ts` is only used if the backend can't be
+  reached. The hours are used everywhere: staff Home, the schedule editor's
+  times, and when each day's sales are pulled (30 minutes after closing). The
+  page is cached on Vercel and rebuilt right after a save (`/refresh-home`), or
+  at most every 10 minutes.
 
 ## Local dev
 

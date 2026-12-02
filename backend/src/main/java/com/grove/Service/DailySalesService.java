@@ -3,7 +3,6 @@ package com.grove.Service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.NumberFormat;
-import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -13,7 +12,6 @@ import java.time.format.DateTimeFormatter;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
@@ -53,15 +51,6 @@ public class DailySalesService {
 
 	private static final Logger log = LoggerFactory.getLogger(DailySalesService.class);
 
-	/** Closing time by day, from the salon's hours (salon.ts). */
-	static final Map<DayOfWeek, LocalTime> CLOSING = Map.of(
-		DayOfWeek.SUNDAY, LocalTime.of(16, 0),
-		DayOfWeek.MONDAY, LocalTime.of(20, 0),
-		DayOfWeek.TUESDAY, LocalTime.of(20, 0),
-		DayOfWeek.WEDNESDAY, LocalTime.of(20, 0),
-		DayOfWeek.THURSDAY, LocalTime.of(20, 0),
-		DayOfWeek.FRIDAY, LocalTime.of(18, 0),
-		DayOfWeek.SATURDAY, LocalTime.of(17, 0));
 	static final int MINUTES_AFTER_CLOSE = 30;
 	/** How far back the chart goes, and how far back missing days are filled in. */
 	static final int DAYS_SHOWN = 30;
@@ -99,9 +88,9 @@ public class DailySalesService {
 		this.zone = ZoneId.of(zone);
 	}
 
-	/** When a day's numbers are pulled: 30 minutes after that day's closing time. */
+	/** When a day's numbers are pulled: 30 minutes after that day's closing time (the hours on the home page). */
 	public static LocalDateTime pullTime(LocalDate date) {
-		return date.atTime(CLOSING.get(date.getDayOfWeek())).plusMinutes(MINUTES_AFTER_CLOSE);
+		return date.atTime(SalonHours.closing(date.getDayOfWeek())).plusMinutes(MINUTES_AFTER_CLOSE);
 	}
 
 	/** Every 15 minutes: today's pull once its time has come, then a few missing older days. */

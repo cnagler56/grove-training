@@ -1,4 +1,5 @@
 import type { UserRole } from './roles';
+import { withDefaults, type HomeContent } from './homeContent';
 
 export type { UserRole };
 
@@ -217,7 +218,26 @@ export interface MyPermissions {
   viewGoals: boolean;
   /** The Call ins tab, and call ins on Team profiles. */
   callIns: boolean;
+  /** Ads on the calendar (adding them includes seeing them). */
+  viewMarketing: boolean;
+  /** Add, change, and remove ads on the calendar. */
+  manageMarketing: boolean;
 }
+
+/** Strip colors for ads on the calendar (MarketingService.COLORS). */
+export type MarketingColor = 'amber' | 'emerald' | 'violet' | 'sky' | 'orange' | 'teal';
+
+/** An ad on the calendar: where it ran, the day it goes out, the day its offers expire. */
+export interface MarketingItem {
+  id: number;
+  medium: string;
+  startDate: string;
+  endDate: string;
+  offers: string | null;
+  color: MarketingColor;
+}
+
+export type MarketingInput = Omit<MarketingItem, 'id'>;
 
 /** An employee called in on a day. */
 export interface CallInView {
@@ -382,7 +402,7 @@ export interface VacationPayQueue {
 }
 
 export type PermissionKey = 'VIEW_SCHEDULE' | 'EDIT_SCHEDULE' | 'APPROVE_SCHEDULE' | 'APPROVE_TIME_OFF' | 'CALL_INS' | 'POST_UPDATES'
-  | 'PAYROLL_NOTES' | 'VIEW_PAYROLL' | 'TIMECARD_ALERTS' | 'VIEW_GOALS';
+  | 'PAYROLL_NOTES' | 'VIEW_PAYROLL' | 'TIMECARD_ALERTS' | 'VIEW_GOALS' | 'VIEW_MARKETING' | 'MANAGE_MARKETING';
 
 /** A month's goals; null = no goal for that one. */
 export interface MonthlyGoals {
@@ -1270,6 +1290,16 @@ export const api = {
 
   resetPassword: (userId: number, password: string) =>
     send<void>(`/api/admin/team/${userId}/password`, 'POST', { password }),
+
+  marketing: (from: string, to: string) => send<MarketingItem[]>(`/api/marketing?from=${from}&to=${to}`),
+  addMarketing: (m: MarketingInput) => send<MarketingItem>('/api/marketing', 'POST', m),
+  updateMarketing: (id: number, m: MarketingInput) => send<MarketingItem>(`/api/marketing/${id}`, 'PUT', m),
+  deleteMarketing: (id: number) => send<void>(`/api/marketing/${id}`, 'DELETE'),
+
+  /** The public home page: prices, hours, contact details and wording. No sign-in needed. */
+  homeContent: () => send<HomeContent>('/api/site-content/home').then(withDefaults),
+  /** Owners only. Returns the content as saved (trimmed, blank lines dropped). */
+  saveHomeContent: (c: HomeContent) => send<HomeContent>('/api/owner/site-content/home', 'PUT', c).then(withDefaults),
 };
 
 /** "12:34" / "1:02:03" from seconds; empty when unknown. */

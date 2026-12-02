@@ -7,6 +7,8 @@ import { TodayCelebrations, UpcomingCelebrations } from '@/src/components/Celebr
 import { addDays, isRequestedOff, longDayLabel, shiftLabel, timeOffRange, todayIso, weekRangeLabel } from '@/src/lib/schedule';
 import { canManageSite, onSchedule, roleLabel } from '@/src/lib/roles';
 import { SALON } from '@/src/lib/salon';
+import { dayHoursLabel } from '@/src/lib/homeContent';
+import { useHomeContent } from '@/src/lib/useHomeContent';
 import { useUser } from '@/src/lib/UserContext';
 import VideoCard from '@/src/components/VideoCard';
 import InstallAppCard from '@/src/components/InstallAppCard';
@@ -31,6 +33,8 @@ export default function StaffHomePage() {
   const isManager = canManageSite(user?.roles);
   const isOwner = user?.roles === 'OWNER';
   const seesSchedule = perms.viewSchedule || perms.editSchedule || perms.approveSchedule;
+  // Hours, phone and address as the owner set them on the public home page.
+  const salon = useHomeContent();
 
   const [videos, setVideos] = useState<VideoSummary[] | null>(null);
   const [myShifts, setMyShifts] = useState<ShiftView[] | null>(null);
@@ -87,7 +91,7 @@ export default function StaffHomePage() {
   const upNext = [...ready].reverse().find((v) => !v.completed);
   const newest = ready.slice(0, 2);
   const today = new Date().getDay();
-  const todayHours = SALON.hoursByDay[today];
+  const todayHours = dayHoursLabel(salon.hours[today]);
 
   return (
     <div className="space-y-6">
@@ -259,16 +263,16 @@ export default function StaffHomePage() {
               <div className="text-xs font-bold uppercase tracking-wide opacity-60">Open today</div>
               <div className="font-semibold">{todayHours || 'Closed'}</div>
             </div>
-            {SALON.phone && (
+            {salon.phone && (
               <div className="mt-3 text-sm">
                 <div className="text-xs font-bold uppercase tracking-wide opacity-60">Phone</div>
-                <a href={`tel:${SALON.phone}`} className="font-semibold hover:underline">{SALON.phone}</a>
+                <a href={`tel:${salon.phone}`} className="font-semibold hover:underline">{salon.phone}</a>
               </div>
             )}
-            {SALON.address.length > 0 && (
+            {salon.address.length > 0 && (
               <div className="mt-3 text-sm">
                 <div className="text-xs font-bold uppercase tracking-wide opacity-60">Address</div>
-                {SALON.address.map((l) => <div key={l}>{l}</div>)}
+                {salon.address.map((l) => <div key={l}>{l}</div>)}
               </div>
             )}
             <Link href="/#visit" className="mt-3 inline-block text-sm font-semibold text-[var(--accent-strong)] underline underline-offset-4">

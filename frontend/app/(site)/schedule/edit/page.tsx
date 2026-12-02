@@ -6,6 +6,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { api, type RosterEntry, type ShiftInput, type WeekSchedule } from '@/src/lib/api';
 import CoverageRows from '@/src/components/CoverageRows';
 import { SALON } from '@/src/lib/salon';
+import { dayHoursLabel, openCloseList } from '@/src/lib/homeContent';
+import { useHomeContent } from '@/src/lib/useHomeContent';
 import { useUser } from '@/src/lib/UserContext';
 import { useDialogs } from '@/src/components/Dialogs';
 import { confirmLeave, useUnsavedChangesGuard } from '@/src/lib/leaveGuard';
@@ -25,8 +27,8 @@ const GRID_BOTTOM_SPACE = 96;
 const GRID_MIN_HEIGHT = 340;
 
 /** Shift color: green opens, red closes, blue does both, gray neither. Same rule as the Openers and Closers counts. */
-function shiftShade(date: string, start: string, end: string) {
-  const [open, close] = SALON.openClose[weekday(date)];
+function shiftShade(openClose: [string, string][], date: string, start: string, end: string) {
+  const [open, close] = openClose[weekday(date)];
   const opens = start <= open;
   const closes = end >= close;
   if (opens && closes) return 'bg-blue-100';
@@ -64,6 +66,9 @@ function ScheduleEditor() {
   // The MOD row: the manager on duty's id by date.
   const [mods, setMods] = useState<Record<string, number>>({});
   const { user } = useUser();
+  // The hours the owner set on the public home page (a closed day allows the week's widest hours).
+  const salonHours = useHomeContent().hours;
+  const openClose = openCloseList(salonHours);
   const dialogs = useDialogs();
 
   // Size the grid to end at the bottom of the window, whatever banners sit above it,
@@ -178,7 +183,7 @@ function ScheduleEditor() {
   async function openCell(userId: number, date: string) {
     const k = key(userId, date);
     if (!cells[k]) {
-      const [open, close] = SALON.openClose[weekday(date)];
+      const [open, close] = openClose[weekday(date)];
       if (!(await roomFor(userId, date, { start: open, end: close }))) return;
       update(k, { start: open, end: close, note: '' });
     }
@@ -461,7 +466,7 @@ function ScheduleEditor() {
                 <th key={d} className="px-2 py-2 font-semibold">
                   <div className="opacity-60">
                     {dayLabel(d)}
-                    <div className="font-normal normal-case">{SALON.hoursByDay[weekday(d)] || 'Closed'}</div>
+                    <div className="font-normal normal-case">{dayHoursLabel(salonHours[weekday(d)]) || 'Closed'}</div>
                   </div>
                 </th>
               ))}
@@ -519,7 +524,7 @@ function ScheduleEditor() {
                     const c = cells[k];
                     if (editing === k && c) {
                       // Only times the salon is open that day; the end always comes after the start.
-                      const [open, close] = SALON.openClose[weekday(d)];
+                      const [open, close] = openClose[weekday(d)];
                       const startChoices = timeOptions(open, addMinutes(close, -TIME_STEP_MINUTES));
                       const endChoices = c.off ? [] : timeOptions(addMinutes(c.start, TIME_STEP_MINUTES), close);
                       return (
@@ -561,7 +566,7 @@ function ScheduleEditor() {
                           onClick={() => { if (!readOnly) void openCell(m.userId, d); }}
                           disabled={readOnly}
                           className={`w-full rounded-lg px-2 py-1 text-left hover:brightness-95 ${
-                            c ? (c.off ? 'bg-amber-100 text-[var(--warn)]' : invalid ? 'bg-red-50 text-[var(--danger)]' : shiftShade(d, c.start, c.end)) : 'hover:bg-[var(--surface-2)]'
+                            c ? (c.off ? 'bg-amber-100 text-[var(--warn)]' : invalid ? 'bg-red-50 text-[var(--danger)]' : shiftShade(openClose, d, c.start, c.end)) : 'hover:bg-[var(--surface-2)]'
                           }`}
                         >
                           {c ? (

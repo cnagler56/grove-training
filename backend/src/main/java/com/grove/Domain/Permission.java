@@ -37,7 +37,13 @@ public enum Permission {
 		EnumSet.of(Role.GENERAL_MANAGER, Role.MANAGER)),
 	VIEW_GOALS("See monthly goals",
 		"The Home page card with this month's goals, how much is done, and what each remaining day needs.",
-		EnumSet.of(Role.GENERAL_MANAGER, Role.MANAGER));
+		EnumSet.of(Role.GENERAL_MANAGER, Role.MANAGER)),
+	VIEW_MARKETING("See marketing on the calendar",
+		"See each ad on the calendar: where it ran, its offers, and how long it lasts.",
+		EnumSet.of(Role.GENERAL_MANAGER, Role.MANAGER)),
+	MANAGE_MARKETING("Add marketing to the calendar",
+		"Add, change, and remove ads on the calendar. They can also see them.",
+		EnumSet.noneOf(Role.class));
 
 	private final String label;
 	private final String description;

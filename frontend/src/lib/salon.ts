@@ -1,9 +1,14 @@
 /**
- * Salon details for the public home page. Fill these in; anything left empty
- * is simply hidden on the page.
+ * The salon's built-in details. The public home page's prices, hours, contact
+ * details and wording are edited by the owner on the home page and stored by
+ * the backend, which started from a copy of these
+ * (backend/src/main/resources/home-content.json). This file is only shown if
+ * the backend can't be reached, plus the name and stations, which live only here.
  */
 export const SALON = {
   name: 'Grove Salons',
+  /** A bar across the top of the home page. '' = none. */
+  announcement: '',
   tagline: 'Great hair, friendly faces.',
   intro:
     'From quick trims to full color makeovers, our stylists take the time to get it right. Walk in or call ahead, whatever works for you.',
@@ -14,16 +19,7 @@ export const SALON = {
   stations: 8,
   /** Street address, one line per entry. */
   address: ['9859 Maple Grove Pkwy', 'Maple Grove, MN 55369'] as string[],
-  /** e.g. [["Mon–Fri", "9am–8pm"], ["Sat", "9am–6pm"], ["Sun", "10am–5pm"]] */
-  hours: [
-    ['Monday – Thursday', '10am – 8pm'],
-    ['Friday', '10am – 6pm'],
-    ['Saturday', '9am – 5pm'],
-    ['Sunday', '11am – 4pm'],
-  ] as [string, string][],
-  /** Same hours by weekday, Sunday first, for "Open today" on the staff home page. '' = closed. */
-  hoursByDay: ['11am – 4pm', '10am – 8pm', '10am – 8pm', '10am – 8pm', '10am – 8pm', '10am – 6pm', '9am – 5pm'],
-  /** Same hours as 24-hour [open, close], Sunday first. The schedule editor starts new shifts from these. */
+  /** Opening hours as 24-hour [open, close], Sunday first. The Hours card groups days with the same hours. */
   openClose: [
     ['11:00', '16:00'], ['10:00', '20:00'], ['10:00', '20:00'], ['10:00', '20:00'],
     ['10:00', '20:00'], ['10:00', '18:00'], ['09:00', '17:00'],
@@ -34,8 +30,17 @@ export const SALON = {
   instagram: '',
   facebook: '',
 
-  /** Shown under the price menu. Update with the price list. */
+  /** The line under "Services & prices". */
+  pricesIntro: "Not sure what you need? Ask us. We're happy to talk through what you have in mind.",
+  /** Shown under the price menu as "Prices as of June 2025." */
   pricesAsOf: 'June 2025',
+  /** Shown after "Prices as of ...". */
+  pricesFootnote: '“Starting at” prices can be higher for longer hair or additional color.',
+  /** The line under "Come see us". */
+  visitText: "Walk-ins are always welcome. Call ahead if you'd like to check wait times.",
+  /** The hiring banner. Both blank hides it. */
+  careersTitle: 'Love doing hair? Join our team.',
+  careersText: "We're hiring stylists and front-desk team members. Ongoing training included.",
 
   /**
    * The price menu on the public home page, from "MG June 2025-2.pdf"

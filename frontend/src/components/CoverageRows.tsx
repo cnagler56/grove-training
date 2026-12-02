@@ -1,4 +1,6 @@
 import { SALON } from '@/src/lib/salon';
+import { openCloseList } from '@/src/lib/homeContent';
+import { useHomeContent } from '@/src/lib/useHomeContent';
 import { dayCoverage, hoursLabel, maxAtOnce, shiftHours } from '@/src/lib/schedule';
 
 type DayShift = { name: string; role?: string; start: string; end: string };
@@ -16,10 +18,11 @@ export default function CoverageRows({ days, shiftsOn, extraColumn = false }: {
   /** The table has one more column after Hours. */
   extraColumn?: boolean;
 }) {
+  const openClose = openCloseList(useHomeContent().hours);
   const byDay = days.map((d) => shiftsOn(d));
   // Openers, closers, and stations count everyone on the floor, not receptionists.
   const onFloor = byDay.map((shifts) => shifts.filter((s) => s.role !== 'RECEPTIONIST'));
-  const coverage = days.map((d, i) => dayCoverage(d, onFloor[i], SALON.openClose));
+  const coverage = days.map((d, i) => dayCoverage(d, onFloor[i], openClose));
   const dayHours = byDay.map((shifts) => shifts.reduce((h, s) => h + shiftHours(s.start, s.end), 0));
   const weekHours = dayHours.reduce((a, b) => a + b, 0);
   const maxStylists = onFloor.map(maxAtOnce);

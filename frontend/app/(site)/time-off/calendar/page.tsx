@@ -1,8 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { api, type ClosedDayMark, type TimeOffCalendar, type TimeOffRequest } from '@/src/lib/api';
+import { api, type ClosedDayMark, type MarketingItem, type TimeOffCalendar, type TimeOffRequest } from '@/src/lib/api';
 import { addDays, longDayLabel, timeOffRange, todayIso, weekday } from '@/src/lib/schedule';
+import { marketingLanes, marketingRange, stripClass } from '@/src/lib/marketing';
+import { useUser } from '@/src/lib/UserContext';
+import MarketingPanel from '@/src/components/MarketingPanel';
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October',
   'November', 'December'];
@@ -15,6 +18,9 @@ const MAX_NAMES = 3;
 const DARK = 'bg-slate-800 text-white hover:bg-slate-700';
 /** Days the salon is closed: a solid warm shade, plainly different from blacked-out days. */
 const CLOSED = 'bg-rose-100 text-rose-950 hover:bg-rose-200';
+
+/** Nothing to show for someone who only sees marketing. */
+const NO_TIME_OFF: TimeOffCalendar = { from: '', to: '', blackouts: [], timeOff: [], notes: [] };
 
 /** "2026-11" → the first day "2026-11-01". */
 const firstOf = (month: string) => `${month}-01`;
@@ -32,12 +38,20 @@ function gridStart(month: string) {
 
 /**
  * A month calendar of everyone's time off, for the people who approve it. Click a day to
- * write a note on it, or to black it out so no one can ask for it off.
+ * write a note on it, or to black it out so no one can ask for it off. Ads show as colored
+ * strips from the day they go out until their offers expire, for whoever the owner's
+ * Settings let see marketing; someone who sees only marketing gets just that.
  */
 export default function TimeOffCalendarPage() {
+  const { perms } = useUser();
+  const seesTimeOff = perms.approveTimeOff;
   const today = todayIso();
   const [month, setMonth] = useState(today.slice(0, 7));
-  const [cal, setCal] = useState<TimeOffCalendar | null>(null);
+  const [timeOffCal, setCal] = useState<TimeOffCalendar | null>(null);
+  const cal = seesTimeOff ? timeOffCal : NO_TIME_OFF;
+  const [marketing, setMarketing] = useState<MarketingItem[]>([]);
+  // The ad under the pointer, and where, for its offers box.
+  const [hover, setHover] = useState<{ m: MarketingItem; x: number; y: number } | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -51,9 +65,13 @@ export default function TimeOffCalendarPage() {
   const load = () => setVersion((v) => v + 1);
   const [closedMarks, setClosedMarks] = useState<ClosedDayMark[]>([]);
   useEffect(() => {
-    api.timeOffCalendar(from, to).then(setCal).catch((e) => setError(e.message));
+    if (seesTimeOff) api.timeOffCalendar(from, to).then(setCal).catch((e) => setError(e.message));
+    if (perms.viewMarketing) api.marketing(from, to).then(setMarketing).catch((e) => setError(e.message));
     api.closedDays(from, to).then(setClosedMarks).catch((e) => setError(e.message));
-  }, [from, to, version]);
+  }, [from, to, version, seesTimeOff, perms.viewMarketing]);
+
+  const marketingOn = (d: string) => marketing.filter((m) => m.startDate <= d && m.endDate >= d);
+  const lanes = marketingLanes(marketing);
 
   const closedMark = (d: string) => closedMarks.find((c) => c.date === d) ?? null;
   const blackout = (d: string) => cal?.blackouts.find((b) => b.date === d) ?? null;
@@ -68,9 +86,11 @@ export default function TimeOffCalendarPage() {
     <div className="space-y-4 lg:flex lg:h-[calc(100dvh-8.5rem)] lg:gap-5 lg:space-y-0">
       <aside className="space-y-4 lg:w-56 lg:shrink-0 lg:overflow-y-auto">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight">Time off calendar</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight">{seesTimeOff ? 'Time off calendar' : 'Marketing calendar'}</h1>
           <p className="mt-1 text-sm opacity-70">
-            Click a day to add a note, mark the salon closed, or black it out so no one can ask for it off.
+            {seesTimeOff
+              ? 'Click a day to add a note, mark the salon closed, or black it out so no one can ask for it off.'
+              : 'Each ad runs from the day it goes out until its offers expire. Point at one to see its offers, or click a day.'}
           </p>
         </div>
 
@@ -86,15 +106,22 @@ export default function TimeOffCalendarPage() {
         </div>
 
         <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs lg:flex-col">
-          <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-[var(--accent)]" />Approved</span>
-          <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded border-2 border-dashed border-[var(--warn)]" />Waiting for an answer</span>
-          <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-slate-800" />Blacked out</span>
+          {seesTimeOff && (
+            <>
+              <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-[var(--accent)]" />Approved</span>
+              <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded border-2 border-dashed border-[var(--warn)]" />Waiting for an answer</span>
+              <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-slate-800" />Blacked out</span>
+            </>
+          )}
           <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded border border-rose-300 bg-rose-100" />Salon closed</span>
+          {perms.viewMarketing && (
+            <span className="flex items-center gap-1.5"><span className="h-3 w-5 rounded bg-amber-400" />Marketing: point at it for the offers</span>
+          )}
         </div>
 
         {error && <p className="text-sm text-[var(--danger)]">{error}</p>}
         {notice && <p className="text-sm font-semibold text-[var(--success)]">{notice}</p>}
-        {!cal && !error && <p className="text-sm opacity-60">Loading…</p>}
+        {seesTimeOff && !cal && !error && <p className="text-sm opacity-60">Loading…</p>}
       </aside>
 
       <div className="card flex flex-col overflow-hidden p-0 lg:min-w-0 lg:flex-1">
@@ -121,6 +148,25 @@ export default function TimeOffCalendarPage() {
                     ? <span className="truncate text-[10px] font-bold uppercase tracking-wide">Closed</span>
                     : b && <span className="truncate text-[10px] font-bold uppercase tracking-wide">Blacked out</span>}
                 </div>
+                {lanes.count > 0 && (
+                  <div className="mt-0.5 space-y-px">
+                    {Array.from({ length: lanes.count }, (_, lane) => {
+                      const ad = marketingOn(d).find((x) => lanes.lane.get(x.id) === lane);
+                      if (!ad) return <div key={lane} className="h-4" />;
+                      const starts = ad.startDate === d;
+                      const ends = ad.endDate === d;
+                      const show = (e: React.MouseEvent) => setHover({ m: ad, x: e.clientX, y: e.clientY });
+                      // One strip across every day the ad runs: square ends where it carries on to the next day.
+                      return (
+                        <div key={lane} onMouseEnter={show} onMouseMove={show} onMouseLeave={() => setHover(null)}
+                          className={`h-4 truncate text-[11px] font-bold leading-4 ${stripClass(ad.color)} ${
+                            starts ? 'rounded-l pl-1' : '-ml-1.5 pl-1.5'} ${ends ? 'rounded-r' : '-mr-1.5'}`}>
+                          {starts || d === from ? ad.medium : ''}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
                 {c?.closed && c.reason && <div className="mt-0.5 truncate text-[11px] font-semibold">{c.reason}</div>}
                 {c && !c.closed && <div className="mt-0.5 truncate text-[11px] font-semibold opacity-70">{c.holiday}: open</div>}
                 {b?.note && <div className="mt-0.5 truncate text-[11px] font-semibold opacity-80">{b.note}</div>}
@@ -142,10 +188,22 @@ export default function TimeOffCalendarPage() {
         </div>
       </div>
 
+      {hover && (
+        <div className="pointer-events-none fixed z-50 w-72 space-y-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 text-sm shadow-lg"
+          style={{ left: Math.max(8, Math.min(hover.x + 14, window.innerWidth - 296)), top: hover.y + 16 }}>
+          <div className={`inline-block rounded px-2 py-0.5 text-xs font-bold ${stripClass(hover.m.color)}`}>{hover.m.medium}</div>
+          <div className="text-xs opacity-70">{marketingRange(hover.m)}</div>
+          <div className="whitespace-pre-line">{hover.m.offers || 'No offers written down.'}</div>
+        </div>
+      )}
+
       {selected && (
         <DayPanel
           key={selected}
           date={selected}
+          seesTimeOff={seesTimeOff}
+          marketing={perms.viewMarketing ? marketingOn(selected) : null}
+          canManageMarketing={perms.manageMarketing}
           closedMark={closedMark(selected)}
           blackoutNote={blackout(selected)?.note ?? null}
           blackedOut={!!blackout(selected)}
@@ -160,8 +218,13 @@ export default function TimeOffCalendarPage() {
 }
 
 /** The panel for one day: who's off, its note, and its blackout. */
-function DayPanel({ date, closedMark, blackedOut, blackoutNote, note, off, onClose, onSaved }: {
+function DayPanel({ date, seesTimeOff, marketing, canManageMarketing, closedMark, blackedOut, blackoutNote, note, off, onClose, onSaved }: {
   date: string;
+  /** Approvers: the time off, note, closed and blackout sections. */
+  seesTimeOff: boolean;
+  /** Ads running this day; null = this person doesn't see marketing. */
+  marketing: MarketingItem[] | null;
+  canManageMarketing: boolean;
   closedMark: ClosedDayMark | null;
   blackedOut: boolean;
   blackoutNote: string | null;
@@ -202,12 +265,19 @@ function DayPanel({ date, closedMark, blackedOut, blackoutNote, note, off, onClo
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4" onMouseDown={onClose}>
-      <div role="dialog" aria-label={label} className="card w-full max-w-md space-y-4 p-5" onMouseDown={(e) => e.stopPropagation()}>
+      <div role="dialog" aria-label={label} className="card max-h-[calc(100dvh-2rem)] w-full max-w-md space-y-4 overflow-y-auto p-5" onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <h2 className="text-xl font-extrabold">{label}</h2>
           <button className="text-sm font-semibold hover:underline" onClick={onClose}>Close</button>
         </div>
 
+        {marketing && (
+          <div className={seesTimeOff ? 'border-b border-[var(--border)] pb-4' : ''}>
+            <MarketingPanel date={date} items={marketing} canManage={canManageMarketing} onSaved={onSaved} />
+          </div>
+        )}
+
+        {seesTimeOff && (<>
         <section>
           <h3 className="text-xs font-bold uppercase tracking-wide opacity-60">Time off</h3>
           {off.length === 0 ? (
@@ -330,6 +400,7 @@ function DayPanel({ date, closedMark, blackedOut, blackoutNote, note, off, onClo
             </>
           )}
         </section>
+        </>)}
 
         {error && <p className="text-sm text-[var(--danger)]">{error}</p>}
       </div>
