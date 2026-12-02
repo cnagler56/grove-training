@@ -180,6 +180,55 @@ public class SalonUltimateClient {
 		return res.body();
 	}
 
+	/** One client's records as Salon Ultimate's Clients screen loads them (JSON). */
+	public record ClientHistory(String history, String formulas) {}
+
+	/**
+	 * Salon Ultimate's client search as JSON, the same search as the Clients screen's
+	 * "Type name, phone or email" box: up to 15 clients whose name starts with
+	 * {@code name}. Read only. The Clients screen opens in the store view, so the
+	 * session switches there first.
+	 */
+	public String clientSearch(String name) throws IOException, InterruptedException {
+		HttpClient http = signIn();
+		openClients(http);
+		// FilterRule 3 = "starts with", as the Clients screen searches. Spaces as %20, as the screen sends them.
+		return getJson(http, "/api/v2/Maintenance/Clients/ForSearch?MaxCount=15&FilterRule=3&FilterValue="
+			+ enc(name).replace("+", "%20"));
+	}
+
+	/**
+	 * One client's history (every service bought, with its date and employee) and
+	 * formula cards (the notes stylists write at a visit), as JSON. Read only.
+	 */
+	public ClientHistory clientHistory(long clientId) throws IOException, InterruptedException {
+		HttpClient http = signIn();
+		openClients(http);
+		String client = "/api/v2/Maintenance/Clients/" + clientId;
+		return new ClientHistory(getJson(http, client + "/History"), getJson(http, client + "/Formulas"));
+	}
+
+	/** The store view, then the Clients screen, as a person would open them. */
+	private void openClients(HttpClient http) throws IOException, InterruptedException {
+		for (String path : new String[] { "/report?store_id=" + storeId, "/client" }) {
+			HttpResponse<Void> opened = http.send(
+				HttpRequest.newBuilder(URI.create(baseUrl + path)).timeout(Duration.ofSeconds(30)).header("User-Agent", USER_AGENT).GET().build(),
+				HttpResponse.BodyHandlers.discarding());
+			if (opened.statusCode() >= 400) throw new IOException("Salon Ultimate answered " + opened.statusCode());
+		}
+	}
+
+	private String getJson(HttpClient http, String path) throws IOException, InterruptedException {
+		HttpResponse<String> res = http.send(HttpRequest.newBuilder(URI.create(baseUrl + path))
+			.timeout(Duration.ofSeconds(60))
+			.header("User-Agent", USER_AGENT)
+			.header("Accept", "application/json")
+			.header("Referer", baseUrl + "/nwms/clients?&callPostCookie=0&shortview=1&appType=1")
+			.GET().build(), HttpResponse.BodyHandlers.ofString());
+		if (res.statusCode() >= 400) throw new IOException("Salon Ultimate answered " + res.statusCode());
+		return res.body();
+	}
+
 	/** A fresh signed-in session. */
 	private HttpClient signIn() throws IOException, InterruptedException {
 		HttpClient http = HttpClient.newBuilder()

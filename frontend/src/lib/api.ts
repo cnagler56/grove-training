@@ -462,6 +462,55 @@ export interface HolidayChoice {
   on: boolean;
 }
 
+/** A Salon Ultimate client that could be the owner. */
+export interface VisitClient {
+  clientId: number;
+  name: string;
+  email: string | null;
+  phone: string | null;
+}
+
+/** One day the owner came in as a client: what was done, by whom, and that day's formula notes. */
+export interface Visit {
+  date: string;
+  services: { service: string; stylist: string }[];
+  notes: string[];
+}
+
+export interface VisitServiceSummary {
+  service: string;
+  lastDate: string;
+  lastStylist: string;
+  /** Days it was done in the last year. */
+  times: number;
+  /** Average days between them; null if done only once. */
+  usualDays: number | null;
+  nextAbout: string | null;
+}
+
+/**
+ * The owner's own visits from Salon Ultimate. OK: the rest is filled in. CHOOSE: `matches`
+ * could be her. NOT_FOUND / NOT_SET_UP / FAILED: `problem` says why.
+ */
+export interface MyVisits {
+  status: 'OK' | 'NOT_SET_UP' | 'NOT_FOUND' | 'CHOOSE' | 'FAILED';
+  problem: string | null;
+  searchedName: string | null;
+  clientId: number | null;
+  clientName: string | null;
+  matches: VisitClient[];
+  from: string | null;
+  to: string | null;
+  /** The latest visit ever, even if over a year ago. */
+  lastVisit: Visit | null;
+  usualDays: number | null;
+  nextAbout: string | null;
+  services: VisitServiceSummary[];
+  /** The last year, newest first. */
+  visits: Visit[];
+  pulledAt: string | null;
+}
+
 /** What's booked in Salon Ultimate's appointment book for a day. */
 export interface BookedDay {
   date: string;
@@ -1193,6 +1242,11 @@ export const api = {
   apply: (a: ApplicationRequest) => send<void>('/api/apply', 'POST', a),
   applications: () => send<JobApplication[]>('/api/owner/applications'),
   newApplicationCount: () => send<number>('/api/owner/applications/new-count'),
+  /** Owners only: their own visits as a client, from Salon Ultimate. */
+  myVisits: (refresh = false) => send<MyVisits>(`/api/owner/my-visits${refresh ? '?refresh=true' : ''}`),
+  searchVisitClients: (name: string) => send<VisitClient[]>(`/api/owner/my-visits/search?name=${encodeURIComponent(name)}`),
+  chooseVisitClient: (clientId: number, name: string) =>
+    send<MyVisits>('/api/owner/my-visits/client', 'PUT', { clientId, name }),
   application: (id: number) => send<JobApplication>(`/api/owner/applications/${id}`),
   updateApplication: (id: number, u: { status?: ApplicationStatus; ownerNotes?: string }) =>
     send<JobApplication>(`/api/owner/applications/${id}`, 'PUT', u),

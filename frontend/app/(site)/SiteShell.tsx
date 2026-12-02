@@ -87,6 +87,8 @@ function Header() {
   const page = (show: boolean, href: string, label: string, count?: number): MenuItem[] => (show ? [{ href, label, count }] : []);
   const groups: MenuGroup[] = [
     { label: 'Home', items: page(true, '/home', 'Home') },
+    // The owner's own visits as a client, from Salon Ultimate.
+    { label: 'My visits', items: page(isOwner, '/my-visits', 'My visits') },
     { label: 'Schedule', items: [
       ...page(seesSchedule(perms), '/schedule', 'Schedule'),
       ...page(onSchedule(role) || perms.approveTimeOff, '/time-off', 'Time off'),
@@ -256,9 +258,9 @@ function Gate({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const isSignin = pathname === '/signin';
   const needsAdmin = pathname.startsWith('/admin');
-  // Applicants, adding accounts, and Settings are for owners only.
+  // Applicants, adding accounts, Settings, and an owner's own visits are for owners only.
   const needsOwner = pathname.startsWith('/admin/applicants') || pathname === '/admin/team/new'
-    || pathname.startsWith('/admin/settings');
+    || pathname.startsWith('/admin/settings') || pathname.startsWith('/my-visits');
   const needsStaff = pathname.startsWith('/videos') || pathname.startsWith('/account') || pathname.startsWith('/contests')
     || pathname.startsWith('/notifications');
   const needsMyWeek = pathname.startsWith('/my-week');
