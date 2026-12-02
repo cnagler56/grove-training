@@ -114,7 +114,11 @@ function Header() {
       ...page(manages, '/admin/models', 'Models'),
       ...page(manages, '/admin/contacts', 'Contacts'),
     ] },
-    { label: 'Settings', items: page(isOwner, '/admin/settings', 'Settings') },
+    { label: 'Settings', items: [
+      ...page(isOwner, '/admin/settings', 'Settings'),
+      // The public page has no menus, so owners get there from here (opens with the editor up).
+      ...page(isOwner, '/?edit=1', 'Edit public home page'),
+    ] },
   ].filter((g) => g.items.length > 0);
 
   // Which menu is open on wide screens, and whether the phone menu is open.

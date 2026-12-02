@@ -27,6 +27,11 @@ export default function PublicHome({ initial }: { initial: HomeContent }) {
     api.getMe().then((u) => {
       if (u.roles !== 'OWNER') return;
       setOwner(true);
+      // "Edit public home page" in the staff Settings menu opens straight into the editor.
+      if (new URLSearchParams(window.location.search).get('edit') === '1') {
+        window.history.replaceState(null, '', '/');
+        setEditing(true);
+      }
       // The page can be a few minutes behind; owners always see what's saved.
       api.homeContent().then(setContent).catch(() => {});
     }).catch(() => {});
