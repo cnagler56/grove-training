@@ -121,7 +121,7 @@ export default function PayrollNotesPage() {
       <div>
         <h1 className="text-3xl font-extrabold tracking-tight">Payroll notes</h1>
         <p className="mt-1 text-sm opacity-70">
-          Deductions, additions, and comments for a pay period. They all show up on the Payroll tab.
+          Deductions, additions, bonuses, and comments for a pay period. They all show up on the Payroll tab, and bonuses go into the ADP file.
         </p>
       </div>
 
@@ -150,6 +150,7 @@ export default function PayrollNotesPage() {
             <select className="input" value={draft.kind} onChange={(e) => setDraft({ ...draft, kind: e.target.value as PayrollNoteKind })}>
               <option value="DEDUCTION">Deduction</option>
               <option value="ADDITION">Addition</option>
+              <option value="BONUS">Bonus</option>
               <option value="COMMENT">Comment only</option>
             </select>
           </label>

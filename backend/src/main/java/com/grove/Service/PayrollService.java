@@ -303,17 +303,19 @@ public class PayrollService {
 			row.notes.add(view(n, names));
 			if (n.getKind() == Kind.ADDITION) row.additions = row.additions.add(n.getAmount());
 			if (n.getKind() == Kind.DEDUCTION) row.deductions = row.deductions.add(n.getAmount());
+			if (n.getKind() == Kind.BONUS) row.bonuses = row.bonuses.add(n.getAmount());
 		}
 
 		List<PayrollEmployee> employees = rows.values().stream()
 			.map(r -> new PayrollEmployee(r.userId, names.getOrDefault(r.userId, "Former employee"),
-				r.pto, r.pendingPto, List.copyOf(r.requests), r.additions, r.deductions, List.copyOf(r.notes)))
+				r.pto, r.pendingPto, List.copyOf(r.requests), r.additions, r.deductions, r.bonuses, List.copyOf(r.notes)))
 			.sorted(Comparator.comparing(PayrollEmployee::name, String.CASE_INSENSITIVE_ORDER))
 			.toList();
 		return new PayrollSummary(period(checkDate), employees,
 			employees.stream().map(PayrollEmployee::ptoHours).reduce(BigDecimal.ZERO, BigDecimal::add),
 			employees.stream().map(PayrollEmployee::additions).reduce(BigDecimal.ZERO, BigDecimal::add),
 			employees.stream().map(PayrollEmployee::deductions).reduce(BigDecimal.ZERO, BigDecimal::add),
+			employees.stream().map(PayrollEmployee::bonuses).reduce(BigDecimal.ZERO, BigDecimal::add),
 			pending,
 			(int) employees.stream().flatMap(e -> e.notes().stream()).filter(v -> !"FINISHED".equals(v.status())).count(),
 			openPto);
@@ -400,7 +402,7 @@ public class PayrollService {
 		return new PayrollEntryPerson(name, role, problem, w1, w2,
 			e == null ? BigDecimal.ZERO : e.ptoHours(), e == null ? BigDecimal.ZERO : e.pendingPtoHours(),
 			e == null ? BigDecimal.ZERO : e.additions(), e == null ? BigDecimal.ZERO : e.deductions(),
-			e == null ? List.of() : e.notes());
+			e == null ? BigDecimal.ZERO : e.bonuses(), e == null ? List.of() : e.notes());
 	}
 
 	private PayrollWeek week(LocalDate start) {
@@ -437,6 +439,7 @@ public class PayrollService {
 		BigDecimal pendingPto = BigDecimal.ZERO;
 		BigDecimal additions = BigDecimal.ZERO;
 		BigDecimal deductions = BigDecimal.ZERO;
+		BigDecimal bonuses = BigDecimal.ZERO;
 		final List<PayrollNoteView> notes = new ArrayList<>();
 		final List<PayrollPto> requests = new ArrayList<>();
 
@@ -453,7 +456,7 @@ public class PayrollService {
 		try {
 			kind = Kind.valueOf(Objects.requireNonNullElse(input.kind(), ""));
 		} catch (IllegalArgumentException e) {
-			throw bad("Pick deduction, addition, or comment");
+			throw bad("Pick deduction, addition, bonus, or comment");
 		}
 		String note = clean(input.note());
 		BigDecimal amount = input.amount();

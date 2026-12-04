@@ -25,7 +25,8 @@ import jakarta.persistence.Table;
 })
 public class PayrollNote {
 
-	public enum Kind { ADDITION, DEDUCTION, COMMENT }
+	/** BONUS goes into the ADP file as ADP's Bonus earning; additions and deductions are typed into ADP by hand. */
+	public enum Kind { ADDITION, DEDUCTION, BONUS, COMMENT }
 
 	/** NEW until the person doing payroll acknowledges it; FINISHED once it's entered into payroll. */
 	public enum Status { NEW, ACKNOWLEDGED, FINISHED }

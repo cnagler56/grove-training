@@ -495,7 +495,7 @@ public final class Dtos {
 	/** The pay periods to pick from, newest first, and the one to show by default. */
 	public record PayPeriods(List<PayPeriod> periods, LocalDate defaultCheckDate) {}
 
-	/** What someone enters on the Payroll notes tab. kind is ADDITION, DEDUCTION, or COMMENT; amount is dollars. */
+	/** What someone enters on the Payroll notes tab. kind is ADDITION, DEDUCTION, BONUS, or COMMENT; amount is dollars. */
 	public record PayrollNoteInput(Long userId, LocalDate checkDate, String kind, BigDecimal amount, String note) {}
 
 	public record PayrollNoteView(
@@ -533,6 +533,8 @@ public final class Dtos {
 		BigDecimal pendingPtoHours,
 		BigDecimal additions,
 		BigDecimal deductions,
+		/** Bonuses from payroll notes (the monthly bonus set on Settings isn't included). */
+		BigDecimal bonuses,
 		List<PayrollNoteView> notes) {}
 
 	/** The ADP entry window for one pay period: everyone, in the same order as the payroll report. */
@@ -548,6 +550,7 @@ public final class Dtos {
 		List<PayrollPto> pto,
 		BigDecimal additions,
 		BigDecimal deductions,
+		BigDecimal bonuses,
 		List<PayrollNoteView> notes) {}
 
 	/** Everything for one pay period on the Payroll tab. */
@@ -557,6 +560,7 @@ public final class Dtos {
 		BigDecimal ptoHours,
 		BigDecimal additions,
 		BigDecimal deductions,
+		BigDecimal bonuses,
 		int pendingPtoRequests,
 		/** Notes not yet marked Finished. */
 		int openNotes,

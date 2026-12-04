@@ -121,9 +121,10 @@ export default function PayrollPage() {
           <AdpFileCard key={`adp-${checkDate}`} checkDate={checkDate} />
 
           <h2 className="pt-2 text-lg font-extrabold">Paid time off and payroll notes</h2>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-4">
             <Tile label="Paid time off" value={`${hrs(summary.ptoHours)} hours`} />
             <Tile label="Additions" value={moneyCents(summary.additions)} />
+            <Tile label="Bonuses" value={moneyCents(summary.bonuses)} />
             <Tile label="Deductions" value={moneyCents(summary.deductions)} />
           </div>
 
@@ -133,12 +134,13 @@ export default function PayrollPage() {
             </section>
           ) : (
             <section className="card overflow-x-auto p-0">
-              <table className="w-full min-w-[640px] text-sm">
+              <table className="w-full min-w-[720px] text-sm">
                 <thead>
                   <tr className="border-b border-[var(--border)] text-left text-xs uppercase tracking-wide opacity-70">
                     <th className="px-4 py-3">Employee</th>
                     <th className="px-4 py-3 text-right">PTO hours</th>
                     <th className="px-4 py-3 text-right">Additions</th>
+                    <th className="px-4 py-3 text-right">Bonuses</th>
                     <th className="px-4 py-3 text-right">Deductions</th>
                     <th className="px-4 py-3">Notes</th>
                   </tr>
@@ -179,6 +181,9 @@ export default function PayrollPage() {
                       </td>
                       <td className="px-4 py-3 text-right tabular-nums">
                         {e.additions > 0 ? moneyCents(e.additions) : <span className="opacity-40">-</span>}
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums">
+                        {e.bonuses > 0 ? moneyCents(e.bonuses) : <span className="opacity-40">-</span>}
                       </td>
                       <td className="px-4 py-3 text-right tabular-nums">
                         {e.deductions > 0 ? moneyCents(e.deductions) : <span className="opacity-40">-</span>}

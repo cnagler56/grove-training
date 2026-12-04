@@ -556,7 +556,7 @@ export interface PayPeriods {
 
 export type PayrollNoteStatus = 'NEW' | 'ACKNOWLEDGED' | 'FINISHED';
 
-export type PayrollNoteKind = 'ADDITION' | 'DEDUCTION' | 'COMMENT';
+export type PayrollNoteKind = 'ADDITION' | 'DEDUCTION' | 'BONUS' | 'COMMENT';
 
 export interface PayrollNoteInput {
   userId: number;
@@ -592,6 +592,8 @@ export interface PayrollEmployee {
   pto: PayrollPto[];
   additions: number;
   deductions: number;
+  /** Bonus payroll notes; they go into the ADP file. */
+  bonuses: number;
   notes: PayrollNote[];
 }
 
@@ -601,6 +603,8 @@ export interface PayrollSummary {
   ptoHours: number;
   additions: number;
   deductions: number;
+  /** Bonus payroll notes; they go into the ADP file. */
+  bonuses: number;
   pendingPtoRequests: number;
   /** Notes not yet marked Finished. */
   openNotes: number;
@@ -804,6 +808,8 @@ export interface PayrollEntryPerson {
   pendingPtoHours: number;
   additions: number;
   deductions: number;
+  /** Bonus payroll notes; they go into the ADP file. */
+  bonuses: number;
   notes: PayrollNote[];
 }
 

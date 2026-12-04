@@ -191,6 +191,29 @@ class AdpTests {
 	}
 
 	@Test
+	void bonusNotesGoInTheFileWithTheMonthlyBonus() throws Exception {
+		person("ava@grove.test", "Ava", "Stone", Role.STYLIST);
+		stats.save(stat(week1, "Ava Stone", "10", "300", "0", "0"));
+		pulled(week1);
+		pulled(week2);
+		company("TESTCO1");
+		adpFor("Ava Stone", "101", false, "200");
+		note("ava@grove.test", "BONUS", "50", "Contest winner");
+		note("ava@grove.test", "ADDITION", "12.50", "Supplies she bought");
+
+		// One Bonus line: $200 monthly (last check of November) + the $50 note. The addition is still typed by hand.
+		mvc.perform(get("/api/payroll/adp").param("checkDate", check.toString()).cookie(owner))
+			.andExpect(jsonPath("$.problems.length()").value(0))
+			.andExpect(jsonPath("$.bonus").value(250.00))
+			.andExpect(jsonPath("$.people[0].lines[?(@.earningsCode == 'BON')]").isNotEmpty())
+			.andExpect(jsonPath("$.people[0].byHand.length()").value(1))
+			.andExpect(jsonPath("$.people[0].byHand[0].kind").value("ADDITION"));
+		mvc.perform(get("/api/payroll/summary").param("checkDate", check.toString()).cookie(owner))
+			.andExpect(jsonPath("$.bonuses").value(50))
+			.andExpect(jsonPath("$.additions").value(12.5));
+	}
+
+	@Test
 	void theFileWaitsUntilEverythingIsReady() throws Exception {
 		person("ava@grove.test", "Ava", "Stone", Role.STYLIST);
 		stats.save(stat(week1, "Ava Stone", "10", "300", "0", "0"));

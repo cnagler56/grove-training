@@ -288,7 +288,10 @@ public class AdpService {
 		if (tips.signum() > 0) lines.add(new AdpLine("CASHTIP", null, tips.setScale(2, RoundingMode.HALF_UP)));
 		BigDecimal comm = value(w1, PayrollPayWeek::commission).add(value(w2, PayrollPayWeek::commission));
 		if (comm.signum() > 0) lines.add(new AdpLine("COMM", null, comm.setScale(2, RoundingMode.HALF_UP)));
-		if (lastOfMonth && a != null && a.getMonthlyBonus() != null) lines.add(new AdpLine("BON", null, a.getMonthlyBonus()));
+		// One Bonus line: the monthly bonus on the month's last check, plus any bonus payroll notes.
+		BigDecimal bonus = e == null ? BigDecimal.ZERO : e.bonuses();
+		if (lastOfMonth && a != null && a.getMonthlyBonus() != null) bonus = bonus.add(a.getMonthlyBonus());
+		if (bonus.signum() > 0) lines.add(new AdpLine("BON", null, bonus.setScale(2, RoundingMode.HALF_UP)));
 		if (e != null) byHand.addAll(notes(e));
 
 		if (e != null && e.pendingPtoHours().signum() > 0) {
@@ -301,7 +304,7 @@ public class AdpService {
 		return new AdpFilePerson(name, id, salaried, hasHours && !salaried ? standard : null, lines, byHand);
 	}
 
-	/** Additions and deductions from payroll notes: the file can't carry them. */
+	/** Additions and deductions from payroll notes: the file can't carry them (bonus notes go in the file as BON). */
 	private static List<AdpHandLine> notes(PayrollEmployee e) {
 		List<AdpHandLine> out = new ArrayList<>();
 		for (PayrollNoteView n : e.notes()) {

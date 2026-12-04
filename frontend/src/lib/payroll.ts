@@ -22,6 +22,7 @@ export function halfScreen(side: 'left' | 'right') {
 export const NOTE_KIND: Record<PayrollNoteKind, [string, string]> = {
   DEDUCTION: ['Deduction', 'bg-red-50 text-[var(--danger)]'],
   ADDITION: ['Addition', 'bg-[var(--success-soft)] text-[var(--success)]'],
+  BONUS: ['Bonus', 'bg-[var(--accent-soft)] text-[var(--accent-strong)]'],
   COMMENT: ['Comment', 'bg-[var(--surface-2)]'],
 };
 

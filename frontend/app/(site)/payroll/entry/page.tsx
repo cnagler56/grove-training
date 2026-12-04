@@ -189,9 +189,10 @@ export default function PayrollEntryPage() {
               </div>
             )}
 
-            <dl className="grid grid-cols-3 gap-2 text-center">
+            <dl className="grid grid-cols-4 gap-2 text-center">
               <Total label="Paid time off" value={`${hrs(p.ptoHours)} hrs`} on={p.ptoHours > 0} />
               <Total label="Additions" value={moneyCents(p.additions)} on={p.additions > 0} />
+              <Total label="Bonuses" value={moneyCents(p.bonuses)} on={p.bonuses > 0} />
               <Total label="Deductions" value={moneyCents(p.deductions)} on={p.deductions > 0} />
             </dl>
             {p.pendingPtoHours > 0 && (

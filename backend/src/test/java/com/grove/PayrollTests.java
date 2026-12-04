@@ -251,7 +251,8 @@ class PayrollTests {
 		add(owner, "ADDITION", "-5", null).andExpect(status().isBadRequest());
 		add(owner, "ADDITION", "1.234", null).andExpect(status().isBadRequest());
 		add(owner, "COMMENT", null, " ").andExpect(status().isBadRequest());
-		add(owner, "BONUS", "5", null).andExpect(status().isBadRequest());
+		add(owner, "RAISE", "5", null).andExpect(status().isBadRequest());
+		add(owner, "BONUS", null, "No amount").andExpect(status().isBadRequest());
 		mvc.perform(post("/api/payroll/notes").cookie(owner).contentType(MediaType.APPLICATION_JSON)
 				.content(json(avaId, check.plusDays(1), "ADDITION", "5", null)))
 			.andExpect(status().isBadRequest());
