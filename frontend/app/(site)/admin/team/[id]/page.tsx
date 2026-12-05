@@ -261,8 +261,9 @@ export default function EmployeePage() {
           </div>
         )}
 
-        {/* Their My week table. Owners aren't paid through Salon Ultimate, so they have none. */}
-        {member.role !== 'OWNER' && member.role !== 'CUSTOMER' && (
+        {/* Their My week table. Owners aren't paid through Salon Ultimate, and receptionists have no
+            service numbers, so neither gets one (the owner asked to leave it off for receptionists). */}
+        {member.role !== 'OWNER' && member.role !== 'CUSTOMER' && member.role !== 'RECEPTIONIST' && (
           <div className="lg:col-span-2">
             <EveryWeekCard userId={userId} name={employeeName(member)} />
           </div>
