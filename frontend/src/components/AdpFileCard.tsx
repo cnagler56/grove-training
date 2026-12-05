@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, type AdpFile } from '@/src/lib/api';
 import { moneyCents } from '@/src/lib/format';
-import { adpLineText, handLineText } from '@/src/lib/payroll';
+import { adpLineKey, adpLineText, handLineText } from '@/src/lib/payroll';
 
 /**
  * The file to import into ADP (Home, Time Sheet Import) for this check, and what's
@@ -116,7 +116,7 @@ export default function AdpFileCard({ checkDate }: { checkDate: string }) {
                   </td>
                   <td className="px-2 py-2 tabular-nums">
                     {p.lines.length === 0 ? <span className="opacity-40">-</span> : (
-                      <ul className="space-y-0.5">{p.lines.map((l) => <li key={l.earningsCode}>{adpLineText(l)}</li>)}</ul>
+                      <ul className="space-y-0.5">{p.lines.map((l) => <li key={adpLineKey(l)}>{adpLineText(l)}</li>)}</ul>
                     )}
                   </td>
                   <td className="px-4 py-2 tabular-nums">

@@ -138,7 +138,12 @@ function WeekCells({ w }: { w: PayrollPayWeek | null }) {
   if (!w) return <td colSpan={5} className="px-3 py-1.5 text-right text-xs opacity-40">Not in this week&apos;s report</td>;
   return (
     <>
-      <td className="px-3 py-1.5 text-right font-semibold">{w.rate == null ? '-' : moneyCents(w.rate)}</td>
+      <td className="px-3 py-1.5 text-right font-semibold">
+        {w.rate == null ? '-' : moneyCents(w.rate)}
+        {w.credit != null && w.credit > 0 && (
+          <div className="text-[11px] font-normal text-[var(--accent-strong)]">incl. {moneyCents(w.credit)} credit</div>
+        )}
+      </td>
       <td className="px-3 py-1.5 text-right">{hrs(w.floorHours)}</td>
       <td className="px-3 py-1.5 text-right">{hrs(w.offFloorHours)}</td>
       <td className="px-3 py-1.5 text-right">{moneyCents(w.tips)}</td>

@@ -80,6 +80,14 @@ public class WeeklyStat {
 	@Column(name = "imported_at")
 	private LocalDateTime importedAt;
 
+	/**
+	 * Services the owner credited to this stylist that week that Salon Ultimate didn't record
+	 * (e.g. the owner's own haircut, not rung up). Counts toward pay (PPH) and leaderboard sales.
+	 * Kept in step with {@code sales_credits}, and set again whenever the week is re-pulled.
+	 */
+	@Column(name = "credited_sales", precision = 10, scale = 2)
+	private BigDecimal creditedSales;
+
 	public Long getId() { return id; }
 
 	public LocalDate getWeekStart() { return weekStart; }
@@ -129,4 +137,17 @@ public class WeeklyStat {
 
 	public LocalDateTime getImportedAt() { return importedAt; }
 	public void setImportedAt(LocalDateTime importedAt) { this.importedAt = importedAt; }
+
+	public BigDecimal getCreditedSales() { return creditedSales; }
+	public void setCreditedSales(BigDecimal creditedSales) { this.creditedSales = creditedSales; }
+
+	/** Salon Ultimate's before-discount service sales plus any credit. */
+	public BigDecimal serviceSalesWithCredit() { return add(serviceSales, creditedSales); }
+
+	/** Salon Ultimate's after-discount service sales plus any credit (credits are full price). */
+	public BigDecimal netServiceSalesWithCredit() { return add(netServiceSales, creditedSales); }
+
+	private static BigDecimal add(BigDecimal a, BigDecimal b) {
+		return (a == null ? BigDecimal.ZERO : a).add(b == null ? BigDecimal.ZERO : b);
+	}
 }

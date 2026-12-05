@@ -39,10 +39,14 @@ export const ADP_EARNING: Record<AdpLine['earningsCode'], string> = {
   BON: 'Bonus',
 };
 
-/** "Regular 11.80 hrs" or "Cash tips $163.00". */
+/** "Regular, week 1: 11.80 hrs" or "Cash tips $163.00". */
 export function adpLineText(l: AdpLine) {
-  return `${ADP_EARNING[l.earningsCode]} ${l.hours != null ? `${l.hours.toFixed(2)} hrs` : moneyCents(l.dollars ?? 0)}`;
+  const what = l.week != null ? `${ADP_EARNING[l.earningsCode]}, week ${l.week}:` : ADP_EARNING[l.earningsCode];
+  return `${what} ${l.hours != null ? `${l.hours.toFixed(2)} hrs` : moneyCents(l.dollars ?? 0)}`;
 }
+
+/** A list key for a file row: there can be a REG row per week. */
+export const adpLineKey = (l: AdpLine) => `${l.earningsCode}-${l.week ?? 0}`;
 
 /** "Regular 12.93 hrs at $20.00" or "Deduction $35.87 (clippers)". */
 export function handLineText(h: AdpHandLine) {

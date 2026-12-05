@@ -137,6 +137,11 @@ class AdpTests {
 			.andExpect(jsonPath("$.people[3].byHand[0].rate").value(17.75))
 			.andExpect(jsonPath("$.people[4].name").value("Stone, Ava"))
 			.andExpect(jsonPath("$.people[4].adpRate").value(16.00))
+			.andExpect(jsonPath("$.people[4].lines[0].earningsCode").value("REG"))
+			.andExpect(jsonPath("$.people[4].lines[0].week").value(1))
+			.andExpect(jsonPath("$.people[4].lines[0].hours").value(11.5))
+			.andExpect(jsonPath("$.people[4].lines[1].week").value(2))
+			.andExpect(jsonPath("$.people[4].lines[1].hours").value(1.5))
 			.andExpect(jsonPath("$.people[4].byHand.length()").value(2))
 			.andExpect(jsonPath("$.people[4].byHand[0].hours").value(10))
 			.andExpect(jsonPath("$.people[4].byHand[0].rate").value(16.50))
@@ -164,7 +169,10 @@ class AdpTests {
 			p + "103,REG,1.50,,0,,BASE",
 			p + "102,REG,1.50,,0,,BASE",
 			p + "102,CASHTIP,,40.00,0,,BASE",
-			p + "101,REG,13.00,,0,,BASE",
+			// A row per week: week 1 at $16 (10 floor + 1.5 off-floor), week 2 just its off-floor
+			// hours (its floor hours were $16.50, typed by hand).
+			p + "101,REG,11.50,,0,,BASE",
+			p + "101,REG,1.50,,0,,BASE",
 			p + "101,VAC,8.00,,0,,BASE",
 			p + "101,CASHTIP,,35.50,0,,BASE",
 			p + "101,COMM,,8.00,0,,BASE",

@@ -59,15 +59,18 @@ public class StatsService {
 	private final UserRepository users;
 	private final SalonUltimateClient salonUltimate;
 	private final PayService pay;
+	private final com.grove.Repository.SalesCreditRepository credits;
 	private final ZoneId zone;
 
 	public StatsService(WeeklyStatRepository stats, StatsImportRepository imports, UserRepository users,
-			SalonUltimateClient salonUltimate, PayService pay, @Value("${app.time-zone:America/Chicago}") String zone) {
+			SalonUltimateClient salonUltimate, PayService pay, com.grove.Repository.SalesCreditRepository credits,
+			@Value("${app.time-zone:America/Chicago}") String zone) {
 		this.stats = stats;
 		this.imports = imports;
 		this.users = users;
 		this.salonUltimate = salonUltimate;
 		this.pay = pay;
+		this.credits = credits;
 		this.zone = ZoneId.of(zone);
 	}
 
@@ -156,9 +159,13 @@ public class StatsService {
 
 		Map<String, SalonUltimateReport.Counts> counts = serviceCounts(weekStart);
 		Map<String, SalonUltimateReport.ServiceTypes> types = serviceTypes(weekStart);
+		// The owner's sales credits for this week go back on the fresh rows.
+		Map<String, BigDecimal> credited = new HashMap<>();
+		credits.findByWeekStart(weekStart).forEach(c -> credited.merge(c.getSuName().toLowerCase(), c.getAmount(), BigDecimal::add));
 		stats.deleteWeek(weekStart);
 		stats.saveAll(rows.stream().map(r -> {
 			WeeklyStat s = toEntity(weekStart, r, counts.get(r.name().toLowerCase()), now);
+			s.setCreditedSales(credited.get(r.name().toLowerCase()));
 			// When the report came back, someone it doesn't list did none of these services.
 			if (!types.isEmpty()) {
 				var t = types.getOrDefault(r.name().toLowerCase(), SalonUltimateReport.ServiceTypes.NONE);
@@ -357,10 +364,11 @@ public class StatsService {
 	/** One week's numbers as managers see them: no pay or tips. */
 	static StatLine line(WeeklyStat s, BigDecimal payRate) {
 		BigDecimal hours = zeroIfNull(s.getFloorHours());
-		BigDecimal sales = zeroIfNull(s.getServiceSales());
+		// Sales include any service the owner credited to them that Salon Ultimate didn't record.
+		BigDecimal sales = s.serviceSalesWithCredit();
 		// Same as payroll: after-discount sales plus 20% of the discounts, per floor hour.
 		BigDecimal perHour = hours.signum() > 0 ? PayService.pph(s) : null;
-		return new StatLine(s.getWeekStart(), sales, zeroIfNull(s.getNetServiceSales()), zeroIfNull(s.getRetailSales()),
+		return new StatLine(s.getWeekStart(), sales, s.netServiceSalesWithCredit(), zeroIfNull(s.getRetailSales()),
 			zeroIfNull(s.getProductPerGuest()), hours, zeroIfNull(s.getOffFloorHours()), perHour, PayService.pph(s), payRate,
 			null, null, null, s.getServices(), s.getClients(), s.getColors(), s.getTreatments(), s.getWaxes());
 	}

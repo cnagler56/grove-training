@@ -782,6 +782,29 @@ export interface PayrollPayWeek {
   retail: number;
   productPerGuest: number;
   commission: number;
+  /** Services the owner credited that week (already in pph and rate); null for none. */
+  credit: number | null;
+}
+
+/** A service credited to a stylist that Salon Ultimate didn't record. counted: false until that week is pulled. */
+export interface SalesCredit {
+  id: number;
+  suName: string;
+  /** "Last, First". */
+  name: string;
+  date: string;
+  weekStart: string;
+  amount: number;
+  note: string | null;
+  createdByName: string | null;
+  createdAt: string | null;
+  counted: boolean;
+}
+
+/** A pay period's credits, and who can be credited (as Salon Ultimate names them). */
+export interface SalesCredits {
+  credits: SalesCredit[];
+  people: string[];
 }
 
 export interface PayrollPayRow {
@@ -861,6 +884,8 @@ export interface AdpPersonInput {
 /** One row of the ADP file: hours (REG, VAC) or dollars (CASHTIP, COMM, BON). */
 export interface AdpLine {
   earningsCode: 'REG' | 'VAC' | 'CASHTIP' | 'COMM' | 'BON';
+  /** 1 or 2 for a REG row (one per week); null otherwise. ADP adds a person's REG rows together. */
+  week: number | null;
   hours: number | null;
   dollars: number | null;
 }
@@ -1325,6 +1350,10 @@ export const api = {
   payrollEntry: (checkDate: string) => send<PayrollEntry>(`/api/payroll/entry?checkDate=${checkDate}`),
   payrollReport: (checkDate: string) => send<PayrollReport>(`/api/payroll/report?checkDate=${checkDate}`),
   pullPayrollWeek: (week: string) => send<StatsImport>(`/api/payroll/pull?week=${week}`, 'POST'),
+  salesCredits: (checkDate: string) => send<SalesCredits>(`/api/payroll/credits?checkDate=${checkDate}`),
+  addSalesCredit: (c: { suName: string; date: string; amount: number; note: string | null }) =>
+    send<SalesCredit>('/api/payroll/credits', 'POST', c),
+  deleteSalesCredit: (id: number) => send<void>(`/api/payroll/credits/${id}`, 'DELETE'),
   salonUltimateNames: () => send<SalonUltimateName[]>('/api/stats/names'),
   adpSettings: () => send<AdpSettings>('/api/owner/adp'),
   setAdpCompany: (companyCode: string) => send<AdpSettings>('/api/owner/adp/company', 'PUT', { companyCode }),

@@ -462,7 +462,22 @@ public final class Dtos {
 		BigDecimal tips,
 		BigDecimal retail,
 		BigDecimal productPerGuest,
-		BigDecimal commission) {}
+		BigDecimal commission,
+		/** Services the owner credited that week (already in pph and rate); null for none. */
+		BigDecimal credit) {}
+
+	/** The owner crediting a stylist with a service Salon Ultimate didn't record. date picks the week. */
+	public record SalesCreditInput(String suName, LocalDate date, BigDecimal amount, String note) {}
+
+	/**
+	 * One sales credit. {@code counted} is false while Salon Ultimate has no numbers for them that
+	 * week yet; it counts as soon as the week is pulled.
+	 */
+	public record SalesCreditView(Long id, String suName, String name, LocalDate date, LocalDate weekStart,
+		BigDecimal amount, String note, String createdByName, LocalDateTime createdAt, boolean counted) {}
+
+	/** A pay period's sales credits, and who can be credited (everyone in either week's numbers). */
+	public record SalesCredits(List<SalesCreditView> credits, List<String> people) {}
 
 	/** One person on the payroll report. A week is null when they weren't in that week's report. */
 	public record PayrollPayRow(
@@ -585,8 +600,11 @@ public final class Dtos {
 
 	public record AdpCompanyInput(String companyCode) {}
 
-	/** One row of the ADP file: REG or VAC hours, or CASHTIP, COMM, or BON dollars. */
-	public record AdpLine(String earningsCode, BigDecimal hours, BigDecimal dollars) {}
+	/**
+	 * One row of the ADP file: REG or VAC hours, or CASHTIP, COMM, or BON dollars. {@code week} is 1 or 2
+	 * for a REG row (one row per week), null otherwise. ADP adds a person's REG rows together.
+	 */
+	public record AdpLine(String earningsCode, Integer week, BigDecimal hours, BigDecimal dollars) {}
 
 	/**
 	 * Something the file can't carry, to type into ADP by hand. kind is REGULAR or VACATION

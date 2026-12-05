@@ -422,7 +422,8 @@ public class PayrollService {
 
 	private static PayrollPayWeek payWeek(WeeklyStat s, BigDecimal rate) {
 		return new PayrollPayWeek(rate, PayService.pph(s), orZero(s.getFloorHours()), orZero(s.getOffFloorHours()),
-			orZero(s.getTips()), orZero(s.getRetailSales()), orZero(s.getProductPerGuest()), PayService.commission(s));
+			orZero(s.getTips()), orZero(s.getRetailSales()), orZero(s.getProductPerGuest()), PayService.commission(s),
+			s.getCreditedSales());
 	}
 
 	private static BigDecimal sum(List<PayrollPayWeek> weeks, java.util.function.Function<PayrollPayWeek, BigDecimal> f) {

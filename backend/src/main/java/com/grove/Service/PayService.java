@@ -95,8 +95,9 @@ public class PayService {
 	static BigDecimal exactPph(WeeklyStat s) {
 		BigDecimal hours = orZero(s.getFloorHours());
 		if (hours.signum() <= 0) return BigDecimal.ZERO;
-		BigDecimal net = orZero(s.getNetServiceSales());
-		BigDecimal gross = orZero(s.getServiceSales());
+		// Owner-credited services (not rung up in Salon Ultimate) count at full price.
+		BigDecimal net = s.netServiceSalesWithCredit();
+		BigDecimal gross = s.serviceSalesWithCredit();
 		BigDecimal sales = net.add(gross.subtract(net).multiply(DISCOUNT_SHARE));
 		return sales.divide(hours, 10, RoundingMode.HALF_UP);
 	}

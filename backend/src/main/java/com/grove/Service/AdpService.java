@@ -264,34 +264,43 @@ public class AdpService {
 		List<AdpLine> lines = new ArrayList<>();
 		List<AdpHandLine> byHand = new ArrayList<>();
 
-		BigDecimal offFloor = value(w1, PayrollPayWeek::offFloorHours).add(value(w2, PayrollPayWeek::offFloorHours));
 		if (salaried) {
-			BigDecimal all = value(w1, PayrollPayWeek::floorHours).add(value(w2, PayrollPayWeek::floorHours)).add(offFloor);
-			if (all.signum() > 0) lines.add(new AdpLine("REG", all, null));
+			// A row per week: ADP pays their fixed amount, so the hours are for the record.
+			for (int week = 1; week <= 2; week++) {
+				PayrollPayWeek w = week == 1 ? w1 : w2;
+				BigDecimal hours = value(w, PayrollPayWeek::floorHours).add(value(w, PayrollPayWeek::offFloorHours));
+				if (hours.signum() > 0) lines.add(new AdpLine("REG", week, hours, null));
+			}
 			if (pto.signum() > 0) byHand.add(new AdpHandLine("VACATION", pto, null, null, "Fixed pay: enter paid time off the way you do now"));
 		} else {
-			// Hours by the rate they're paid at; weeks at the same rate are one line, like in ADP.
-			Map<BigDecimal, BigDecimal> byRate = new TreeMap<>();
-			addAt(byRate, w1 == null ? null : w1.rate(), value(w1, PayrollPayWeek::floorHours), byHand);
-			addAt(byRate, w2 == null ? null : w2.rate(), value(w2, PayrollPayWeek::floorHours), byHand);
-			addAt(byRate, standard, offFloor, byHand);
-			BigDecimal imported = BigDecimal.ZERO;
-			for (Map.Entry<BigDecimal, BigDecimal> at : byRate.entrySet()) {
-				if (at.getKey().compareTo(standard) == 0) imported = imported.add(at.getValue());
-				else byHand.add(new AdpHandLine("REGULAR", at.getValue(), at.getKey(), null, null));
+			// A REG row per week for the hours ADP pays right, at the rate on their ADP profile (their
+			// standard rate): that week's floor hours when that's its rate, plus its off-floor hours.
+			// Floor hours at any other rate are typed by hand; weeks at the same other rate are one line.
+			Map<BigDecimal, BigDecimal> otherRates = new TreeMap<>();
+			for (int week = 1; week <= 2; week++) {
+				PayrollPayWeek w = week == 1 ? w1 : w2;
+				if (w == null) continue;
+				BigDecimal floor = value(w, PayrollPayWeek::floorHours);
+				BigDecimal inFile = value(w, PayrollPayWeek::offFloorHours);
+				if (floor.signum() > 0) {
+					if (w.rate() == null) byHand.add(new AdpHandLine("REGULAR", floor, null, null, "No rate yet"));
+					else if (w.rate().compareTo(standard) == 0) inFile = inFile.add(floor);
+					else otherRates.merge(w.rate().setScale(2, RoundingMode.HALF_UP), floor, BigDecimal::add);
+				}
+				if (inFile.signum() > 0) lines.add(new AdpLine("REG", week, inFile, null));
 			}
-			if (imported.signum() > 0) lines.add(new AdpLine("REG", imported, null));
-			if (pto.signum() > 0) lines.add(new AdpLine("VAC", pto, null));
+			otherRates.forEach((rate, hours) -> byHand.add(new AdpHandLine("REGULAR", hours, rate, null, null)));
+			if (pto.signum() > 0) lines.add(new AdpLine("VAC", null, pto, null));
 		}
 
 		BigDecimal tips = value(w1, PayrollPayWeek::tips).add(value(w2, PayrollPayWeek::tips));
-		if (tips.signum() > 0) lines.add(new AdpLine("CASHTIP", null, tips.setScale(2, RoundingMode.HALF_UP)));
+		if (tips.signum() > 0) lines.add(new AdpLine("CASHTIP", null, null, tips.setScale(2, RoundingMode.HALF_UP)));
 		BigDecimal comm = value(w1, PayrollPayWeek::commission).add(value(w2, PayrollPayWeek::commission));
-		if (comm.signum() > 0) lines.add(new AdpLine("COMM", null, comm.setScale(2, RoundingMode.HALF_UP)));
+		if (comm.signum() > 0) lines.add(new AdpLine("COMM", null, null, comm.setScale(2, RoundingMode.HALF_UP)));
 		// One Bonus line: the monthly bonus on the month's last check, plus any bonus payroll notes.
 		BigDecimal bonus = e == null ? BigDecimal.ZERO : e.bonuses();
 		if (lastOfMonth && a != null && a.getMonthlyBonus() != null) bonus = bonus.add(a.getMonthlyBonus());
-		if (bonus.signum() > 0) lines.add(new AdpLine("BON", null, bonus.setScale(2, RoundingMode.HALF_UP)));
+		if (bonus.signum() > 0) lines.add(new AdpLine("BON", null, null, bonus.setScale(2, RoundingMode.HALF_UP)));
 		if (e != null) byHand.addAll(notes(e));
 
 		if (e != null && e.pendingPtoHours().signum() > 0) {
@@ -312,16 +321,6 @@ public class AdpService {
 			out.add(new AdpHandLine(n.kind(), null, null, n.amount(), n.note()));
 		}
 		return out;
-	}
-
-	/** Add hours at a rate; with no rate (no pay matrix yet) they can only be typed by hand. */
-	private static void addAt(Map<BigDecimal, BigDecimal> byRate, BigDecimal rate, BigDecimal hours, List<AdpHandLine> byHand) {
-		if (hours.signum() <= 0) return;
-		if (rate == null) {
-			byHand.add(new AdpHandLine("REGULAR", hours, null, null, "No rate yet"));
-			return;
-		}
-		byRate.merge(rate.setScale(2, RoundingMode.HALF_UP), hours, BigDecimal::add);
 	}
 
 	private static BigDecimal value(PayrollPayWeek w, java.util.function.Function<PayrollPayWeek, BigDecimal> f) {

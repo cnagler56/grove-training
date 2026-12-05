@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, type AdpFile, type PayrollEntry, type PayrollPayWeek } from '@/src/lib/api';
 import { formatDate, moneyCents } from '@/src/lib/format';
-import { ADP_SIGN_IN_URL, NOTE_KIND, adpLineText, halfScreen, handLineText, signedAmount } from '@/src/lib/payroll';
+import { ADP_SIGN_IN_URL, NOTE_KIND, adpLineKey, adpLineText, halfScreen, handLineText, signedAmount } from '@/src/lib/payroll';
 import { roleLabel } from '@/src/lib/roles';
 
 const hrs = (n: number) => n.toFixed(2);
@@ -182,7 +182,7 @@ export default function PayrollEntryPage() {
                       Already in the file{inFile.salaried ? ' (fixed pay)' : inFile.adpRate != null ? ` (ADP rate ${moneyCents(inFile.adpRate)})` : ''}
                     </div>
                     <ul className="tabular-nums opacity-80">
-                      {inFile.lines.map((l) => <li key={l.earningsCode}>{adpLineText(l)}</li>)}
+                      {inFile.lines.map((l) => <li key={adpLineKey(l)}>{adpLineText(l)}</li>)}
                     </ul>
                   </div>
                 )}

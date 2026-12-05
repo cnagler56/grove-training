@@ -41,11 +41,37 @@ public class PayrollController {
 	private final PayrollService payroll;
 	private final PermissionService perms;
 	private final SessionService sessions;
+	private final com.grove.Service.SalesCreditService credits;
 
-	public PayrollController(PayrollService payroll, PermissionService perms, SessionService sessions) {
+	public PayrollController(PayrollService payroll, PermissionService perms, SessionService sessions,
+			com.grove.Service.SalesCreditService credits) {
 		this.payroll = payroll;
 		this.perms = perms;
 		this.sessions = sessions;
+		this.credits = credits;
+	}
+
+	/** Sales credits for one pay period: services credited to stylists that Salon Ultimate didn't record. */
+	@GetMapping("/credits")
+	public com.grove.Domain.Dtos.SalesCredits credits(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token,
+			@RequestParam LocalDate checkDate) {
+		payrollUser(token);
+		return credits.forPeriod(checkDate);
+	}
+
+	@PostMapping("/credits")
+	public ResponseEntity<com.grove.Domain.Dtos.SalesCreditView> addCredit(
+			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token,
+			@RequestBody com.grove.Domain.Dtos.SalesCreditInput input) {
+		return ResponseEntity.status(HttpStatus.CREATED).body(credits.add(payrollUser(token), input));
+	}
+
+	@DeleteMapping("/credits/{id}")
+	public ResponseEntity<Void> deleteCredit(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token,
+			@PathVariable Long id) {
+		payrollUser(token);
+		credits.delete(id);
+		return ResponseEntity.noContent().build();
 	}
 
 	@GetMapping("/periods")
