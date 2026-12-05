@@ -16,7 +16,7 @@ function lastFirst(name: string) {
 /**
  * Credit a stylist for a service Salon Ultimate didn't record, like the owner's own haircut that
  * wasn't rung up. The amount goes onto that week's service sales, so their PPH, pay rate, and
- * leaderboard sales go up. {@code onChange} lets the Payroll tab refresh its hours and ADP file.
+ * leaderboard sales go up. {@code onChange} lets the Payroll tab refresh its hours.
  */
 export default function SalesCreditsCard({ checkDate, onChange }: { checkDate: string; onChange: () => void }) {
   const dialogs = useDialogs();

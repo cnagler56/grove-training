@@ -9,12 +9,11 @@ import { longDayLabel } from '@/src/lib/schedule';
 import { useUser } from '@/src/lib/UserContext';
 import PayPeriodPicker, { workRange } from '@/src/components/PayPeriodPicker';
 import PayrollHoursCard from '@/src/components/PayrollHoursCard';
-import AdpFileCard from '@/src/components/AdpFileCard';
 import SalesCreditsCard from '@/src/components/SalesCreditsCard';
 
 const hrs = (h: number) => `${Number(h.toFixed(2))}`;
 
-/** The ADP entry window for this pay period, on the left half of the screen. */
+/** The Individual payroll window (one person at a time) for this pay period, on the left half of the screen. */
 function openEntry(checkDate: string) {
   const w = window.open(`/payroll/entry?checkDate=${checkDate}`, 'grove-payroll-entry', halfScreen('left').features);
   w?.focus();
@@ -42,7 +41,7 @@ export default function PayrollPage() {
   }, [checkDate]);
 
   const [busy, setBusy] = useState(false);
-  // Bumped when a sales credit changes, so the hours and ADP file show the new rates.
+  // Bumped when a sales credit changes, so Hours and pay shows the new rates.
   const [version, setVersion] = useState(0);
 
   /** Acknowledge / Finished / Reopen, then show the period again. */
@@ -78,7 +77,7 @@ export default function PayrollPage() {
         <div className="flex gap-2 print:hidden">
           <button className="btn" disabled={!checkDate} onClick={() => openEntry(checkDate)}
             title="Opens one person at a time on the left half of the screen, with a button there to open ADP on the right">
-            Open with ADP
+            Individual payroll
           </button>
           {perms.payrollNotes && <Link href="/payroll-notes" className="btn-ghost">Add a payroll note</Link>}
           <button className="btn-ghost" onClick={() => window.print()} disabled={!summary}>Print</button>
@@ -122,7 +121,6 @@ export default function PayrollPage() {
 
           <PayrollHoursCard key={`${checkDate}-${version}`} checkDate={checkDate} />
           <SalesCreditsCard key={`credits-${checkDate}`} checkDate={checkDate} onChange={() => setVersion((v) => v + 1)} />
-          <AdpFileCard key={`adp-${checkDate}-${version}`} checkDate={checkDate} />
 
           <h2 className="pt-2 text-lg font-extrabold">Paid time off and payroll notes</h2>
           <div className="grid gap-3 sm:grid-cols-4">

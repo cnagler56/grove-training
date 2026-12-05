@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import PayRulesCard from '@/src/components/PayRulesCard';
-import AdpSettingsCard from '@/src/components/AdpSettingsCard';
 import SalesSummaryCard from '@/src/components/SalesSummaryCard';
 import HolidaysCard from '@/src/components/HolidaysCard';
 import MonthlyGoalsCard from '@/src/components/MonthlyGoalsCard';
@@ -109,7 +108,6 @@ export default function SettingsPage() {
       <SalesSummaryCard />
       <HolidaysCard />
       <PayRulesCard />
-      <AdpSettingsCard />
     </div>
   );
 }

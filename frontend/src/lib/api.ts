@@ -592,7 +592,7 @@ export interface PayrollEmployee {
   pto: PayrollPto[];
   additions: number;
   deductions: number;
-  /** Bonus payroll notes; they go into the ADP file. */
+  /** Bonus payroll notes. */
   bonuses: number;
   notes: PayrollNote[];
 }
@@ -603,7 +603,7 @@ export interface PayrollSummary {
   ptoHours: number;
   additions: number;
   deductions: number;
-  /** Bonus payroll notes; they go into the ADP file. */
+  /** Bonus payroll notes. */
   bonuses: number;
   pendingPtoRequests: number;
   /** Notes not yet marked Finished. */
@@ -831,7 +831,7 @@ export interface PayrollEntryPerson {
   pendingPtoHours: number;
   additions: number;
   deductions: number;
-  /** Bonus payroll notes; they go into the ADP file. */
+  /** Bonus payroll notes. */
   bonuses: number;
   notes: PayrollNote[];
 }

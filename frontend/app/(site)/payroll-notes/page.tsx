@@ -121,7 +121,7 @@ export default function PayrollNotesPage() {
       <div>
         <h1 className="text-3xl font-extrabold tracking-tight">Payroll notes</h1>
         <p className="mt-1 text-sm opacity-70">
-          Deductions, additions, bonuses, and comments for a pay period. They all show up on the Payroll tab, and bonuses go into the ADP file.
+          Deductions, additions, bonuses, and comments for a pay period. They all show up on the Payroll tab.
         </p>
       </div>
 
