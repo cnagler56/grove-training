@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import {
-  api, type CouponReport, type KioskClient, type SalonClientMatch, type Slice, type StylistCheckIns, type TextList,
+  api, type CampaignReport, type CouponReport, type KioskClient, type SalonClientMatch, type Slice, type StylistCheckIns, type TextList,
 } from '@/src/lib/api';
 import DateField from '@/src/components/DateField';
 import { formatDate } from '@/src/lib/format';
@@ -40,6 +40,7 @@ export default function LoyaltyPage() {
       <StylistCheckInsSection />
       <CouponResults />
       <TextListHealth />
+      <CampaignResults />
     </div>
   );
 }
@@ -436,6 +437,117 @@ function TextListHealth() {
           </table>
           <p className="mt-1 text-[11px] opacity-60">Left includes people who texted STOP. This month is so far.</p>
         </div>
+      )}
+    </section>
+  );
+}
+
+function CampaignResults() {
+  const today = todayIso();
+  const [from, setFrom] = useState<string | null>(`${today.slice(0, 8)}01`);
+  const [to, setTo] = useState<string | null>(today);
+  const [report, setReport] = useState<CampaignReport | null>(null);
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  async function load(f: string | null, t: string | null) {
+    if (!f || !t) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setReport(await api.campaigns(f, t));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Couldn’t load the texts');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // This month to start.
+  useEffect(() => {
+    api.campaigns(`${today.slice(0, 8)}01`, today).then(setReport).catch((e) => setError(e.message)).finally(() => setBusy(false));
+  }, [today]);
+
+  const short = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const sentWhen = (c: { firstSent: string; lastSent: string }) =>
+    c.firstSent.slice(0, 10) === c.lastSent.slice(0, 10) ? short(c.firstSent) : `${short(c.firstSent)} to ${short(c.lastSent)}`;
+  const messages = report?.campaigns.filter((c) => c.kind === 'message') ?? [];
+  const notices = report?.campaigns.filter((c) => c.kind === 'notice') ?? [];
+
+  return (
+    <section className="card space-y-4 p-5">
+      <div>
+        <h2 className="text-lg font-extrabold">Texts by campaign</h2>
+        <p className="text-sm opacity-70">
+          Every text sent, grouped by message, and how many of the people who got each one came back to the kiosk,
+          redeemed a coupon, or opted out.
+        </p>
+      </div>
+      <div className="flex flex-wrap items-end gap-3">
+        <DateField label="From" value={from} onChange={setFrom} max={today} />
+        <DateField label="To" value={to} onChange={setTo} max={today} />
+        <button className="btn" disabled={busy || !from || !to} onClick={() => void load(from, to)}>
+          {busy ? 'Loading…' : 'Show'}
+        </button>
+      </div>
+      {busy && <p className="text-sm opacity-60">Reading every text from iVision. This can take a little while.</p>}
+      {error && <p className="text-sm text-[var(--danger)]">{error}</p>}
+      {report && !busy && (
+        report.texts === 0 ? (
+          <p className="text-sm opacity-70">No texts sent from {formatDate(report.from)} to {formatDate(report.to)}.</p>
+        ) : (
+          <div className="space-y-3">
+            <p className="text-sm">
+              <span className="font-bold">{num(report.texts)}</span> texts from {formatDate(report.from)} to {formatDate(report.to)}.
+            </p>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm tabular-nums">
+                <thead>
+                  <tr className="text-left text-xs uppercase tracking-wide opacity-60">
+                    <th className="py-1">Campaign</th>
+                    <th className="whitespace-nowrap py-1 pl-3 text-right">People</th>
+                    <th className="whitespace-nowrap py-1 pl-3 text-right">Delivered</th>
+                    <th className="whitespace-nowrap py-1 pl-3 text-right">Came back</th>
+                    <th className="whitespace-nowrap py-1 pl-3 text-right">Redeemed</th>
+                    <th className="whitespace-nowrap py-1 pl-3 text-right">Opted out</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border)]">
+                  {messages.map((c) => (
+                    <tr key={c.name} className="align-top">
+                      <td className="max-w-md py-1.5 pr-3">
+                        <div className="line-clamp-2" title={c.name}>{c.name}</div>
+                        <div className="text-[11px] opacity-60">{sentWhen(c)} · {num(c.texts)} texts</div>
+                      </td>
+                      <td className="py-1.5 pl-3 text-right">{num(c.people)}</td>
+                      <td className="py-1.5 pl-3 text-right">
+                        {pct(c.delivered, c.texts)}
+                        {c.notDelivered > 0 && <div className="text-[11px] opacity-60">{num(c.notDelivered)} didn’t</div>}
+                      </td>
+                      <td className="py-1.5 pl-3 text-right font-semibold">
+                        {num(c.cameBack)}<div className="text-[11px] font-normal opacity-60">{pct(c.cameBack, c.people)}</div>
+                      </td>
+                      <td className="py-1.5 pl-3 text-right">
+                        {num(c.redeemed)}<div className="text-[11px] opacity-60">{pct(c.redeemed, c.people)}</div>
+                      </td>
+                      <td className={`py-1.5 pl-3 text-right ${c.optedOut ? 'text-[var(--danger)]' : ''}`}>{num(c.optedOut)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {notices.length > 0 && (
+              <p className="text-sm opacity-70">
+                Also sent: {notices.map((n) => `${num(n.texts)} ${n.name.toLowerCase()}`).join(', ')}.
+              </p>
+            )}
+            <p className="text-[11px] opacity-60">
+              Came back: checked in at the kiosk within 14 days after their text. Redeemed: redeemed a coupon at the kiosk within
+              30 days. Opted out: opted out within 3 days. Clients who came in without using the kiosk aren’t counted, and the
+              newest texts are still inside those windows.
+            </p>
+          </div>
+        )
       )}
     </section>
   );

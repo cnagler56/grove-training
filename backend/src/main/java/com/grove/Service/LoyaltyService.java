@@ -420,6 +420,45 @@ public class LoyaltyService {
 		});
 	}
 
+	/** Longest range of texts read at once (the Sent Log is read in full). */
+	static final int MAX_CAMPAIGN_DAYS = 92;
+
+	/**
+	 * Every text sent from {@code from} through {@code to}, grouped into campaigns, with how many
+	 * of each campaign's people came back to the kiosk, redeemed a coupon there, or opted out.
+	 */
+	public record Campaigns(LocalDate from, LocalDate to, int texts, List<IVisionTexts.Campaign> campaigns) {}
+
+	public Campaigns campaigns(LocalDate from, LocalDate to) {
+		LocalDate today = LocalDate.now(salon);
+		if (from == null || to == null || to.isBefore(from)) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Pick a start date on or before the end date");
+		}
+		if (to.isAfter(today)) to = today;
+		if (from.plusDays(MAX_CAMPAIGN_DAYS).isBefore(to)) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Pick at most three months of texts at a time");
+		}
+		LocalDate end = to;
+		return cached("campaigns " + from + " " + end, SHORT, () -> {
+			List<IVisionTexts.SentText> texts = new ArrayList<>();
+			for (String page : call(() -> ivision.sentLog(from, end))) texts.addAll(IVisionTexts.sentTexts(page, end, today));
+			// The kiosk from the first day through the last window, or today.
+			LocalDate last = end.plusDays(IVisionTexts.REDEEMED_DAYS);
+			if (last.isAfter(today)) last = today;
+			List<Entry> visits = new ArrayList<>();
+			List<Entry> redeemed = new ArrayList<>();
+			for (LocalDate a = from; !a.isAfter(last); a = a.plusDays(DAYS_PER_CALL)) {
+				LocalDate b = a.plusDays(DAYS_PER_CALL - 1L);
+				if (b.isAfter(last)) b = last;
+				LocalDateTime start = there(a.atStartOfDay());
+				LocalDateTime stop = there(b.atTime(LocalTime.MAX).withNano(0));
+				visits.addAll(call(() -> IVisionPages.entries(ivision.kioskEntries(start, stop, false), ivisionZone, salon)));
+				redeemed.addAll(call(() -> IVisionPages.entries(ivision.kioskEntries(start, stop, true), ivisionZone, salon)));
+			}
+			return new Campaigns(from, end, texts.size(), IVisionTexts.campaigns(texts, visits, redeemed));
+		});
+	}
+
 	/** One month's change to the text list. */
 	public record Month(YearMonth month, Integer added, Integer removed, Integer sent) {}
 

@@ -70,6 +70,14 @@ public class LoyaltyController {
 		return loyalty.coupons(from, to);
 	}
 
+	/** Texts sent over a range of days, by campaign, followed to the kiosk. */
+	@GetMapping("/campaigns")
+	public LoyaltyService.Campaigns campaigns(@RequestParam LocalDate from, @RequestParam LocalDate to,
+			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
+		allow(token);
+		return loyalty.campaigns(from, to);
+	}
+
 	@GetMapping("/text-list")
 	public LoyaltyService.TextList textList(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
 		allow(token);

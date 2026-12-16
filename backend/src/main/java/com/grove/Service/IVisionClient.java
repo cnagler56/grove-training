@@ -12,7 +12,9 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -113,6 +115,39 @@ public class IVisionClient {
 		form.put("opt_in_keyword", "all");
 		form.put("daysmode", "1");
 		return send(http, post("/responsive/reports_mobile_overview.asp", form, 90).build());
+	}
+
+	/** Most Sent Log pages read for one range (1,000 texts a page). */
+	static final int MAX_SENT_PAGES = 40;
+
+	/**
+	 * The Sent Log for a date range, every page of it (1,000 texts a page, newest first): each
+	 * text's phone number, delivery status, time and message.
+	 */
+	public List<String> sentLog(LocalDate start, LocalDate end) throws IOException, InterruptedException {
+		HttpClient http = signIn();
+		List<String> pages = new ArrayList<>();
+		for (int page = 1; page <= MAX_SENT_PAGES; page++) {
+			Map<String, String> form = new LinkedHashMap<>();
+			form.put("mode", "1");
+			form.put("columns", "-1");
+			form.put("filter", "");
+			form.put("mm_id", "-1");
+			form.put("delivery_status_id", "-1");
+			form.put("searchtype", "4");
+			form.put("start_date", start.format(US));
+			form.put("end_date", end.format(US));
+			form.put("viewtotal", "1000");
+			form.put("page", String.valueOf(page));
+			form.put("sortby", "date_in");
+			form.put("sortdir", "desc");
+			String html = send(http, post("/responsive/mobile_campaigns_reports_sent.asp?page=" + page
+				+ "&sortby=date_in&sortdir=desc&viewtotal=1000", form, 120).build());
+			pages.add(html);
+			int[] shown = IVisionTexts.pager(html);
+			if (shown == null || shown[1] >= shown[2]) break;
+		}
+		return pages;
 	}
 
 	/** One phone number's kiosk totals (Kiosk Check-Ins) and every kiosk entry (Kiosk Submission Log). */

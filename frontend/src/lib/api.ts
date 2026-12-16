@@ -1169,6 +1169,28 @@ export interface StylistCheckIns {
   problem: string | null;
 }
 
+/** One campaign: the same text sent to many people. Notices (receipts, opt-out confirmations) aren't followed up. */
+export interface Campaign {
+  name: string;
+  kind: 'message' | 'notice';
+  firstSent: string;
+  lastSent: string;
+  texts: number;
+  people: number;
+  delivered: number;
+  notDelivered: number;
+  cameBack: number | null;
+  redeemed: number | null;
+  optedOut: number | null;
+}
+
+export interface CampaignReport {
+  from: string;
+  to: string;
+  texts: number;
+  campaigns: Campaign[];
+}
+
 export interface KioskClient {
   phone: string;
   /** Salon Ultimate's clients with this number. */
@@ -1387,6 +1409,7 @@ export const api = {
   searchClients: (q: string) => send<SalonClientMatch[]>(`/api/loyalty/search?q=${encodeURIComponent(q)}`),
   stylistCheckIns: (from: string, to: string) => send<StylistCheckIns>(`/api/loyalty/stylists?from=${from}&to=${to}`),
   textList: () => send<TextList>('/api/loyalty/text-list'),
+  campaigns: (from: string, to: string) => send<CampaignReport>(`/api/loyalty/campaigns?from=${from}&to=${to}`),
   /** Owners only: their own visits as a client, from Salon Ultimate. */
   myVisits: (refresh = false) => send<MyVisits>(`/api/owner/my-visits${refresh ? '?refresh=true' : ''}`),
   searchVisitClients: (name: string) => send<VisitClient[]>(`/api/owner/my-visits/search?name=${encodeURIComponent(name)}`),
