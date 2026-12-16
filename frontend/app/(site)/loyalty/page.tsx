@@ -1,0 +1,306 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { api, type CouponReport, type KioskClient, type Slice, type TextList } from '@/src/lib/api';
+import DateField from '@/src/components/DateField';
+import { formatDate } from '@/src/lib/format';
+import { todayIso } from '@/src/lib/schedule';
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October',
+  'November', 'December'];
+
+const pct = (part: number | null | undefined, whole: number | null | undefined) =>
+  part != null && whole ? `${Math.round((part / whole) * 100)}%` : '-';
+const num = (n: number | null | undefined) => (n == null ? '-' : n.toLocaleString('en-US'));
+/** "Dec 14, 2026, 12:55 PM" from "2026-12-14T12:55:00". */
+const when = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '-';
+
+/**
+ * Numbers from iVision (the check-in kiosk, coupons and texting): look up one client's kiosk
+ * visits by phone, see how each coupon did, and how the text list is doing. The owner decides
+ * on Settings who can open this tab.
+ */
+export default function LoyaltyPage() {
+  return (
+    <div className="space-y-6">
+      <h1 className="text-2xl font-extrabold">Loyalty</h1>
+      <ClientLookup />
+      <CouponResults />
+      <TextListHealth />
+    </div>
+  );
+}
+
+function ClientLookup() {
+  const [phone, setPhone] = useState('');
+  const [client, setClient] = useState<KioskClient | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function look(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    setClient(null);
+    try {
+      setClient(await api.kioskClient(phone));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Couldn’t look that up');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const t = client?.totals;
+  return (
+    <section className="card space-y-4 p-5">
+      <div>
+        <h2 className="text-lg font-extrabold">Look up a client</h2>
+        <p className="text-sm opacity-70">Their kiosk visits and rewards, by the phone number they check in with.</p>
+      </div>
+      <form onSubmit={look} className="flex flex-wrap items-end gap-2">
+        <label className="block">
+          <span className="text-xs font-semibold opacity-70">Phone number</span>
+          <input className="input mt-1 w-48" inputMode="tel" autoComplete="off" value={phone}
+            onChange={(e) => setPhone(e.target.value)} placeholder="(763) 555-0100" />
+        </label>
+        <button className="btn" disabled={busy || phone.replace(/\D/g, '').length < 10}>{busy ? 'Looking…' : 'Look up'}</button>
+      </form>
+      {error && <p className="text-sm text-[var(--danger)]">{error}</p>}
+
+      {client && !client.found && (
+        <p className="text-sm">The kiosk has no visits for {client.phone}.</p>
+      )}
+      {client && client.found && (
+        <div className="space-y-3">
+          <div className="text-sm font-bold">{client.phone}</div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <Tile label="Visits, last 12 months" value={String(client.visitsLastYear)} />
+            <Tile label="Last check-in" value={t?.lastCheckIn ? formatDate(t.lastCheckIn) : '-'} />
+            <Tile label="Rewards earned" value={num(t?.rewards)} note={t?.lastReward ? `Last ${formatDate(t.lastReward)}` : undefined} />
+            <Tile label="Member since" value={t?.joined ? formatDate(t.joined) : '-'}
+              note={t?.lastRedemption ? `Last coupon used ${formatDate(t.lastRedemption)}` : undefined} />
+          </div>
+          {client.entries.length > 0 && (
+            <div className="max-h-72 overflow-y-auto">
+              <table className="w-full text-sm">
+                <thead className="sticky top-0 bg-[var(--surface)]">
+                  <tr className="text-left text-xs uppercase tracking-wide opacity-60">
+                    <th className="py-1">When</th>
+                    <th className="py-1">What happened</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border)]">
+                  {client.entries.map((e, i) => (
+                    <tr key={i}>
+                      <td className="whitespace-nowrap py-1 pr-3 tabular-nums">{when(e.at)}</td>
+                      <td className="py-1">{e.what}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function CouponResults() {
+  const today = todayIso();
+  const [from, setFrom] = useState<string | null>(`${today.slice(0, 8)}01`);
+  const [to, setTo] = useState<string | null>(today);
+  const [report, setReport] = useState<CouponReport | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function load(f: string | null, t: string | null) {
+    if (!f || !t) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setReport(await api.coupons(f, t));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Couldn’t load coupons');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // This month to start.
+  useEffect(() => {
+    api.coupons(`${today.slice(0, 8)}01`, today).then(setReport).catch((e) => setError(e.message));
+  }, [today]);
+
+  const totals = report?.coupons.reduce(
+    (s, c) => ({ issued: s.issued + c.issued, issuedRedeemed: s.issuedRedeemed + c.issuedRedeemed, redeemed: s.redeemed + c.redeemed }),
+    { issued: 0, issuedRedeemed: 0, redeemed: 0 });
+
+  return (
+    <section className="card space-y-4 p-5">
+      <div>
+        <h2 className="text-lg font-extrabold">Coupon results</h2>
+        <p className="text-sm opacity-70">Which texted coupons bring people in.</p>
+      </div>
+      <div className="flex flex-wrap items-end gap-3">
+        <DateField label="From" value={from} onChange={setFrom} max={today} />
+        <DateField label="To" value={to} onChange={setTo} max={today} />
+        <button className="btn" disabled={busy || !from || !to} onClick={() => void load(from, to)}>
+          {busy ? 'Loading…' : 'Show'}
+        </button>
+      </div>
+      {error && <p className="text-sm text-[var(--danger)]">{error}</p>}
+      {report && (
+        report.coupons.length === 0 ? (
+          <p className="text-sm opacity-70">No coupons sent or used from {formatDate(report.from)} to {formatDate(report.to)}.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm tabular-nums">
+              <thead>
+                <tr className="text-left text-xs uppercase tracking-wide opacity-60">
+                  <th className="py-1">Coupon</th>
+                  <th className="py-1 text-right">Sent</th>
+                  <th className="py-1 text-right">Opened</th>
+                  <th className="py-1 text-right">Used</th>
+                  <th className="py-1 text-right">Used rate</th>
+                  <th className="py-1 text-right" title="Every coupon used in these dates, including ones sent earlier">All used</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border)]">
+                {report.coupons.map((c) => (
+                  <tr key={c.id}>
+                    <td className="py-1 pr-3">{c.name}</td>
+                    <td className="py-1 text-right">{num(c.issued)}</td>
+                    <td className="py-1 text-right">{num(c.issuedViewed)}</td>
+                    <td className="py-1 text-right">{num(c.issuedRedeemed)}</td>
+                    <td className="py-1 text-right font-semibold">{pct(c.issuedRedeemed, c.issued)}</td>
+                    <td className="py-1 text-right">{num(c.redeemed)}</td>
+                  </tr>
+                ))}
+                {totals && (
+                  <tr className="font-bold">
+                    <td className="py-1">All coupons</td>
+                    <td className="py-1 text-right">{num(totals.issued)}</td>
+                    <td className="py-1 text-right" />
+                    <td className="py-1 text-right">{num(totals.issuedRedeemed)}</td>
+                    <td className="py-1 text-right">{pct(totals.issuedRedeemed, totals.issued)}</td>
+                    <td className="py-1 text-right">{num(totals.redeemed)}</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+            <p className="mt-1 text-[11px] opacity-60">
+              Sent, Opened and Used count coupons sent in these dates. All used counts every coupon used in these dates, even ones sent earlier.
+            </p>
+          </div>
+        )
+      )}
+    </section>
+  );
+}
+
+function TextListHealth() {
+  const [data, setData] = useState<TextList | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.textList().then(setData).catch((e) => setError(e.message));
+  }, []);
+
+  const now = data?.now;
+  return (
+    <section className="card space-y-4 p-5">
+      <div>
+        <h2 className="text-lg font-extrabold">Text list</h2>
+        <p className="text-sm opacity-70">Who’s on the list, who left, and how many texts get through.</p>
+      </div>
+      {error && <p className="text-sm text-[var(--danger)]">{error}</p>}
+      {!data && !error && <p className="text-sm opacity-60">Loading…</p>}
+      {now && (
+        <>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <Tile label="On the list" value={num(now.supportedContacts)} note={`${num(now.joinedLast30Days)} joined in 30 days`} />
+            <Tile label="Texts sent this month" value={num(now.sentThisMonth)} />
+            <Tile label="Didn’t get through" value={num(now.failedThisMonth)}
+              note={now.sentThisMonth ? `${pct(now.failedThisMonth, now.sentThisMonth)} of this month’s texts` : undefined} />
+            <Tile label="Coupons used, 30 days" value={pct(now.couponsRedeemedLast30Days, now.couponsIssuedLast30Days)}
+              note={`${num(now.couponsRedeemedLast30Days)} of ${num(now.couponsIssuedLast30Days)}`} />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Breakdown title="This month’s texts" slices={now.delivery} />
+            <Breakdown title="Why texts didn’t get through" slices={now.failures} />
+          </div>
+        </>
+      )}
+      {data && data.months.length > 0 && (
+        <div className="overflow-x-auto">
+          <h3 className="mb-1 text-sm font-bold">By month</h3>
+          <table className="w-full text-sm tabular-nums">
+            <thead>
+              <tr className="text-left text-xs uppercase tracking-wide opacity-60">
+                <th className="py-1">Month</th>
+                <th className="py-1 text-right">Joined</th>
+                <th className="py-1 text-right">Left</th>
+                <th className="py-1 text-right">Net</th>
+                <th className="py-1 text-right">Texts sent</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border)]">
+              {data.months.map((m) => {
+                const net = m.added != null && m.removed != null ? m.added - m.removed : null;
+                return (
+                  <tr key={m.month}>
+                    <td className="py-1">{MONTHS[Number(m.month.slice(5, 7)) - 1]} {m.month.slice(0, 4)}</td>
+                    <td className="py-1 text-right">{num(m.added)}</td>
+                    <td className="py-1 text-right">{num(m.removed)}</td>
+                    <td className={`py-1 text-right font-semibold ${net != null && net < 0 ? 'text-[var(--danger)]' : ''}`}>
+                      {net == null ? '-' : net > 0 ? `+${net}` : String(net)}
+                    </td>
+                    <td className="py-1 text-right">{num(m.sent)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <p className="mt-1 text-[11px] opacity-60">Left includes people who texted STOP. This month is so far.</p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Breakdown({ title, slices }: { title: string; slices: Slice[] }) {
+  const total = slices.reduce((s, x) => s + x.count, 0);
+  return (
+    <div>
+      <h3 className="mb-1 text-sm font-bold">{title}</h3>
+      {slices.length === 0 ? (
+        <p className="text-sm opacity-60">Nothing yet.</p>
+      ) : (
+        <ul className="space-y-1 text-sm">
+          {slices.map((s) => (
+            <li key={s.label} className="flex items-center gap-2">
+              <span className="w-36 shrink-0 truncate">{s.label}</span>
+              <span className="h-2 min-w-0 flex-1 overflow-hidden rounded bg-[var(--surface-2)]">
+                <span className="block h-full rounded bg-[#3f74a3]" style={{ width: `${total ? (s.count / total) * 100 : 0}%` }} />
+              </span>
+              <span className="w-24 shrink-0 text-right tabular-nums opacity-70">{num(s.count)} ({pct(s.count, total)})</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function Tile({ label, value, note }: { label: string; value: string; note?: string }) {
+  return (
+    <div className="rounded-lg bg-[var(--surface-2)] p-2.5">
+      <div className="text-[11px] font-semibold uppercase leading-tight tracking-wide opacity-60">{label}</div>
+      <div className="mt-0.5 text-lg font-extrabold tabular-nums">{value}</div>
+      {note && <div className="text-[11px] opacity-60">{note}</div>}
+    </div>
+  );
+}

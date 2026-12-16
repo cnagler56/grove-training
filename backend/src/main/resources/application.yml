@@ -67,6 +67,16 @@ app:
     password: ${SALON_ULTIMATE_PASSWORD:}
     # The store whose store-level reports to read (FS Maple Grove Parkway).
     store-id: ${SALON_ULTIMATE_STORE_ID:3}
+  # iVision Mobile (texting, the check-in kiosk, coupons) sign-in, for the Home check-in rate
+  # and the Loyalty tab. Blank username/password = off.
+  ivision:
+    url: ${IVISION_URL:https://client.ivisionmobile.com}
+    username: ${IVISION_USERNAME:}
+    password: ${IVISION_PASSWORD:}
+    # The kiosk counted for check-ins.
+    kiosk: ${IVISION_KIOSK:FSMapleGrove}
+    # iVision's servers report kiosk times in Pacific time.
+    time-zone: ${IVISION_TIME_ZONE:America/Los_Angeles}
   # Phone notifications (web push). Blank = off. Keep the private key secret.
   push:
     public-key: ${VAPID_PUBLIC_KEY:}

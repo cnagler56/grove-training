@@ -43,7 +43,10 @@ public enum Permission {
 		EnumSet.of(Role.GENERAL_MANAGER, Role.MANAGER)),
 	MANAGE_MARKETING("Add marketing to the calendar",
 		"Add, change, and remove ads on the calendar. They can also see them.",
-		EnumSet.noneOf(Role.class));
+		EnumSet.noneOf(Role.class)),
+	VIEW_LOYALTY("See loyalty and texting",
+		"The Home check-in rate card and the Loyalty tab: look up a client's kiosk visits by phone, coupon results, and the text list.",
+		EnumSet.of(Role.GENERAL_MANAGER, Role.MANAGER));
 
 	private final String label;
 	private final String description;

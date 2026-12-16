@@ -105,6 +105,8 @@ function Header() {
     { label: 'Numbers', items: [
       ...page(hasMyWeek(role), '/my-week', 'My week'),
       ...page(manages, '/admin/stats', 'Leaderboards'),
+      // iVision: kiosk visits by phone, coupon results, the text list.
+      ...page(perms.viewLoyalty, '/loyalty', 'Loyalty'),
     ] },
     { label: 'Payroll', items: [
       ...page(perms.viewPayroll, '/payroll', 'Payroll'),
@@ -271,6 +273,7 @@ function Gate({ children }: { children: React.ReactNode }) {
   const needsPayrollNotes = pathname.startsWith('/payroll-notes');
   const needsPayroll = pathname === '/payroll' || pathname.startsWith('/payroll/');
   const needsCallIns = pathname.startsWith('/call-ins');
+  const needsLoyalty = pathname.startsWith('/loyalty');
   // Schedule access follows the owner's Settings.
   const needsScheduleView = pathname.startsWith('/schedule');
   const needsScheduleEdit = pathname.startsWith('/schedule/edit');
@@ -286,6 +289,7 @@ function Gate({ children }: { children: React.ReactNode }) {
     || (needsPayrollNotes && !perms.payrollNotes)
     || (needsPayroll && !perms.viewPayroll)
     || (needsCallIns && !perms.callIns)
+    || (needsLoyalty && !perms.viewLoyalty)
     || (needsScheduleView && !seesSchedule(perms))
     || (needsScheduleEdit && !perms.editSchedule && !perms.approveSchedule));
 

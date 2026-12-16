@@ -222,6 +222,8 @@ export interface MyPermissions {
   viewMarketing: boolean;
   /** Add, change, and remove ads on the calendar. */
   manageMarketing: boolean;
+  /** The Home check-in rate card and the Loyalty tab (iVision). */
+  viewLoyalty: boolean;
 }
 
 /** Strip colors for ads on the calendar (MarketingService.COLORS). */
@@ -402,7 +404,8 @@ export interface VacationPayQueue {
 }
 
 export type PermissionKey = 'VIEW_SCHEDULE' | 'EDIT_SCHEDULE' | 'APPROVE_SCHEDULE' | 'APPROVE_TIME_OFF' | 'CALL_INS' | 'POST_UPDATES'
-  | 'PAYROLL_NOTES' | 'VIEW_PAYROLL' | 'TIMECARD_ALERTS' | 'VIEW_GOALS' | 'VIEW_MARKETING' | 'MANAGE_MARKETING';
+  | 'PAYROLL_NOTES' | 'VIEW_PAYROLL' | 'TIMECARD_ALERTS' | 'VIEW_GOALS' | 'VIEW_MARKETING' | 'MANAGE_MARKETING'
+  | 'VIEW_LOYALTY';
 
 /** A month's goals; null = no goal for that one. */
 export interface MonthlyGoals {
@@ -1120,6 +1123,85 @@ export interface AdminStatus {
  * next.config.ts) and sends the session cookie. Errors surface the server's
  * message, e.g. "That team code isn't right".
  */
+/** One open day: different phone numbers at the iVision kiosk, and Salon Ultimate's clients. */
+export interface RateDay {
+  date: string;
+  visitors: number | null;
+  clients: number | null;
+}
+
+/** The Home check-in rate card. Month totals count only days that have both numbers. */
+export interface LoyaltyHome {
+  configured: boolean;
+  todayPullsAt: string;
+  latest: RateDay | null;
+  monthVisitors: number;
+  monthClients: number;
+  lastMonthVisitors: number;
+  lastMonthClients: number;
+  days: RateDay[];
+  /** iVision's last 30 days; null if it couldn't be read. */
+  couponsIssued: number | null;
+  couponsRedeemed: number | null;
+  problem: string | null;
+}
+
+export interface KioskClient {
+  phone: string;
+  found: boolean;
+  totals: {
+    joined: string | null;
+    lastCheckIn: string | null;
+    rewards: number | null;
+    lastReward: string | null;
+    lastRedemption: string | null;
+    redemptions: number | null;
+  } | null;
+  visitsLastYear: number;
+  entries: { at: string; what: string }[];
+}
+
+/**
+ * One coupon over a date range. issued / issuedViewed / issuedRedeemed: coupons sent in the range.
+ * viewed / redeemed: views and redemptions in the range, whenever the coupon was sent.
+ */
+export interface CouponNumbers {
+  id: string;
+  name: string;
+  issued: number;
+  issuedViewed: number;
+  issuedRedeemed: number;
+  viewed: number;
+  redeemed: number;
+  expired: number;
+}
+
+export interface CouponReport {
+  from: string;
+  to: string;
+  coupons: CouponNumbers[];
+}
+
+export interface Slice {
+  label: string;
+  count: number;
+}
+
+export interface TextList {
+  now: {
+    supportedContacts: number | null;
+    joinedLast30Days: number | null;
+    couponsIssuedLast30Days: number | null;
+    couponsRedeemedLast30Days: number | null;
+    sentThisMonth: number | null;
+    failedThisMonth: number | null;
+    delivery: Slice[];
+    failures: Slice[];
+  };
+  /** Newest first, e.g. month "2026-12". */
+  months: { month: string; added: number | null; removed: number | null; sent: number | null }[];
+}
+
 async function send<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     method,
@@ -1273,6 +1355,11 @@ export const api = {
   apply: (a: ApplicationRequest) => send<void>('/api/apply', 'POST', a),
   applications: () => send<JobApplication[]>('/api/owner/applications'),
   newApplicationCount: () => send<number>('/api/owner/applications/new-count'),
+  /** iVision: the Home check-in rate card and the Loyalty tab. */
+  loyaltyHome: () => send<LoyaltyHome>('/api/loyalty/home'),
+  kioskClient: (phone: string) => send<KioskClient>(`/api/loyalty/client?phone=${encodeURIComponent(phone)}`),
+  coupons: (from: string, to: string) => send<CouponReport>(`/api/loyalty/coupons?from=${from}&to=${to}`),
+  textList: () => send<TextList>('/api/loyalty/text-list'),
   /** Owners only: their own visits as a client, from Salon Ultimate. */
   myVisits: (refresh = false) => send<MyVisits>(`/api/owner/my-visits${refresh ? '?refresh=true' : ''}`),
   searchVisitClients: (name: string) => send<VisitClient[]>(`/api/owner/my-visits/search?name=${encodeURIComponent(name)}`),
