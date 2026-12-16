@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -29,8 +30,12 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.grove.Domain.DailySales;
 import com.grove.Domain.KioskDay;
+import com.grove.Domain.KioskStylistDay;
 import com.grove.Repository.DailySalesRepository;
 import com.grove.Repository.KioskDayRepository;
+import com.grove.Repository.KioskStylistDayRepository;
+import com.grove.Service.SalonClients.Match;
+import com.grove.Service.SalonClients.StylistCount;
 import com.grove.Service.IVisionPages.ClientEntry;
 import com.grove.Service.IVisionPages.ClientTotals;
 import com.grove.Service.IVisionPages.CouponNumbers;
@@ -44,7 +49,9 @@ import com.grove.Service.IVisionPages.ListChange;
  * <li>each day's kiosk visitors, pulled with the day's sales (30 minutes after closing), so Home
  *     can show the check-in rate: different phone numbers at the kiosk over Salon Ultimate's
  *     clients that day. Reward visits and joins count; a second try the same day doesn't.</li>
- * <li>the Loyalty tab: one client's kiosk history by phone, coupon results for any dates, and
+ * <li>each day's check-ins by stylist: the kiosk's phone numbers found in Salon Ultimate and
+ *     matched to that day's Service History, a few days per run after the kiosk pull.</li>
+ * <li>the Loyalty tab: a client by name (from Salon Ultimate) or phone and their kiosk history, coupon results for any dates, and
  *     the text list's health. Read on demand and kept a little while.</li>
  * </ul>
  */
@@ -61,11 +68,15 @@ public class LoyaltyService {
 	static final int DAYS_PER_CALL = 28;
 	/** Months on the text list's history. */
 	static final int MONTHS_SHOWN = 6;
+	/** Days of check-ins by stylist worked out per run (each is a report and a search per kiosk number). */
+	static final int STYLIST_DAYS_PER_RUN = 4;
 	private static final Duration SHORT = Duration.ofMinutes(30);
 	private static final Duration LONG = Duration.ofHours(6);
 
 	private final IVisionClient ivision;
+	private final SalonUltimateClient salonUltimate;
 	private final KioskDayRepository kioskDays;
+	private final KioskStylistDayRepository stylistDays;
 	private final DailySalesRepository sales;
 	private final ZoneId salon;
 	private final ZoneId ivisionZone;
@@ -73,11 +84,14 @@ public class LoyaltyService {
 
 	private record Cached(Object value, Instant at) {}
 
-	public LoyaltyService(IVisionClient ivision, KioskDayRepository kioskDays, DailySalesRepository sales,
+	public LoyaltyService(IVisionClient ivision, SalonUltimateClient salonUltimate, KioskDayRepository kioskDays,
+			KioskStylistDayRepository stylistDays, DailySalesRepository sales,
 			@Value("${app.time-zone:America/Chicago}") String salonZone,
 			@Value("${app.ivision.time-zone:America/Los_Angeles}") String ivisionZone) {
 		this.ivision = ivision;
+		this.salonUltimate = salonUltimate;
 		this.kioskDays = kioskDays;
+		this.stylistDays = stylistDays;
 		this.sales = sales;
 		this.salon = ZoneId.of(salonZone);
 		this.ivisionZone = ZoneId.of(ivisionZone);
@@ -93,6 +107,14 @@ public class LoyaltyService {
 			pullDue(LocalDateTime.now(salon));
 		} catch (Exception e) {
 			log.warn("iVision kiosk pull failed", e);
+		}
+		if (!salonUltimate.isConfigured()) return;
+		try {
+			pullStylists(LocalDateTime.now(salon));
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		} catch (Exception e) {
+			log.warn("Check-ins by stylist failed", e);
 		}
 	}
 
@@ -157,6 +179,49 @@ public class LoyaltyService {
 			k.setPulledAt(now);
 			kioskDays.save(k);
 		}
+	}
+
+	/**
+	 * Newest first, a few open days whose kiosk numbers are in but whose check-ins by stylist
+	 * aren't (or were worked out before the last kiosk pull).
+	 */
+	synchronized void pullStylists(LocalDateTime now) throws IOException, InterruptedException {
+		LocalDate today = now.toLocalDate();
+		Set<LocalDate> open = new HashSet<>();
+		sales.findByDateBetweenOrderByDateAsc(today.minusDays(DAYS_BACK), today).stream()
+			.filter(DailySales::wasOpen).forEach(d -> open.add(d.getDate()));
+		List<KioskDay> due = kioskDays.findByDateBetweenOrderByDateAsc(today.minusDays(DAYS_BACK), today).stream()
+			.filter(k -> open.contains(k.getDate()) && k.getPulledAt() != null
+				&& (k.getStylistsPulledAt() == null || k.getStylistsPulledAt().isBefore(k.getPulledAt())))
+			.sorted(Comparator.comparing(KioskDay::getDate).reversed())
+			.limit(STYLIST_DAYS_PER_RUN)
+			.toList();
+		for (KioskDay k : due) pullStylists(k, now);
+	}
+
+	private void pullStylists(KioskDay k, LocalDateTime now) throws IOException, InterruptedException {
+		LocalDate day = k.getDate();
+		LocalDateTime start = there(day.atStartOfDay());
+		LocalDateTime end = there(day.atTime(LocalTime.MAX).withNano(0));
+		Set<String> phones = new HashSet<>();
+		for (boolean redemptions : new boolean[] { false, true }) {
+			for (Entry e : IVisionPages.entries(ivision.kioskEntries(start, end, redemptions), ivisionZone, salon)) {
+				String digits = SalonClients.tenDigits(e.mobile());
+				if (digits != null && e.at().toLocalDate().equals(day)) phones.add(digits);
+			}
+		}
+		SalonUltimateClient.CheckInPages pages = salonUltimate.checkInDay(day, phones);
+		Set<Long> checkedIn = new HashSet<>();
+		for (Map.Entry<String, String> search : pages.searches().entrySet()) {
+			SalonClients.withPhone(search.getValue(), search.getKey()).forEach(m -> checkedIn.add(m.id()));
+		}
+		List<SalonClients.Line> lines = SalonClients.serviceLines(pages.serviceHistory());
+		if (lines.isEmpty()) log.warn("Service History for {} had no services; check-ins by stylist are empty that day", day);
+		List<StylistCount> counts = SalonClients.byStylist(lines, SalonClients.employees(pages.employees()), checkedIn);
+		stylistDays.deleteByDate(day);
+		for (StylistCount c : counts) stylistDays.save(new KioskStylistDay(day, c.stylist(), c.clients(), c.checkedIn()));
+		k.setStylistsPulledAt(now);
+		kioskDays.save(k);
 	}
 
 	/** A salon time on iVision's clock. */
@@ -235,8 +300,72 @@ public class LoyaltyService {
 
 	// ---- the Loyalty tab ----
 
-	/** One client's kiosk record by phone. {@code found} false: the kiosk has never seen that number. */
-	public record Client(String phone, boolean found, ClientTotals totals, int visitsLastYear, List<ClientEntry> entries) {}
+	/**
+	 * Check-ins by stylist over open days from {@code from} through {@code to}: each stylist's
+	 * clients and how many used the kiosk, highest rate first. {@code daysCounted} open days are in;
+	 * {@code daysWaiting} are still being worked out (a few at a time).
+	 */
+	public record Stylists(LocalDate from, LocalDate to, List<StylistCount> stylists, int daysCounted, int daysWaiting,
+		String problem) {}
+
+	public Stylists stylists(LocalDate from, LocalDate to) {
+		LocalDate today = LocalDate.now(salon);
+		if (from == null || to == null || to.isBefore(from)) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Pick a start date on or before the end date");
+		}
+		if (to.isAfter(today)) to = today;
+		String problem = !salonUltimate.isConfigured() ? "Salon Ultimate sign-in isn't set up on the server"
+			: !ivision.isConfigured() ? "iVision sign-in isn't set up on the server" : null;
+		if (problem == null) catchUp();
+		Map<LocalDate, KioskDay> kiosk = new HashMap<>();
+		kioskDays.findByDateBetweenOrderByDateAsc(from, to).forEach(k -> kiosk.put(k.getDate(), k));
+		LocalDateTime now = LocalDateTime.now(salon);
+		int counted = 0;
+		int waiting = 0;
+		for (DailySales d : sales.findByDateBetweenOrderByDateAsc(from, to)) {
+			if (!d.wasOpen() || now.isBefore(DailySalesService.pullTime(d.getDate()))) continue;
+			KioskDay k = kiosk.get(d.getDate());
+			if (k != null && k.getStylistsPulledAt() != null) counted++;
+			else waiting++;
+		}
+		Map<String, int[]> sums = new LinkedHashMap<>();
+		for (KioskStylistDay s : stylistDays.findByDateBetween(from, to)) {
+			int[] t = sums.computeIfAbsent(s.getStylist(), k -> new int[2]);
+			t[0] += s.getClients() == null ? 0 : s.getClients();
+			t[1] += s.getCheckedIn() == null ? 0 : s.getCheckedIn();
+		}
+		List<StylistCount> list = new ArrayList<>();
+		sums.forEach((name, t) -> list.add(new StylistCount(name, t[0], t[1])));
+		list.sort(Comparator.comparingDouble((StylistCount c) -> c.clients() == 0 ? 0 : (double) c.checkedIn() / c.clients())
+			.reversed().thenComparing(StylistCount::stylist));
+		return new Stylists(from, to, list, counted, waiting, problem);
+	}
+
+	/**
+	 * Salon Ultimate's client search, as its Clients screen searches: names (and phone numbers)
+	 * that start with what was typed. A phone number is searched the way Salon Ultimate writes
+	 * them (763-555-0100).
+	 */
+	public List<Match> search(String q) {
+		String text = q == null ? "" : q.strip();
+		if (text.length() < 2) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Type at least two letters of a name");
+		if (text.matches("[\\d\\s()+.-]+")) {
+			String d = text.replaceAll("\\D", "");
+			if (d.length() == 11 && d.startsWith("1")) d = d.substring(1);
+			if (d.length() < 3) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Type at least three digits of a phone number");
+			text = d.substring(0, 3) + (d.length() > 3 ? "-" + d.substring(3, Math.min(6, d.length())) : "")
+				+ (d.length() > 6 ? "-" + d.substring(6, Math.min(10, d.length())) : "");
+		}
+		String term = text;
+		return su(() -> SalonClients.matches(salonUltimate.clientSearch(term)));
+	}
+
+	/**
+	 * One client's kiosk record by phone. {@code found} false: the kiosk has never seen that number.
+	 * {@code names}: Salon Ultimate's clients with that number (empty if it couldn't be read).
+	 */
+	public record Client(String phone, List<String> names, boolean found, ClientTotals totals, int visitsLastYear,
+		List<ClientEntry> entries) {}
 
 	public Client client(String phone) {
 		String mobile = IVisionPages.digits(phone);
@@ -252,7 +381,19 @@ public class LoyaltyService {
 			.filter(e -> !e.at().isBefore(yearAgo) && !e.what().contains("not counted") && !e.what().startsWith("Redeemed"))
 			.map(e -> e.at().toLocalDate()).distinct().count();
 		String shown = "(" + mobile.substring(0, 3) + ") " + mobile.substring(3, 6) + "-" + mobile.substring(6);
-		return new Client(shown, totals != null || !entries.isEmpty(), totals, visits, entries.stream().limit(100).toList());
+		List<String> names = List.of();
+		if (salonUltimate.isConfigured()) {
+			try {
+				names = SalonClients.withPhone(salonUltimate.clientSearch(
+					mobile.substring(0, 3) + "-" + mobile.substring(3, 6) + "-" + mobile.substring(6)), mobile)
+					.stream().map(Match::name).distinct().toList();
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+			} catch (Exception e) {
+				log.warn("Salon Ultimate name lookup failed", e);
+			}
+		}
+		return new Client(shown, names, totals != null || !entries.isEmpty(), totals, visits, entries.stream().limit(100).toList());
 	}
 
 	/** Each coupon's numbers for a date range, most issued first. */
@@ -318,6 +459,24 @@ public class LoyaltyService {
 
 	private interface Call<T> {
 		T run() throws IOException, InterruptedException;
+	}
+
+	/** Salon Ultimate, with its problems as messages people can read. */
+	private <T> T su(Call<T> c) {
+		if (!salonUltimate.isConfigured()) {
+			throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Salon Ultimate sign-in isn't set up on the server");
+		}
+		try {
+			return c.run();
+		} catch (SalonUltimateClient.LoginFailed e) {
+			throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Salon Ultimate didn't accept the sign-in");
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Interrupted");
+		} catch (IOException e) {
+			log.warn("Salon Ultimate call failed", e);
+			throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Couldn't reach Salon Ultimate");
+		}
 	}
 
 	/** iVision, with its problems as messages people can read. */

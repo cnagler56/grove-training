@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { api, type CouponReport, type KioskClient, type Slice, type TextList } from '@/src/lib/api';
+import {
+  api, type CouponReport, type KioskClient, type SalonClientMatch, type Slice, type StylistCheckIns, type TextList,
+} from '@/src/lib/api';
 import DateField from '@/src/components/DateField';
 import { formatDate } from '@/src/lib/format';
 import { todayIso } from '@/src/lib/schedule';
@@ -12,13 +14,22 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 const pct = (part: number | null | undefined, whole: number | null | undefined) =>
   part != null && whole ? `${Math.round((part / whole) * 100)}%` : '-';
 const num = (n: number | null | undefined) => (n == null ? '-' : n.toLocaleString('en-US'));
+/** "(763) 555-0100" from 10 digits. */
+const phoneText = (d: string) => `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`;
+/** A US number's 10 digits, or null. */
+const tenDigits = (s: string) => {
+  const d = s.replace(/\D/g, '');
+  const t = d.length === 11 && d.startsWith('1') ? d.slice(1) : d;
+  return /^[\d\s()+.-]+$/.test(s.trim()) && t.length === 10 ? t : null;
+};
 /** "Dec 14, 2026, 12:55 PM" from "2026-12-14T12:55:00". */
 const when = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '-';
 
 /**
  * Numbers from iVision (the check-in kiosk, coupons and texting): look up one client's kiosk
- * visits by phone, see how each coupon did, and how the text list is doing. The owner decides
+ * visits by name (from Salon Ultimate) or phone, check-ins by stylist, how each coupon did, and
+ * how the text list is doing. The owner decides
  * on Settings who can open this tab.
  */
 export default function LoyaltyPage() {
@@ -26,6 +37,7 @@ export default function LoyaltyPage() {
     <div className="space-y-6">
       <h1 className="text-2xl font-extrabold">Loyalty</h1>
       <ClientLookup />
+      <StylistCheckInsSection />
       <CouponResults />
       <TextListHealth />
     </div>
@@ -33,18 +45,22 @@ export default function LoyaltyPage() {
 }
 
 function ClientLookup() {
-  const [phone, setPhone] = useState('');
+  const [q, setQ] = useState('');
+  const [matches, setMatches] = useState<SalonClientMatch[] | null>(null);
+  const [searched, setSearched] = useState('');
+  const [picked, setPicked] = useState<string | null>(null);
   const [client, setClient] = useState<KioskClient | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function look(e: React.FormEvent) {
-    e.preventDefault();
+  /** The kiosk history for one number; {@code name} is who was picked from the search. */
+  async function lookUp(digits: string, name: string | null) {
     setBusy(true);
     setError(null);
     setClient(null);
+    setPicked(name);
     try {
-      setClient(await api.kioskClient(phone));
+      setClient(await api.kioskClient(digits));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Couldn’t look that up');
     } finally {
@@ -52,29 +68,89 @@ function ClientLookup() {
     }
   }
 
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const digits = tenDigits(q);
+    setMatches(null);
+    if (digits) {
+      await lookUp(digits, null);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setClient(null);
+    try {
+      const found = await api.searchClients(q.trim());
+      setSearched(q.trim());
+      // One client with one number: straight to their history.
+      if (found.length === 1 && found[0].phones.length === 1) {
+        setBusy(false);
+        await lookUp(found[0].phones[0].digits, found[0].name);
+        return;
+      }
+      setMatches(found);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Couldn’t search');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const names = client ? (client.names.length > 0 ? client.names.join(', ') : picked) : null;
+
   const t = client?.totals;
   return (
     <section className="card space-y-4 p-5">
       <div>
         <h2 className="text-lg font-extrabold">Look up a client</h2>
-        <p className="text-sm opacity-70">Their kiosk visits and rewards, by the phone number they check in with.</p>
+        <p className="text-sm opacity-70">
+          Search Salon Ultimate by name, or type the phone number they check in with, to see their kiosk visits and rewards.
+        </p>
       </div>
-      <form onSubmit={look} className="flex flex-wrap items-end gap-2">
+      <form onSubmit={submit} className="flex flex-wrap items-end gap-2">
         <label className="block">
-          <span className="text-xs font-semibold opacity-70">Phone number</span>
-          <input className="input mt-1 w-48" inputMode="tel" autoComplete="off" value={phone}
-            onChange={(e) => setPhone(e.target.value)} placeholder="(763) 555-0100" />
+          <span className="text-xs font-semibold opacity-70">Name or phone number</span>
+          <input className="input mt-1 w-64" autoComplete="off" value={q}
+            onChange={(e) => setQ(e.target.value)} placeholder="Jane Smith or (763) 555-0100" />
         </label>
-        <button className="btn" disabled={busy || phone.replace(/\D/g, '').length < 10}>{busy ? 'Looking…' : 'Look up'}</button>
+        <button className="btn" disabled={busy || q.trim().length < 2}>{busy ? 'Looking…' : 'Look up'}</button>
       </form>
       {error && <p className="text-sm text-[var(--danger)]">{error}</p>}
 
+      {matches && matches.length === 0 && (
+        <p className="text-sm">No Salon Ultimate clients start with “{searched}”.</p>
+      )}
+      {matches && matches.length > 0 && (
+        <div>
+          <p className="mb-1 text-xs opacity-60">
+            {matches.length >= 15 ? 'The first 15 matches. Type more of the name to narrow it down.' : 'Pick a phone number to see their kiosk visits.'}
+          </p>
+          <ul className="divide-y divide-[var(--border)] text-sm">
+            {matches.map((m) => (
+              <li key={m.id} className="flex flex-wrap items-center gap-2 py-1.5">
+                <span className="min-w-40 flex-1 font-semibold">{m.name}</span>
+                {m.phones.length === 0 && <span className="text-xs opacity-60">No phone number in Salon Ultimate</span>}
+                {m.phones.map((p) => (
+                  <button key={p.digits} type="button" className="btn-ghost px-2 py-1 text-xs" disabled={busy}
+                    onClick={() => void lookUp(p.digits, m.name)}>
+                    {p.kind} {phoneText(p.digits)}
+                  </button>
+                ))}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {client && !client.found && (
-        <p className="text-sm">The kiosk has no visits for {client.phone}.</p>
+        <p className="text-sm">The kiosk has no visits for {names ? `${names}, ` : ''}{client.phone}.</p>
       )}
       {client && client.found && (
         <div className="space-y-3">
-          <div className="text-sm font-bold">{client.phone}</div>
+          <div>
+            {names && <div className="text-base font-extrabold">{names}</div>}
+            <div className={names ? 'text-sm opacity-70' : 'text-sm font-bold'}>{client.phone}</div>
+          </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <Tile label="Visits, last 12 months" value={String(client.visitsLastYear)} />
             <Tile label="Last check-in" value={t?.lastCheckIn ? formatDate(t.lastCheckIn) : '-'} />
@@ -102,6 +178,100 @@ function ClientLookup() {
               </table>
             </div>
           )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function StylistCheckInsSection() {
+  const today = todayIso();
+  const [from, setFrom] = useState<string | null>(`${today.slice(0, 8)}01`);
+  const [to, setTo] = useState<string | null>(today);
+  const [data, setData] = useState<StylistCheckIns | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function load(f: string | null, t: string | null) {
+    if (!f || !t) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setData(await api.stylistCheckIns(f, t));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Couldn’t load check-ins by stylist');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // This month to start.
+  useEffect(() => {
+    api.stylistCheckIns(`${today.slice(0, 8)}01`, today).then(setData).catch((e) => setError(e.message));
+  }, [today]);
+
+  const total = data?.stylists.reduce((s, c) => ({ clients: s.clients + c.clients, checkedIn: s.checkedIn + c.checkedIn }),
+    { clients: 0, checkedIn: 0 });
+
+  return (
+    <section className="card space-y-4 p-5">
+      <div>
+        <h2 className="text-lg font-extrabold">Check-ins by stylist</h2>
+        <p className="text-sm opacity-70">How many of each stylist’s clients used the kiosk.</p>
+      </div>
+      <div className="flex flex-wrap items-end gap-3">
+        <DateField label="From" value={from} onChange={setFrom} max={today} />
+        <DateField label="To" value={to} onChange={setTo} max={today} />
+        <button className="btn" disabled={busy || !from || !to} onClick={() => void load(from, to)}>
+          {busy ? 'Loading…' : 'Show'}
+        </button>
+      </div>
+      {error && <p className="text-sm text-[var(--danger)]">{error}</p>}
+      {data?.problem && <p className="text-sm text-[var(--danger)]">{data.problem}</p>}
+      {data && data.daysWaiting > 0 && (
+        <p className="text-sm opacity-70">
+          {data.daysWaiting === 1 ? '1 day is' : `${data.daysWaiting} days are`} still being worked out, a few at a time.
+          Check back in a little while.
+        </p>
+      )}
+      {data && data.stylists.length === 0 && !data.problem && (
+        <p className="text-sm opacity-70">No days counted yet for these dates.</p>
+      )}
+      {data && data.stylists.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm tabular-nums">
+            <thead>
+              <tr className="text-left text-xs uppercase tracking-wide opacity-60">
+                <th className="py-1">Stylist</th>
+                <th className="py-1 text-right">Clients</th>
+                <th className="py-1 text-right">Checked in</th>
+                <th className="py-1 pl-3">Rate</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border)]">
+              {data.stylists.map((s) => (
+                <tr key={s.stylist}>
+                  <td className="py-1 pr-3">{s.stylist}</td>
+                  <td className="py-1 text-right">{num(s.clients)}</td>
+                  <td className="py-1 text-right">{num(s.checkedIn)}</td>
+                  <td className="py-1 pl-3">
+                    <span className="flex items-center gap-2">
+                      <span className="h-2 w-24 shrink-0 overflow-hidden rounded bg-[var(--surface-2)] sm:w-40">
+                        <span className="block h-full rounded bg-[#3f74a3]"
+                          style={{ width: `${s.clients ? Math.min(100, (s.checkedIn / s.clients) * 100) : 0}%` }} />
+                      </span>
+                      <span className="w-10 text-right font-semibold">{pct(s.checkedIn, s.clients)}</span>
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="mt-1 text-[11px] opacity-60">
+            {data.daysCounted} open {data.daysCounted === 1 ? 'day' : 'days'} counted.
+            A client counts as checked in when a phone number on their Salon Ultimate file used the kiosk that day.
+            A client two stylists worked on counts for both, so these add up to more than the salon’s{total ? ` ${pct(total.checkedIn, total.clients)}` : ''}.
+          </p>
         </div>
       )}
     </section>

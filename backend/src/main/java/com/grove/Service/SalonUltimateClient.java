@@ -35,6 +35,7 @@ public class SalonUltimateClient {
 	private static final String STYLIST_COMPARISON = "Stylist Comparison - Corp.";
 	/** The store-level report; the corporate one can't separate by employee. */
 	private static final String DETAILED_SERVICE = "Detailed Service";
+	private static final String SERVICE_HISTORY = "Service History By Date";
 	private static final String SEPARATE_BY_EMPLOYEE = "ZenithPOSBundleReportsSalesReportsReportServiceseparateByEmployee";
 	private static final String USER_AGENT =
 		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36";
@@ -206,6 +207,48 @@ public class SalonUltimateClient {
 		openClients(http);
 		String client = "/api/v2/Maintenance/Clients/" + clientId;
 		return new ClientHistory(getJson(http, client + "/History"), getJson(http, client + "/Formulas"));
+	}
+
+	/**
+	 * What one day's check-ins by stylist need, read in one session: the "Service History
+	 * By Date" report (every service, with its client and employee), the employee list
+	 * (ids to names, past employees included), and a client search for each phone number
+	 * that used the kiosk that day, keyed by the 10 digits. Read only.
+	 */
+	public record CheckInPages(String serviceHistory, String employees, Map<String, String> searches) {}
+
+	public CheckInPages checkInDay(LocalDate date, java.util.Collection<String> phones) throws IOException, InterruptedException {
+		HttpClient http = signIn();
+		URI storeView = URI.create(baseUrl + "/report?store_id=" + storeId);
+		HttpResponse<Void> opened = http.send(
+			HttpRequest.newBuilder(storeView).timeout(Duration.ofSeconds(30)).header("User-Agent", USER_AGENT).GET().build(),
+			HttpResponse.BodyHandlers.discarding());
+		if (opened.statusCode() >= 400) throw new IOException("Salon Ultimate answered " + opened.statusCode());
+		Map<String, String> report = new LinkedHashMap<>();
+		report.put("reportName", SERVICE_HISTORY);
+		report.put("reportSelect", SERVICE_HISTORY);
+		report.put("reportTask", "Report_Sales_ServiceHistory");
+		report.put("renderedStoreId", storeId);
+		report.put("report[startDate]", date.format(US));
+		report.put("report[endDate]", date.format(US));
+		report.put("report[sortColumn]", "firstName");
+		report.put("report[isSortAscending]", "1");
+		HttpRequest request = HttpRequest.newBuilder(post("/report", report, 90), (name, value) -> true)
+			.header("Referer", storeView.toString())
+			.build();
+		HttpResponse<String> res = http.send(request, HttpResponse.BodyHandlers.ofString());
+		if (res.statusCode() >= 400) throw new IOException("Salon Ultimate answered " + res.statusCode());
+
+		openClients(http);
+		String employees = getJson(http, "/api/v2/Maintenance/Employees?showTerminated=true&MaxCount=2000");
+		Map<String, String> searches = new LinkedHashMap<>();
+		for (String phone : phones) {
+			String digits = phone.replaceAll("\\D", "");
+			if (digits.length() != 10) continue;
+			searches.put(digits, getJson(http, "/api/v2/Maintenance/Clients/ForSearch?MaxCount=15&FilterRule=3&FilterValue="
+				+ digits.substring(0, 3) + "-" + digits.substring(3, 6) + "-" + digits.substring(6)));
+		}
+		return new CheckInPages(res.body(), employees, searches);
 	}
 
 	/** The store view, then the Clients screen, as a person would open them. */

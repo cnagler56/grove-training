@@ -32,6 +32,10 @@ public class KioskDay {
 	@Column(name = "pulled_at")
 	private LocalDateTime pulledAt;
 
+	/** When check-ins by stylist were worked out for this day (after the day's kiosk pull). */
+	@Column(name = "stylists_pulled_at")
+	private LocalDateTime stylistsPulledAt;
+
 	public KioskDay() {}
 
 	public KioskDay(LocalDate date) {
@@ -51,4 +55,7 @@ public class KioskDay {
 
 	public LocalDateTime getPulledAt() { return pulledAt; }
 	public void setPulledAt(LocalDateTime pulledAt) { this.pulledAt = pulledAt; }
+
+	public LocalDateTime getStylistsPulledAt() { return stylistsPulledAt; }
+	public void setStylistsPulledAt(LocalDateTime stylistsPulledAt) { this.stylistsPulledAt = stylistsPulledAt; }
 }

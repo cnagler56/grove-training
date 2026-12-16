@@ -1,6 +1,7 @@
 package com.grove.Controller;
 
 import java.time.LocalDate;
+import java.util.List;
 
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -44,6 +45,22 @@ public class LoyaltyController {
 			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
 		allow(token);
 		return loyalty.client(phone);
+	}
+
+	/** Salon Ultimate clients whose name or phone starts with {@code q}. */
+	@GetMapping("/search")
+	public List<com.grove.Service.SalonClients.Match> search(@RequestParam String q,
+			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
+		allow(token);
+		return loyalty.search(q);
+	}
+
+	/** Check-ins by stylist over a range of days. */
+	@GetMapping("/stylists")
+	public LoyaltyService.Stylists stylists(@RequestParam LocalDate from, @RequestParam LocalDate to,
+			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
+		allow(token);
+		return loyalty.stylists(from, to);
 	}
 
 	@GetMapping("/coupons")

@@ -1146,8 +1146,33 @@ export interface LoyaltyHome {
   problem: string | null;
 }
 
+/** A Salon Ultimate client from the name/phone search; phones are 10 digits. */
+export interface SalonClientMatch {
+  id: number;
+  name: string;
+  phones: { kind: string; digits: string }[];
+}
+
+export interface StylistCount {
+  stylist: string;
+  clients: number;
+  checkedIn: number;
+}
+
+/** Check-ins by stylist over a range of days. */
+export interface StylistCheckIns {
+  from: string;
+  to: string;
+  stylists: StylistCount[];
+  daysCounted: number;
+  daysWaiting: number;
+  problem: string | null;
+}
+
 export interface KioskClient {
   phone: string;
+  /** Salon Ultimate's clients with this number. */
+  names: string[];
   found: boolean;
   totals: {
     joined: string | null;
@@ -1359,6 +1384,8 @@ export const api = {
   loyaltyHome: () => send<LoyaltyHome>('/api/loyalty/home'),
   kioskClient: (phone: string) => send<KioskClient>(`/api/loyalty/client?phone=${encodeURIComponent(phone)}`),
   coupons: (from: string, to: string) => send<CouponReport>(`/api/loyalty/coupons?from=${from}&to=${to}`),
+  searchClients: (q: string) => send<SalonClientMatch[]>(`/api/loyalty/search?q=${encodeURIComponent(q)}`),
+  stylistCheckIns: (from: string, to: string) => send<StylistCheckIns>(`/api/loyalty/stylists?from=${from}&to=${to}`),
   textList: () => send<TextList>('/api/loyalty/text-list'),
   /** Owners only: their own visits as a client, from Salon Ultimate. */
   myVisits: (refresh = false) => send<MyVisits>(`/api/owner/my-visits${refresh ? '?refresh=true' : ''}`),
