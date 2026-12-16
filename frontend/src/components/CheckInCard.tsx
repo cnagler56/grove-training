@@ -2,11 +2,16 @@
 
 import { useEffect, useState } from 'react';
 import { api, type LoyaltyHome, type RateDay } from '@/src/lib/api';
-import { longDayLabel, todayIso } from '@/src/lib/schedule';
+import { addDays, longDayLabel, todayIso } from '@/src/lib/schedule';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October',
   'November', 'December'];
-const BAR_COLOR = '#3f74a3';
+/** Clients and check-ins count the same people, so one hue: lighter for all clients, darker for those who checked in. */
+const CHECKED_IN_COLOR = '#3f74a3';
+const CLIENTS_COLOR = '#8ab4d9';
+const DAY_LETTER = ['Su', 'M', 'Tu', 'W', 'Th', 'F', 'Sa'];
+/** Days on the chart, today included. */
+const CHART_DAYS = 14;
 const n = (x: number | null | undefined) => (x ?? 0).toLocaleString('en-US');
 
 /** "77%", or "-" when there's nothing to divide by. */
@@ -46,7 +51,6 @@ export default function CheckInCard() {
   const month = MONTHS[monthIndex];
   const lastMonth = MONTHS[(monthIndex + 11) % 12];
   const latest = data.latest;
-  const days = [...data.days].reverse();
   const todayIn = data.days.some((d) => d.date === today && d.visitors != null);
 
   return (
@@ -80,14 +84,11 @@ export default function CheckInCard() {
       </div>
       {data.problem && <p className="text-xs text-[var(--warn)]">Coupons: {data.problem}</p>}
 
-      {days.length > 0 && (
-        <div>
-          <h3 className="mb-1 text-sm font-bold">Open days, last two weeks</h3>
-          <ul className="divide-y divide-[var(--border)] text-sm">
-            {days.map((d) => <DayRow key={d.date} day={d} today={today} />)}
-          </ul>
-        </div>
-      )}
+      <div>
+        <h3 className="mb-1 text-sm font-bold">Check-ins, last two weeks</h3>
+        <Legend />
+        <CheckInChart days={data.days} today={today} />
+      </div>
 
       <p className="text-xs opacity-50">
         Check-ins are different phone numbers at the kiosk that day, reward visits included. Clients are from Salon Ultimate.
@@ -96,19 +97,88 @@ export default function CheckInCard() {
   );
 }
 
-function DayRow({ day, today }: { day: RateDay; today: string }) {
-  const rate = day.visitors != null && day.clients ? Math.min(1, day.visitors / day.clients) : null;
+function Legend() {
   return (
-    <li className="flex items-center gap-3 py-1">
-      <span className="w-28 shrink-0">{day.date === today ? 'Today' : longDayLabel(day.date)}</span>
-      <span className="h-2 min-w-0 flex-1 overflow-hidden rounded bg-[var(--surface-2)]">
-        {rate != null && <span className="block h-full rounded" style={{ width: `${rate * 100}%`, background: BAR_COLOR }} />}
-      </span>
-      <span className="w-20 shrink-0 text-right tabular-nums opacity-70">
-        {day.visitors != null && day.clients != null ? `${day.visitors} / ${day.clients}` : 'Not in yet'}
-      </span>
-      <span className="w-10 shrink-0 text-right font-semibold tabular-nums">{pct(day.visitors, day.clients)}</span>
-    </li>
+    <div className="mb-1 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+      <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: CLIENTS_COLOR }} />Clients</span>
+      <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: CHECKED_IN_COLOR }} />Checked in</span>
+    </div>
+  );
+}
+
+/**
+ * Two bars per day, like the Business card's sales chart: the day's clients, then how many of them
+ * checked in, oldest day on the left. Closed days and days not in yet have no bars.
+ */
+function CheckInChart({ days, today }: { days: RateDay[]; today: string }) {
+  const [hover, setHover] = useState<string | null>(null);
+  const byDate = new Map(days.map((d) => [d.date, d]));
+  const dates = Array.from({ length: CHART_DAYS }, (_, i) => addDays(today, i - (CHART_DAYS - 1)));
+  const max = Math.max(1, ...days.map((d) => Math.max(d.clients ?? 0, d.visitors ?? 0)));
+  const height = (v: number | null | undefined) => (v ? Math.max(2, (v / max) * 100) : 0);
+  const band = (date: string, i: number) =>
+    hover === date ? 'bg-[var(--accent-soft)]' : i % 2 === 0 ? 'bg-[var(--surface-2)]' : '';
+  const word = (date: string) => {
+    const d = byDate.get(date);
+    if (!d) return date === today ? 'Not in yet' : 'Closed';
+    if (d.visitors == null || d.clients == null) return 'Not in yet';
+    return null;
+  };
+  const hovered = hover ? byDate.get(hover) : undefined;
+
+  return (
+    <div>
+      <div className="relative">
+        <div className="pointer-events-none absolute inset-x-0 top-0 border-t border-dashed border-[var(--border)]" />
+        <div className="flex h-36 items-end border-b border-[var(--border)]" onMouseLeave={() => setHover(null)}>
+          {dates.map((date, i) => {
+            const d = byDate.get(date);
+            const w = word(date);
+            return (
+              <div key={date} className={`flex h-full min-w-0 flex-1 cursor-default items-end gap-[2px] px-[3px] ${band(date, i)}`}
+                onMouseEnter={() => setHover(date)} onClick={() => setHover(date)}
+                aria-label={`${longDayLabel(date)}: ${w ?? `${d?.visitors} of ${d?.clients} clients checked in, ${pct(d?.visitors, d?.clients)}`}`}>
+                <div className="w-1/2 rounded-t" style={{ height: `${w ? 0 : height(d?.clients)}%`, background: CLIENTS_COLOR }} />
+                <div className="w-1/2 rounded-t" style={{ height: `${w ? 0 : height(d?.visitors)}%`, background: CHECKED_IN_COLOR }} />
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <div className="flex" onMouseLeave={() => setHover(null)}>
+        {dates.map((date, i) => {
+          const d = byDate.get(date);
+          return (
+            <div key={date} className={`min-w-0 flex-1 rounded-b pb-0.5 pt-0.5 text-center text-[10px] leading-tight ${band(date, i)}`}
+              onMouseEnter={() => setHover(date)} onClick={() => setHover(date)}>
+              <div className={`font-semibold ${date === today ? '' : 'opacity-60'}`}>{DAY_LETTER[new Date(`${date}T12:00:00`).getDay()]}</div>
+              <div className={`tabular-nums ${date === today ? 'font-semibold' : 'opacity-60'}`}>{Number(date.slice(8, 10))}</div>
+              <div className="font-semibold tabular-nums">{word(date) ? '' : pct(d?.visitors, d?.clients)}</div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-1 flex justify-end text-[10px] opacity-60">
+        <span className="tabular-nums">Dashed line: busiest day, {max} clients</span>
+      </div>
+      <div className="mt-1 min-h-10 rounded-lg bg-[var(--surface-2)] px-2.5 py-1.5 text-xs">
+        {hover ? (
+          <>
+            <b>{longDayLabel(hover)}</b>{' '}
+            {word(hover) ? (
+              <span className="opacity-70">{word(hover)}</span>
+            ) : (
+              <>
+                <span className="font-semibold tabular-nums">{pct(hovered?.visitors, hovered?.clients)}</span>
+                <span className="opacity-70"> · {hovered?.visitors} of {hovered?.clients} clients checked in</span>
+              </>
+            )}
+          </>
+        ) : (
+          <span className="opacity-60">Point at a day to see its numbers.</span>
+        )}
+      </div>
+    </div>
   );
 }
 
