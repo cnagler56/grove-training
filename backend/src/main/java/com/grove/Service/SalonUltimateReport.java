@@ -1,6 +1,9 @@
 package com.grove.Service;
 
+import java.io.IOException;
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -32,6 +35,8 @@ public final class SalonUltimateReport {
 	private static final Pattern TR = Pattern.compile("<tr[^>]*>(.*?)</tr>", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 	private static final Pattern TD = Pattern.compile("<td[^>]*>(.*?)</td>", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 	private static final Pattern CELL = Pattern.compile("<t[dh][^>]*>(.*?)</t[dh]>", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+
+	private static final DateTimeFormatter US_DATE = DateTimeFormatter.ofPattern("MM/dd/yyyy");
 
 	private SalonUltimateReport() {}
 
@@ -148,6 +153,37 @@ public final class SalonUltimateReport {
 					(a, b) -> new ServiceTypes(a.colors() + b.colors(), a.treatments() + b.treatments(), a.waxes() + b.waxes()));
 			}
 		}
+		return out;
+	}
+
+	/** One day on the "Daily Sales Summary": services after discounts, and retail. */
+	public record DaySales(LocalDate date, BigDecimal services, BigDecimal retail) {}
+
+	/**
+	 * Reads the "Daily Sales Summary" report, one row per day. Columns are found by their
+	 * headings. Fails if the table isn't there, so a bad answer isn't taken for a month without sales.
+	 */
+	public static List<DaySales> parseDailySales(String html) throws IOException {
+		List<DaySales> out = new ArrayList<>();
+		int services = -1, retail = -1;
+		Matcher tr = TR.matcher(html);
+		while (tr.find()) {
+			List<String> cells = new ArrayList<>();
+			Matcher td = CELL.matcher(tr.group(1));
+			while (td.find()) cells.add(clean(td.group(1)));
+			if (cells.isEmpty()) continue;
+			if (cells.get(0).equals("Date")) {
+				// The report's second table (deposits) also starts with Date.
+				if (services >= 0) break;
+				services = cells.indexOf("Service Sales");
+				retail = cells.indexOf("Retail Sales");
+				if (retail < 0) services = -1;
+				continue;
+			}
+			if (services < 0 || cells.size() <= Math.max(services, retail) || !cells.get(0).matches("\\d{2}/\\d{2}/\\d{4}")) continue;
+			out.add(new DaySales(LocalDate.parse(cells.get(0), US_DATE), number(cells.get(services)), number(cells.get(retail))));
+		}
+		if (services < 0) throw new IOException("The Daily Sales Summary came back without its table");
 		return out;
 	}
 

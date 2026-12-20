@@ -1146,6 +1146,16 @@ export interface LoyaltyHome {
   problem: string | null;
 }
 
+/** The ten highest sales days on record, best first. */
+export interface BestDays {
+  configured: boolean;
+  days: { date: string; services: number; retail: number; total: number }[];
+  /** The first day with sales read so far. */
+  since: string | null;
+  /** False while older months are still filling in. */
+  complete: boolean;
+}
+
 /** A Salon Ultimate client from the name/phone search; phones are 10 digits. */
 export interface SalonClientMatch {
   id: number;
@@ -1348,6 +1358,7 @@ export const api = {
   modCandidates: () => send<ModCandidate[]>('/api/owner/manager-on-duty'),
   setModCandidate: (userId: number, on: boolean) =>
     send<ModCandidate[]>('/api/owner/manager-on-duty', 'PUT', { userId, on }),
+  bestDays: () => send<BestDays>('/api/owner/best-days'),
   dailySales: () => send<DailySalesView>('/api/owner/daily-sales'),
   goals: () => send<GoalsView>('/api/goals'),
   booked: (date: string) => send<BookedDay>(`/api/goals/booked?date=${date}`),

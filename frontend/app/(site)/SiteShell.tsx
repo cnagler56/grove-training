@@ -105,6 +105,7 @@ function Header() {
     { label: 'Numbers', items: [
       ...page(hasMyWeek(role), '/my-week', 'My week'),
       ...page(manages, '/admin/stats', 'Leaderboards'),
+      ...page(isOwner, '/best-days', 'Top 10 days'),
       // iVision: kiosk visits by phone, coupon results, the text list.
       ...page(perms.viewLoyalty, '/loyalty', 'Loyalty'),
     ] },
@@ -262,7 +263,8 @@ function Gate({ children }: { children: React.ReactNode }) {
   const needsAdmin = pathname.startsWith('/admin');
   // Applicants, adding accounts, Settings, and an owner's own visits are for owners only.
   const needsOwner = pathname.startsWith('/admin/applicants') || pathname === '/admin/team/new'
-    || pathname.startsWith('/admin/settings') || pathname.startsWith('/my-visits');
+    || pathname.startsWith('/admin/settings') || pathname.startsWith('/my-visits')
+    || pathname.startsWith('/best-days');
   const needsStaff = pathname.startsWith('/videos') || pathname.startsWith('/account') || pathname.startsWith('/contests')
     || pathname.startsWith('/notifications');
   const needsMyWeek = pathname.startsWith('/my-week');

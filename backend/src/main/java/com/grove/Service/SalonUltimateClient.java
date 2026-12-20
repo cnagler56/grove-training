@@ -35,6 +35,7 @@ public class SalonUltimateClient {
 	private static final String STYLIST_COMPARISON = "Stylist Comparison - Corp.";
 	/** The store-level report; the corporate one can't separate by employee. */
 	private static final String DETAILED_SERVICE = "Detailed Service";
+	private static final String DAILY_SALES = "Daily Sales Summary";
 	private static final String SERVICE_HISTORY = "Service History By Date";
 	private static final String SEPARATE_BY_EMPLOYEE = "ZenithPOSBundleReportsSalesReportsReportServiceseparateByEmployee";
 	private static final String USER_AGENT =
@@ -150,6 +151,29 @@ public class SalonUltimateClient {
 		report.put("report[isSortAscending]", "1");
 		report.put(SEPARATE_BY_EMPLOYEE, "1");
 		HttpRequest request = HttpRequest.newBuilder(post("/report", report, 120), (name, value) -> true)
+			.header("Referer", storeView.toString())
+			.build();
+		HttpResponse<String> res = http.send(request, HttpResponse.BodyHandlers.ofString());
+		if (res.statusCode() >= 400) throw new IOException("Salon Ultimate answered " + res.statusCode());
+		return res.body();
+	}
+
+	/** The store-level "Daily Sales Summary" report: each day's service and retail sales. */
+	public String dailySalesSummary(LocalDate start, LocalDate end) throws IOException, InterruptedException {
+		HttpClient http = signIn();
+		URI storeView = URI.create(baseUrl + "/report?store_id=" + storeId);
+		HttpResponse<Void> opened = http.send(
+			HttpRequest.newBuilder(storeView).timeout(Duration.ofSeconds(30)).header("User-Agent", USER_AGENT).GET().build(),
+			HttpResponse.BodyHandlers.discarding());
+		if (opened.statusCode() >= 400) throw new IOException("Salon Ultimate answered " + opened.statusCode());
+		Map<String, String> report = new LinkedHashMap<>();
+		report.put("reportName", DAILY_SALES);
+		report.put("reportSelect", DAILY_SALES);
+		report.put("reportTask", "Report_Sales_DailySalesSum");
+		report.put("renderedStoreId", storeId);
+		report.put("report[startDate]", start.format(US));
+		report.put("report[endDate]", end.format(US));
+		HttpRequest request = HttpRequest.newBuilder(post("/report", report, 90), (name, value) -> true)
 			.header("Referer", storeView.toString())
 			.build();
 		HttpResponse<String> res = http.send(request, HttpResponse.BodyHandlers.ofString());

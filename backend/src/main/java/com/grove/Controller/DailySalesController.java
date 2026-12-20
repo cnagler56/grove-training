@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.grove.Domain.Dtos.DailySalesView;
 import com.grove.Service.DailySalesService;
+import com.grove.Service.SalesHistoryService;
 import com.grove.Service.SessionService;
 
 /** The owner's daily business card on Home. */
@@ -20,10 +21,12 @@ import com.grove.Service.SessionService;
 public class DailySalesController {
 
 	private final DailySalesService dailySales;
+	private final SalesHistoryService history;
 	private final SessionService sessions;
 
-	public DailySalesController(DailySalesService dailySales, SessionService sessions) {
+	public DailySalesController(DailySalesService dailySales, SalesHistoryService history, SessionService sessions) {
 		this.dailySales = dailySales;
+		this.history = history;
 		this.sessions = sessions;
 	}
 
@@ -41,6 +44,14 @@ public class DailySalesController {
 			@RequestBody DailySalesService.SummaryRecipientInput body) {
 		sessions.requireOwner(token);
 		return dailySales.setRecipient(body == null ? null : body.userId(), body != null && body.on());
+	}
+
+	/** The ten highest sales days on record. */
+	@GetMapping("/api/owner/best-days")
+	public SalesHistoryService.BestDays bestDays(
+			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
+		sessions.requireOwner(token);
+		return history.bestDays();
 	}
 
 	@GetMapping("/api/owner/daily-sales")
