@@ -21,13 +21,16 @@ public class PayrollCost {
 	@Column(name = "check_date")
 	private LocalDate checkDate;
 
-	/** What the payroll took in all: ADP's "Cash required" (pay, tips, all payroll taxes, retirement plan). */
+	/**
+	 * What the payroll took in all: ADP's "Cash required" (pay, all payroll taxes, retirement plan).
+	 * Tips aren't in it: they're paid out daily in the salon, and ADP only counts them for taxes.
+	 */
 	@Column(nullable = false, precision = 10, scale = 2)
 	private BigDecimal total;
 
-	/** The part of the total that is clients' tips, which the salon only passes on. */
+	/** Not used. The live table was made with this required column, so it's still filled in. */
 	@Column(nullable = false, precision = 10, scale = 2)
-	private BigDecimal tips;
+	private BigDecimal tips = BigDecimal.ZERO;
 
 	@Column(name = "updated_at")
 	private LocalDateTime updatedAt;
@@ -36,8 +39,6 @@ public class PayrollCost {
 	public void setCheckDate(LocalDate checkDate) { this.checkDate = checkDate; }
 	public BigDecimal getTotal() { return total; }
 	public void setTotal(BigDecimal total) { this.total = total; }
-	public BigDecimal getTips() { return tips; }
-	public void setTips(BigDecimal tips) { this.tips = tips; }
 	public LocalDateTime getUpdatedAt() { return updatedAt; }
 	public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
 }

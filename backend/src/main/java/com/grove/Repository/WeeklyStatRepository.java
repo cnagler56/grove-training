@@ -1,6 +1,5 @@
 package com.grove.Repository;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -32,15 +31,6 @@ public interface WeeklyStatRepository extends JpaRepository<WeeklyStat, Long> {
 		String getName();
 		LocalDate getLastWeek();
 	}
-
-	/** The whole team's tips for one week. */
-	interface WeekTips {
-		LocalDate getWeekStart();
-		BigDecimal getTips();
-	}
-
-	@Query("select s.weekStart as weekStart, sum(s.tips) as tips from WeeklyStat s group by s.weekStart")
-	List<WeekTips> tipsByWeek();
 
 	/** Every name Salon Ultimate has reported, A–Z. */
 	@Query("select distinct s.suName from WeeklyStat s order by s.suName")

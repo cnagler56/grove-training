@@ -1146,17 +1146,14 @@ export interface LoyaltyHome {
   problem: string | null;
 }
 
-/** One payroll's totals; total is ADP's "Cash required", tips included. */
+/** One payroll's totals; total is ADP's "Cash required". */
 export interface PayrollCostInput {
   checkDate: string;
   total: number;
-  tips: number;
 }
 
 export interface PayrollCostRow extends Omit<PayrollCostInput, 'checkDate'> {
   period: PayPeriod;
-  /** The total without tips. */
-  cost: number;
   /** Null until Salon Ultimate's sales for both weeks are in. */
   sales: number | null;
   percent: number | null;
@@ -1167,8 +1164,8 @@ export interface PayrollCosts {
   rows: PayrollCostRow[];
   averagePercent: number | null;
   averagedOver: number;
-  /** Pay periods to pick from, newest first, with the team's tips from Salon Ultimate once both weeks are pulled. */
-  periods: (PayPeriod & { tips: number | null })[];
+  /** Pay periods to pick from, newest first. */
+  periods: PayPeriod[];
 }
 
 /** The ten highest sales days on record, best first. */

@@ -2,18 +2,12 @@
 
 import { useEffect, useState } from 'react';
 import { api, type PayrollCostRow, type PayrollCosts } from '@/src/lib/api';
-import { money, moneyCents } from '@/src/lib/format';
+import { money } from '@/src/lib/format';
 import { useDialogs } from '@/src/components/Dialogs';
 import { periodLabel, workRange } from '@/src/components/PayPeriodPicker';
 
-type Form = { total: string; tips: string };
-
-/** The form for a payroll: what's saved, or just the tips Salon Ultimate has for it. */
-function formFor(d: PayrollCosts, checkDate: string): Form {
-  const r = d.rows.find((x) => x.period.checkDate === checkDate);
-  if (r) return { total: String(r.total), tips: String(r.tips) };
-  return { total: '', tips: String(d.periods.find((p) => p.checkDate === checkDate)?.tips ?? '') };
-}
+/** What's saved for a payroll, to change it. */
+const savedTotal = (d: PayrollCosts, checkDate: string) => String(d.rows.find((r) => r.period.checkDate === checkDate)?.total ?? '');
 
 /** The newest payroll that isn't in yet. */
 function nextToAdd(d: PayrollCosts) {
@@ -28,7 +22,7 @@ export default function PayrollCostPage() {
   const dialogs = useDialogs();
   const [data, setData] = useState<PayrollCosts | null>(null);
   const [checkDate, setCheckDate] = useState('');
-  const [form, setForm] = useState<Form>({ total: '', tips: '' });
+  const [total, setTotal] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -37,7 +31,6 @@ export default function PayrollCostPage() {
     api.payrollCosts().then((d) => {
       setData(d);
       setCheckDate(nextToAdd(d));
-      setForm(formFor(d, nextToAdd(d)));
     }).catch((e) => setError(e.message));
   }, []);
 
@@ -48,15 +41,12 @@ export default function PayrollCostPage() {
   }
 
   const saved = data.rows.find((r) => r.period.checkDate === checkDate);
-  const n = (s: string) => Number(s || 0);
-  const ready = form.total !== '' && form.tips !== '';
-  const suTips = data.periods.find((p) => p.checkDate === checkDate)?.tips ?? null;
   const top = Math.max(1, ...data.rows.map((r) => r.percent ?? 0));
   const latest = data.rows.find((r) => r.percent !== null);
 
   function pick(d: PayrollCosts, date: string) {
     setCheckDate(date);
-    setForm(formFor(d, date));
+    setTotal(savedTotal(d, date));
     setNotice(null);
     setError(null);
   }
@@ -69,7 +59,7 @@ export default function PayrollCostPage() {
       const d = await action();
       setData(d);
       setCheckDate(nextToAdd(d));
-      setForm(formFor(d, nextToAdd(d)));
+      setTotal(savedTotal(d, nextToAdd(d)));
       setNotice(done);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong');
@@ -80,7 +70,7 @@ export default function PayrollCostPage() {
 
   function save(e: React.FormEvent) {
     e.preventDefault();
-    void run(() => api.savePayrollCost({ checkDate, total: n(form.total), tips: n(form.tips) }), 'Payroll saved.');
+    void run(() => api.savePayrollCost({ checkDate, total: Number(total) }), 'Payroll saved.');
   }
 
   async function remove(r: PayrollCostRow) {
@@ -93,14 +83,6 @@ export default function PayrollCostPage() {
     }))) return;
     void run(() => api.deletePayrollCost(r.period.checkDate), 'Payroll removed.');
   }
-
-  const field = (key: keyof Form, label: string) => (
-    <label className="block text-sm">
-      <span className="mb-1 block font-semibold opacity-80">{label}</span>
-      <input className="input" type="number" min="0" step="0.01" value={form[key]}
-        onChange={(e) => setForm({ ...form, [key]: e.target.value })} />
-    </label>
-  );
 
   return (
     <div className="max-w-3xl space-y-4">
@@ -141,7 +123,7 @@ export default function PayrollCostPage() {
                 </div>
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs">
                   <span className="tabular-nums opacity-70">
-                    {money(r.cost)} payroll{r.sales !== null && ` · ${money(r.sales)} sales`}
+                    {money(r.total)} payroll{r.sales !== null && ` · ${money(r.sales)} sales`}
                   </span>
                   <span className="flex gap-3">
                     <button className="font-semibold hover:underline" disabled={busy} onClick={() => pick(data, r.period.checkDate)}>Edit</button>
@@ -153,7 +135,7 @@ export default function PayrollCostPage() {
           </ul>
         )}
         <p className="text-xs opacity-50">
-          Payroll is everything ADP took for it, taxes and retirement plan included, without clients&apos; tips. Sales are services after discounts plus retail, from Salon Ultimate.
+          Payroll is everything ADP took for it, taxes and retirement plan included. Tips aren&apos;t part of it. Sales are services after discounts plus retail, from Salon Ultimate.
         </p>
       </section>
 
@@ -168,15 +150,13 @@ export default function PayrollCostPage() {
             {data.periods.map((p) => <option key={p.checkDate} value={p.checkDate}>{periodLabel(p)}</option>)}
           </select>
         </label>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {field('total', 'Payroll total from ADP ($)')}
-          {field('tips', 'Tips ($)')}
-        </div>
-        {suTips !== null && <p className="text-xs opacity-60">Tips from Salon Ultimate for these two weeks: {moneyCents(suTips)}.</p>}
-        {ready && <p className="text-sm">Payroll cost: <b className="tabular-nums">{money(n(form.total) - n(form.tips))}</b></p>}
+        <label className="block text-sm">
+          <span className="mb-1 block font-semibold opacity-80">Payroll total from ADP ($)</span>
+          <input className="input" type="number" min="0" step="0.01" value={total} onChange={(e) => setTotal(e.target.value)} />
+        </label>
         {error && <p className="text-sm text-[var(--danger)]">{error}</p>}
         {notice && <p className="text-sm font-semibold text-[var(--success)]">{notice}</p>}
-        <button type="submit" className="btn" disabled={busy || !ready}>{busy ? 'Saving…' : 'Save payroll'}</button>
+        <button type="submit" className="btn" disabled={busy || !total}>{busy ? 'Saving…' : 'Save payroll'}</button>
       </form>
     </div>
   );
