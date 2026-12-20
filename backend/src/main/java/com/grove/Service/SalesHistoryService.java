@@ -7,6 +7,7 @@ import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -104,6 +105,17 @@ public class SalesHistoryService {
 		// A day whose sales were since voided.
 		Set<LocalDate> kept = days.stream().map(SalesHistoryDay::getDate).collect(Collectors.toSet());
 		history.deleteAll(history.findByDateBetween(from, to).stream().filter(d -> !kept.contains(d.getDate())).toList());
+	}
+
+	/** Services plus retail from one day through another, or empty until every one of those days has been read. */
+	public Optional<BigDecimal> salesBetween(LocalDate from, LocalDate to) {
+		String oldest = setting(OLDEST_KEY);
+		String refreshed = setting(REFRESHED_KEY);
+		if (oldest == null || YearMonth.parse(oldest).isAfter(YearMonth.from(from))) return Optional.empty();
+		// Each morning's read goes through the day before it.
+		if (refreshed == null || !LocalDate.parse(refreshed).isAfter(to)) return Optional.empty();
+		return Optional.of(history.findByDateBetween(from, to).stream().map(SalesHistoryDay::getTotal)
+			.reduce(BigDecimal.ZERO, BigDecimal::add));
 	}
 
 	private String setting(String key) {

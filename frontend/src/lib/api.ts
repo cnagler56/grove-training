@@ -1146,6 +1146,31 @@ export interface LoyaltyHome {
   problem: string | null;
 }
 
+/** One payroll's totals; total is ADP's "Cash required", tips included. */
+export interface PayrollCostInput {
+  checkDate: string;
+  total: number;
+  tips: number;
+}
+
+export interface PayrollCostRow extends Omit<PayrollCostInput, 'checkDate'> {
+  period: PayPeriod;
+  /** The total without tips. */
+  cost: number;
+  /** Null until Salon Ultimate's sales for both weeks are in. */
+  sales: number | null;
+  percent: number | null;
+}
+
+export interface PayrollCosts {
+  /** Newest first, up to a year. */
+  rows: PayrollCostRow[];
+  averagePercent: number | null;
+  averagedOver: number;
+  /** Pay periods to pick from, newest first, with the team's tips from Salon Ultimate once both weeks are pulled. */
+  periods: (PayPeriod & { tips: number | null })[];
+}
+
 /** The ten highest sales days on record, best first. */
 export interface BestDays {
   configured: boolean;
@@ -1358,6 +1383,9 @@ export const api = {
   modCandidates: () => send<ModCandidate[]>('/api/owner/manager-on-duty'),
   setModCandidate: (userId: number, on: boolean) =>
     send<ModCandidate[]>('/api/owner/manager-on-duty', 'PUT', { userId, on }),
+  payrollCosts: () => send<PayrollCosts>('/api/owner/payroll-costs'),
+  savePayrollCost: (c: PayrollCostInput) => send<PayrollCosts>('/api/owner/payroll-costs', 'PUT', c),
+  deletePayrollCost: (checkDate: string) => send<PayrollCosts>(`/api/owner/payroll-costs/${checkDate}`, 'DELETE'),
   bestDays: () => send<BestDays>('/api/owner/best-days'),
   dailySales: () => send<DailySalesView>('/api/owner/daily-sales'),
   goals: () => send<GoalsView>('/api/goals'),
