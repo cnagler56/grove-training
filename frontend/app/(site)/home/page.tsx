@@ -106,6 +106,14 @@ export default function StaffHomePage() {
         </p>
       </div>
 
+      {/* The owner's page always opens with the business and today's goal; everything else goes below them. */}
+      {isOwner && (
+        <div className="grid items-start gap-4 md:grid-cols-2">
+          <OwnerBusinessCard />
+          <GoalsCard isOwner />
+        </div>
+      )}
+
       <TodayCelebrations items={celebrations?.todays ?? []} viewerId={user?.userId} />
       {/* Their own birthday or anniversary: fireworks and a toast, once that day. */}
       {celebrations && (
@@ -115,9 +123,8 @@ export default function StaffHomePage() {
       {/* Everything below "Celebrating today" is half width, two to a row. */}
       <div className="grid items-start gap-4 md:grid-cols-2">
       {isManager && <ReviewsDueCard />}
-      {isOwner && <OwnerBusinessCard />}
       {perms.viewLoyalty && <CheckInCard />}
-      {perms.viewGoals && <GoalsCard isOwner={isOwner} />}
+      {!isOwner && perms.viewGoals && <GoalsCard isOwner={false} />}
       {toApprove.length > 0 && (
         <section className="card border-2 border-[var(--accent)] bg-[var(--accent-soft)] p-5">
           <h2 className="text-lg font-extrabold">Schedule waiting for your approval</h2>

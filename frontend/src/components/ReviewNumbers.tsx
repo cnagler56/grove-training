@@ -2,14 +2,11 @@
 
 import { useEffect, useState } from 'react';
 import { api, type ReviewLine, type ReviewNumbers as Numbers } from '@/src/lib/api';
-import { formatDate, money, moneyCents } from '@/src/lib/format';
+import { formatDate } from '@/src/lib/format';
+import { showReviewNumber } from '@/src/lib/reviews';
+import ReviewTrend from './ReviewTrend';
 
-const show = (l: ReviewLine, n: number | null) => {
-  if (n === null) return 'None yet';
-  if (l.unit === 'MONEY') return money(n);
-  if (l.unit === 'CENTS') return moneyCents(n);
-  return (Math.round(n * 10) / 10).toLocaleString('en-US');
-};
+const show = (l: ReviewLine, n: number | null) => (n === null ? 'None yet' : showReviewNumber(l, n));
 
 /** "Up 12%", "Down 8%", or for plain counts "1 more". */
 function Change({ line }: { line: ReviewLine }) {
@@ -43,6 +40,8 @@ export default function ReviewNumbers({ employeeId, employeeName }: { employeeId
 
   if (error) return <p className="text-sm text-[var(--danger)]">{error}</p>;
   if (!data) return <p className="text-sm opacity-60">Loading their numbers…</p>;
+  // Numbers with nothing in either period are only here for the trend.
+  const compared = data.lines.filter((l) => l.unit === 'COUNT' || l.since || l.before);
   const metToday = data.since.from > data.since.to;
 
   return (
@@ -75,7 +74,7 @@ export default function ReviewNumbers({ employeeId, employeeName }: { employeeId
           </tr>
         </thead>
         <tbody className="divide-y divide-[var(--border)]">
-          {data.lines.map((l) => (
+          {compared.map((l) => (
             <tr key={l.label}>
               <th scope="row" className="py-2 pr-2 text-left font-semibold">{l.label}</th>
               <td className="px-1 py-2 text-right sm:px-2 font-bold">{show(l, l.since)}</td>
@@ -86,8 +85,9 @@ export default function ReviewNumbers({ employeeId, employeeName }: { employeeId
         </tbody>
       </table>
       <p className="mt-2 text-xs opacity-60">
-        Sales numbers are weekly averages, from the full Saturday to Friday weeks that ended in each period. {employeeName} won&apos;t see this table.
+        Sales numbers are weekly averages, from the full Saturday to Friday weeks that ended in each period. {employeeName} won&apos;t see these numbers.
       </p>
+      <ReviewTrend data={data} />
     </section>
   );
 }

@@ -1078,6 +1078,8 @@ export interface ReviewLine {
   unit: 'MONEY' | 'CENTS' | 'NUMBER' | 'COUNT';
   since: number | null;
   before: number | null;
+  /** This number in each of `weeks`, null for a week they didn't work. Null altogether for a COUNT. */
+  weekly: (number | null)[] | null;
 }
 
 /** How an employee has done since their last meeting, next to the period before it. */
@@ -1089,6 +1091,8 @@ export interface ReviewNumbers {
   before: { from: string; to: string; weeks: number };
   /** The earlier period runs between two meetings; otherwise it's the same number of days. */
   beforeIsReview: boolean;
+  /** The Saturdays the last eight finished weeks started on, oldest first. */
+  weeks: string[];
   lines: ReviewLine[];
 }
 

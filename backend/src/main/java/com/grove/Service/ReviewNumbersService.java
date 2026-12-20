@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
+import java.util.stream.IntStream;
 
 import org.springframework.stereotype.Service;
 
@@ -36,16 +37,23 @@ public class ReviewNumbersService {
 	/** {@code weeks}: how many weeks they worked that have numbers. */
 	public record Period(LocalDate from, LocalDate to, int weeks) {}
 
-	/** Null means there's nothing to show for that period. */
-	public record Line(String label, Unit unit, BigDecimal since, BigDecimal before) {}
+	/**
+	 * Null means there's nothing to show for that period. {@code weekly}: this number in each of
+	 * {@link ReviewNumbers#weeks}, null for a week they didn't work; null altogether for a COUNT.
+	 */
+	public record Line(String label, Unit unit, BigDecimal since, BigDecimal before, List<BigDecimal> weekly) {}
 
 	/**
 	 * {@code linked}: their account is matched to a name in Salon Ultimate. {@code lastMeeting} is null
 	 * before the first one. {@code beforeIsReview}: the earlier period runs between two meetings;
-	 * otherwise it's the same number of days, for comparison.
+	 * otherwise it's the same number of days, for comparison. {@code weeks}: the Saturdays the last
+	 * {@value #TREND_WEEKS} finished weeks started on, oldest first, for the week-by-week trend.
 	 */
 	public record ReviewNumbers(boolean linked, LocalDate lastMeeting, Period since, Period before, boolean beforeIsReview,
-		List<Line> lines) {}
+		List<LocalDate> weeks, List<Line> lines) {}
+
+	/** About two months. */
+	private static final int TREND_WEEKS = 8;
 
 	private final WeeklyStatRepository weeks;
 	private final CallInRepository callIns;
@@ -74,42 +82,54 @@ public class ReviewNumbersService {
 		List<WeeklyStat> since = between(all, start, today);
 		List<WeeklyStat> before = between(all, beforeStart, start.minusDays(1));
 
+		LocalDate latest = stats.latestCompleteWeek();
+		List<LocalDate> trendWeeks = IntStream.range(0, TREND_WEEKS).mapToObj(i -> latest.minusWeeks(TREND_WEEKS - 1L - i)).toList();
+		List<WeeklyStat> trend = trendWeeks.stream()
+			.map(w -> all.stream().filter(s -> s.getWeekStart().equals(w) && worked(s)).findFirst().orElse(null)).toList();
+
 		List<Line> lines = new ArrayList<>();
-		add(lines, "Service sales", Unit.MONEY, since, before, WeeklyStat::serviceSalesWithCredit);
-		add(lines, "PPH", Unit.CENTS, since, before, s -> positive(s.getFloorHours()) ? PayService.exactPph(s) : null);
-		add(lines, "Clients", Unit.NUMBER, since, before, s -> number(s.getClients()));
-		add(lines, "Retail", Unit.MONEY, since, before, WeeklyStat::getRetailSales);
-		add(lines, "Retail per guest", Unit.CENTS, since, before, WeeklyStat::getProductPerGuest);
+		add(lines, "Service sales", Unit.MONEY, since, before, trend, WeeklyStat::serviceSalesWithCredit);
+		add(lines, "PPH", Unit.CENTS, since, before, trend, s -> positive(s.getFloorHours()) ? PayService.exactPph(s) : null);
+		add(lines, "Clients", Unit.NUMBER, since, before, trend, s -> number(s.getClients()));
+		add(lines, "Retail", Unit.MONEY, since, before, trend, WeeklyStat::getRetailSales);
+		add(lines, "Retail per guest", Unit.CENTS, since, before, trend, WeeklyStat::getProductPerGuest);
 		// Receptionists don't count toward these anywhere on the site.
 		if (employee.getRoles() != Role.RECEPTIONIST) {
-			add(lines, "Colors", Unit.NUMBER, since, before, s -> number(s.getColors()));
-			add(lines, "Treatments", Unit.NUMBER, since, before, s -> number(s.getTreatments()));
-			add(lines, "Waxes", Unit.NUMBER, since, before, s -> number(s.getWaxes()));
+			add(lines, "Colors", Unit.NUMBER, since, before, trend, s -> number(s.getColors()));
+			add(lines, "Treatments", Unit.NUMBER, since, before, trend, s -> number(s.getTreatments()));
+			add(lines, "Waxes", Unit.NUMBER, since, before, trend, s -> number(s.getWaxes()));
 		}
 		if (withCallIns) {
-			lines.add(new Line("Call ins", Unit.COUNT, callIns(employee, start, today), callIns(employee, beforeStart, start.minusDays(1))));
+			lines.add(new Line("Call ins", Unit.COUNT, callIns(employee, start, today), callIns(employee, beforeStart, start.minusDays(1)), null));
 		}
 		lines.add(new Line("Training videos watched", Unit.COUNT, videos(employee, start, today),
-			videos(employee, beforeStart, start.minusDays(1))));
+			videos(employee, beforeStart, start.minusDays(1)), null));
 		return new ReviewNumbers(linked, last, new Period(start, today, since.size()),
-			new Period(beforeStart, start.minusDays(1), before.size()), previous != null, lines);
+			new Period(beforeStart, start.minusDays(1), before.size()), previous != null, trendWeeks, lines);
 	}
 
 	/** Weeks they worked whose Friday is in these days. */
 	private static List<WeeklyStat> between(List<WeeklyStat> all, LocalDate from, LocalDate to) {
 		return all.stream()
 			.filter(s -> !s.getWeekStart().plusDays(6).isBefore(from) && !s.getWeekStart().plusDays(6).isAfter(to))
-			.filter(s -> positive(s.getFloorHours()) || positive(s.getOffFloorHours()))
+			.filter(ReviewNumbersService::worked)
 			.toList();
 	}
 
-	/** Left out when there's nothing but zeros in both periods (a receptionist's service sales, say). */
+	private static boolean worked(WeeklyStat s) {
+		return positive(s.getFloorHours()) || positive(s.getOffFloorHours());
+	}
+
+	/** Left out when there's nothing but zeros in both periods and the trend (a receptionist's service sales, say). */
 	private static void add(List<Line> lines, String label, Unit unit, List<WeeklyStat> since, List<WeeklyStat> before,
-			Function<WeeklyStat, BigDecimal> value) {
+			List<WeeklyStat> trend, Function<WeeklyStat, BigDecimal> value) {
 		BigDecimal now = average(since, value);
 		BigDecimal then = average(before, value);
-		if ((now == null || now.signum() == 0) && (then == null || then.signum() == 0)) return;
-		lines.add(new Line(label, unit, now, then));
+		// A week they didn't work keeps its place, as null.
+		List<BigDecimal> weekly = new ArrayList<>();
+		for (WeeklyStat s : trend) weekly.add(s == null ? null : value.apply(s));
+		if (zero(now) && zero(then) && weekly.stream().allMatch(ReviewNumbersService::zero)) return;
+		lines.add(new Line(label, unit, now, then, weekly));
 	}
 
 	private static BigDecimal average(List<WeeklyStat> list, Function<WeeklyStat, BigDecimal> value) {
@@ -129,6 +149,10 @@ public class ReviewNumbersService {
 
 	private static BigDecimal number(Integer n) {
 		return n == null ? null : BigDecimal.valueOf(n);
+	}
+
+	private static boolean zero(BigDecimal n) {
+		return n == null || n.signum() == 0;
 	}
 
 	private static boolean positive(BigDecimal n) {

@@ -51,6 +51,7 @@ import com.grove.Repository.UserNotificationRepository;
 import com.grove.Repository.UserRepository;
 import com.grove.Repository.UserSessionRepository;
 import com.grove.Repository.WeeklyStatRepository;
+import com.grove.Service.StatsService;
 import com.grove.Service.MeetingService;
 import com.grove.Service.SessionService;
 import com.jayway.jsonpath.JsonPath;
@@ -68,6 +69,7 @@ class MeetingTests {
 	@Autowired EmployeeMeetingRepository meetings;
 	@Autowired UserNotificationRepository inbox;
 	@Autowired WeeklyStatRepository stats;
+	@Autowired StatsService statsService;
 	@Autowired CallInRepository callIns;
 	@Autowired MeetingService service;
 	@MockBean JavaMailSender mailSender;
@@ -440,6 +442,27 @@ class MeetingTests {
 		if (!today.equals(friday.minusWeeks(1))) record(max, avaId, today, NOTES).andExpect(status().isCreated());
 		numbers(max, avaId).andExpect(jsonPath("$.since.weeks").value(0)).andExpect(jsonPath("$.lines[0].since").value(nullValue()))
 			.andExpect(jsonPath("$.lines[0].before").value(1200.0));
+	}
+
+	@Test
+	void numbersIncludeEachOfTheLastEightFinishedWeeks() throws Exception {
+		assign(owner, maxId, "WEEKLY", null, avaId).andExpect(status().isCreated());
+		User a = users.findById(avaId).orElseThrow();
+		a.setSalonUltimateName("Ava Stone");
+		users.save(a);
+		LocalDate friday = statsService.latestCompleteWeek().plusDays(6);
+		week("Ava Stone", friday, "1200", "30", 24);
+		week("Ava Stone", friday.minusWeeks(1), "0", "0", 0); // Didn't work.
+		week("Ava Stone", friday.minusWeeks(7), "800", "20", 16);
+		week("Ava Stone", friday.minusWeeks(8), "7777", "20", 70); // Too long ago.
+
+		numbers(max, avaId).andExpect(status().isOk())
+			.andExpect(jsonPath("$.weeks.length()").value(8))
+			.andExpect(jsonPath("$.weeks[0]").value(friday.minusWeeks(7).minusDays(6).toString()))
+			.andExpect(jsonPath("$.weeks[7]").value(friday.minusDays(6).toString()))
+			.andExpect(jsonPath("$.lines[0].label").value("Service sales"))
+			.andExpect(jsonPath("$.lines[0].weekly").value(contains(800.0, null, null, null, null, null, null, 1200.0)))
+			.andExpect(jsonPath("$.lines[?(@.label=='PPH')].weekly[7]").value(contains(40.0)));
 	}
 
 	@Test
