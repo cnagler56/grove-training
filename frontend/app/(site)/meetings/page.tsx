@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { api, type MeetingAssignment, type MyMeetings } from '@/src/lib/api';
 import MeetingDue, { MeetingRhythm } from '@/src/components/MeetingDue';
 import MeetingFields from '@/src/components/MeetingFields';
+import ReviewNumbers from '@/src/components/ReviewNumbers';
 import MeetingList, { EmployeeMeetings } from '@/src/components/MeetingList';
 import { formatDate } from '@/src/lib/format';
 import { useUnsavedChangesGuard } from '@/src/lib/leaveGuard';
@@ -187,6 +188,7 @@ function RecordForm({ people, employeeId, onEmployee, onSaved }: {
           {people.map((p) => <option key={p.employeeId} value={p.employeeId}>{p.employeeName}</option>)}
         </select>
       </label>
+      {employee && <ReviewNumbers key={employee.employeeId} employeeId={employee.employeeId} employeeName={employee.employeeName} />}
       <MeetingFields employeeName={employee?.employeeName ?? ''} date={date} notes={notes} onDate={setDate} onNotes={setNotes} />
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" className="btn" disabled={busy || !employee || !date || !notes.trim()}>{busy ? 'Saving…' : 'Save meeting'}</button>

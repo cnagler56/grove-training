@@ -1072,6 +1072,26 @@ export interface Meeting {
   canDelete: boolean;
 }
 
+/** CENTS: dollars shown with cents. COUNT: a total for the period, not a weekly average. */
+export interface ReviewLine {
+  label: string;
+  unit: 'MONEY' | 'CENTS' | 'NUMBER' | 'COUNT';
+  since: number | null;
+  before: number | null;
+}
+
+/** How an employee has done since their last meeting, next to the period before it. */
+export interface ReviewNumbers {
+  /** Matched to a Salon Ultimate name; without that there are no sales numbers. */
+  linked: boolean;
+  lastMeeting: string | null;
+  since: { from: string; to: string; weeks: number };
+  before: { from: string; to: string; weeks: number };
+  /** The earlier period runs between two meetings; otherwise it's the same number of days. */
+  beforeIsReview: boolean;
+  lines: ReviewLine[];
+}
+
 /** The Meetings page: the people you meet with, who meets with you, and your own meetings. */
 export interface MyMeetings {
   people: MeetingAssignment[];
@@ -1524,6 +1544,7 @@ export const api = {
   /** Your meetings that are overdue or due within a week. */
   meetingTodos: () => send<MeetingAssignment[]>('/api/meetings/to-do'),
   employeeMeetings: (employeeId: number) => send<Meeting[]>(`/api/meetings/employees/${employeeId}`),
+  reviewNumbers: (employeeId: number) => send<ReviewNumbers>(`/api/meetings/employees/${employeeId}/numbers`),
   addMeeting: (employeeId: number, date: string, notes: string) =>
     send<Meeting>('/api/meetings', 'POST', { employeeId, date, notes }),
   updateMeeting: (id: number, date: string, notes: string) => send<Meeting>(`/api/meetings/${id}`, 'PUT', { date, notes }),

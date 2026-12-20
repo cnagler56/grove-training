@@ -14,8 +14,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.math.BigDecimal;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.temporal.TemporalAdjusters;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -35,15 +38,19 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import com.grove.Domain.CallIn;
 import com.grove.Domain.MeetingAssignment;
 import com.grove.Domain.Role;
 import com.grove.Domain.User;
 import com.grove.Domain.UserNotification;
+import com.grove.Domain.WeeklyStat;
+import com.grove.Repository.CallInRepository;
 import com.grove.Repository.EmployeeMeetingRepository;
 import com.grove.Repository.MeetingAssignmentRepository;
 import com.grove.Repository.UserNotificationRepository;
 import com.grove.Repository.UserRepository;
 import com.grove.Repository.UserSessionRepository;
+import com.grove.Repository.WeeklyStatRepository;
 import com.grove.Service.MeetingService;
 import com.grove.Service.SessionService;
 import com.jayway.jsonpath.JsonPath;
@@ -60,6 +67,8 @@ class MeetingTests {
 	@Autowired MeetingAssignmentRepository assignments;
 	@Autowired EmployeeMeetingRepository meetings;
 	@Autowired UserNotificationRepository inbox;
+	@Autowired WeeklyStatRepository stats;
+	@Autowired CallInRepository callIns;
 	@Autowired MeetingService service;
 	@MockBean JavaMailSender mailSender;
 
@@ -391,6 +400,61 @@ class MeetingTests {
 			.andExpect(jsonPath("$.assignments[0].managerName").value("Mia Lane"));
 	}
 
+	// ---- Numbers since the last review ---------------------------------------
+
+	@Test
+	void numbersCompareSinceTheLastReviewWithThePeriodBeforeIt() throws Exception {
+		assign(owner, maxId, "WEEKLY", null, avaId).andExpect(status().isCreated());
+		User a = users.findById(avaId).orElseThrow();
+		a.setSalonUltimateName("Ava Stone");
+		users.save(a);
+		// The last finished Friday. Reviews on the Fridays one and three weeks before it.
+		LocalDate friday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.FRIDAY));
+		record(max, avaId, friday.minusWeeks(3), NOTES).andExpect(status().isCreated());
+		record(max, avaId, friday.minusWeeks(1), NOTES).andExpect(status().isCreated());
+		week("Ava Stone", friday, "1200", "30", 24);
+		week("Ava Stone", friday.minusWeeks(1), "1100", "20", 22);
+		week("Ava Stone", friday.minusWeeks(2), "900", "20", 18);
+		week("Ava Stone", friday.minusWeeks(3), "5000", "20", 90); // Before the previous period.
+		week("Someone Else", friday, "9999", "30", 99);
+		callIns.save(new CallIn(avaId, friday.minusWeeks(2), null, maxId, null));
+
+		numbers(max, avaId).andExpect(status().isOk())
+			.andExpect(jsonPath("$.linked").value(true))
+			.andExpect(jsonPath("$.lastMeeting").value(friday.minusWeeks(1).toString()))
+			.andExpect(jsonPath("$.beforeIsReview").value(true))
+			.andExpect(jsonPath("$.since.weeks").value(1))
+			.andExpect(jsonPath("$.before.weeks").value(2))
+			.andExpect(jsonPath("$.lines[0].label").value("Service sales"))
+			.andExpect(jsonPath("$.lines[0].since").value(1200.0))
+			.andExpect(jsonPath("$.lines[0].before").value(1000.0))
+			.andExpect(jsonPath("$.lines[?(@.label=='PPH')].since").value(contains(40.0)))
+			.andExpect(jsonPath("$.lines[?(@.label=='PPH')].before").value(contains(50.0)))
+			.andExpect(jsonPath("$.lines[?(@.label=='Clients')].before").value(contains(20.0)))
+			.andExpect(jsonPath("$.lines[?(@.label=='Call ins')].since").value(contains(0)))
+			.andExpect(jsonPath("$.lines[?(@.label=='Call ins')].before").value(contains(1)))
+			// Nothing recorded for colors in either period, so no row of blanks.
+			.andExpect(jsonPath("$.lines[*].label").value(not(hasItem("Colors"))));
+
+		// Right after a review there's nothing since, and the period before it is still there.
+		if (!today.equals(friday.minusWeeks(1))) record(max, avaId, today, NOTES).andExpect(status().isCreated());
+		numbers(max, avaId).andExpect(jsonPath("$.since.weeks").value(0)).andExpect(jsonPath("$.lines[0].since").value(nullValue()))
+			.andExpect(jsonPath("$.lines[0].before").value(1200.0));
+	}
+
+	@Test
+	void numbersAreOnlyForTheAssignedManagerAndWorkBeforeTheFirstReview() throws Exception {
+		assign(owner, maxId, "MONTHLY", null, avaId).andExpect(status().isCreated());
+		mvc.perform(get("/api/meetings/employees/" + avaId + "/numbers")).andExpect(status().isUnauthorized());
+		for (Cookie who : List.of(owner, gm, mia, ava, rae)) numbers(who, avaId).andExpect(status().isForbidden());
+		numbers(max, avaId).andExpect(status().isOk())
+			.andExpect(jsonPath("$.linked").value(false))
+			.andExpect(jsonPath("$.lastMeeting").value(nullValue()))
+			.andExpect(jsonPath("$.beforeIsReview").value(false))
+			.andExpect(jsonPath("$.since.from").value(today.minusMonths(1).plusDays(1).toString()))
+			.andExpect(jsonPath("$.lines[*].label").value(contains("Call ins", "Training videos watched")));
+	}
+
 	// ---- Helpers -------------------------------------------------------------
 
 	private ResultActions assign(Cookie who, long managerId, String frequency, LocalDate firstDue, long... employees) throws Exception {
@@ -412,6 +476,21 @@ class MeetingTests {
 	private ResultActions edit(Cookie who, long id, LocalDate date, String notes) throws Exception {
 		return mvc.perform(put("/api/meetings/" + id).cookie(who).contentType(MediaType.APPLICATION_JSON)
 			.content("{\"date\":" + json(date) + ",\"notes\":\"" + notes + "\"}"));
+	}
+
+	private ResultActions numbers(Cookie who, long employeeId) throws Exception {
+		return mvc.perform(get("/api/meetings/employees/" + employeeId + "/numbers").cookie(who));
+	}
+
+	private void week(String name, LocalDate friday, String sales, String hours, int clients) {
+		WeeklyStat s = new WeeklyStat();
+		s.setSuName(name);
+		s.setWeekStart(friday.minusDays(6));
+		s.setServiceSales(new BigDecimal(sales));
+		s.setNetServiceSales(new BigDecimal(sales));
+		s.setFloorHours(new BigDecimal(hours));
+		s.setClients(clients);
+		stats.save(s);
 	}
 
 	private static String json(LocalDate d) {
@@ -443,6 +522,8 @@ class MeetingTests {
 	}
 
 	private void clear() {
+		stats.deleteAll();
+		callIns.deleteAll();
 		meetings.deleteAll();
 		assignments.deleteAll();
 		inbox.deleteAll();

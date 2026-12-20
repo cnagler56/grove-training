@@ -1,5 +1,6 @@
 package com.grove.Repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -21,6 +22,8 @@ public interface VideoCompletionRepository extends JpaRepository<VideoCompletion
 	Optional<VideoCompletion> findByUserIdAndVideoId(Long userId, Long videoId);
 
 	long countByUserId(Long userId);
+
+	long countByUserIdAndCompletedAtGreaterThanEqualAndCompletedAtLessThan(Long userId, LocalDateTime from, LocalDateTime before);
 
 	@Modifying
 	@Query("delete from VideoCompletion c where c.videoId = :videoId")

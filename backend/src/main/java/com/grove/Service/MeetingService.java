@@ -28,12 +28,14 @@ import com.grove.Domain.EmployeeMeeting;
 import com.grove.Domain.MeetingAssignment;
 import com.grove.Domain.MeetingFrequency;
 import com.grove.Domain.NotificationKind;
+import com.grove.Domain.Permission;
 import com.grove.Domain.Role;
 import com.grove.Domain.User;
 import com.grove.Repository.EmployeeMeetingRepository;
 import com.grove.Repository.EmployeeMeetingRepository.Latest;
 import com.grove.Repository.MeetingAssignmentRepository;
 import com.grove.Repository.UserRepository;
+import com.grove.Service.ReviewNumbersService.ReviewNumbers;
 
 /**
  * Employee meetings. Owners and general managers assign a manager to an employee, weekly
@@ -87,14 +89,18 @@ public class MeetingService {
 	private final EmployeeMeetingRepository meetings;
 	private final UserRepository users;
 	private final PushService push;
+	private final ReviewNumbersService numbers;
+	private final PermissionService perms;
 	private final ZoneId zone;
 
 	public MeetingService(MeetingAssignmentRepository assignments, EmployeeMeetingRepository meetings, UserRepository users,
-			PushService push, @Value("${app.time-zone:America/Chicago}") String zone) {
+			PushService push, ReviewNumbersService numbers, PermissionService perms, @Value("${app.time-zone:America/Chicago}") String zone) {
 		this.assignments = assignments;
 		this.meetings = meetings;
 		this.users = users;
 		this.push = push;
+		this.numbers = numbers;
+		this.perms = perms;
 		this.zone = ZoneId.of(zone);
 	}
 
@@ -124,6 +130,15 @@ public class MeetingService {
 	public List<MeetingView> forEmployee(User viewer, Long employeeId) {
 		if (!canRead(viewer, employeeId)) throw forbidden("You can only see meetings for people you meet with");
 		return views(viewer, meetings.findByEmployeeIdOrderByDateDescIdDesc(employeeId));
+	}
+
+	/** How an employee has done since their last meeting, for the manager who meets with them. Call ins only if they can see those. */
+	public ReviewNumbers numbers(User viewer, Long employeeId) {
+		MeetingAssignment a = assignmentHeldBy(viewer, employeeId);
+		if (a == null) throw forbidden("You can only see numbers for people you meet with");
+		List<LocalDate> held = meetings.findByEmployeeIdOrderByDateDescIdDesc(employeeId).stream().map(EmployeeMeeting::getDate).toList();
+		return numbers.compare(users.findById(employeeId).orElseThrow(), held.isEmpty() ? null : held.get(0),
+			held.size() < 2 ? null : held.get(1), a.getFrequency(), today(), perms.has(viewer, Permission.CALL_INS));
 	}
 
 	public MeetingView add(User viewer, MeetingInput input) {

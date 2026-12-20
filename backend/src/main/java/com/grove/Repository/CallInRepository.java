@@ -20,6 +20,8 @@ public interface CallInRepository extends JpaRepository<CallIn, Long> {
 
 	boolean existsByUserIdAndDate(Long userId, LocalDate date);
 
+	long countByUserIdAndDateBetween(Long userId, LocalDate from, LocalDate to);
+
 	@Modifying
 	@Query("delete from CallIn c where c.userId = :userId")
 	void deleteByUserId(@Param("userId") Long userId);

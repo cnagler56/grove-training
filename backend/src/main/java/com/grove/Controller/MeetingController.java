@@ -23,6 +23,7 @@ import com.grove.Service.MeetingService.MeetingInput;
 import com.grove.Service.MeetingService.MeetingRecord;
 import com.grove.Service.MeetingService.MeetingView;
 import com.grove.Service.MeetingService.MyMeetings;
+import com.grove.Service.ReviewNumbersService.ReviewNumbers;
 import com.grove.Service.SessionService;
 
 /** Employee meetings: your own, the people you meet with, and who is assigned to whom. */
@@ -52,6 +53,13 @@ public class MeetingController {
 	public List<MeetingView> forEmployee(@PathVariable Long employeeId,
 			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
 		return meetings.forEmployee(sessions.requireUser(token), employeeId);
+	}
+
+	/** How someone you meet with has done since their last meeting. */
+	@GetMapping("/employees/{employeeId}/numbers")
+	public ReviewNumbers numbers(@PathVariable Long employeeId,
+			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
+		return meetings.numbers(sessions.requireUser(token), employeeId);
 	}
 
 	@PostMapping
