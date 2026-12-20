@@ -28,6 +28,9 @@ export const canManageSite = (r: UserRole | undefined) => !!r && rank(r) >= rank
 /** The To-do tab: managers and up assign to-dos; general managers, managers, and receptionists get them. */
 export const hasTodos = (r: UserRole | undefined) => canManageSite(r) || r === 'RECEPTIONIST';
 
+/** Owners and general managers assign employee meetings and see the Meeting record. */
+export const assignsMeetings = (r: UserRole | undefined) => r === 'OWNER' || r === 'GENERAL_MANAGER';
+
 /** You can change people ranked below you; an owner can change anyone. */
 export const canManage = (actor: UserRole, target: UserRole) => actor === 'OWNER' || rank(actor) > rank(target);
 

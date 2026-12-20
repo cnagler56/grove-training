@@ -22,6 +22,8 @@ public enum NotificationKind {
 		"Your place in a contest changes, a team takes the lead, or a contest ends."),
 	TEAM_BOARD("Team board",
 		"Someone posts on the team board, or comments on your post."),
+	MEETINGS("Employee meetings",
+		"Notes are added from your meeting. For managers: someone is assigned to you, or a meeting is due."),
 	OPEN_TIMECARDS("Open timecards",
 		"Someone is still clocked in 30 minutes after closing."),
 	DAILY_SALES("Daily sales summary",

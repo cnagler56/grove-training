@@ -1038,6 +1038,55 @@ export interface TodoAssignOptions {
   groups: TodoAssignGroup[];
 }
 
+export type MeetingFrequency = 'WEEKLY' | 'MONTHLY';
+
+/** ON_LEAVE: nothing is expected until they're back. NEEDS_MANAGER: whoever was assigned left or changed roles. */
+export type MeetingDueStatus = 'UPCOMING' | 'DUE_TODAY' | 'OVERDUE' | 'ON_LEAVE' | 'NEEDS_MANAGER';
+
+/** A manager is assigned to meet with an employee every week or month. Dates are "YYYY-MM-DD". */
+export interface MeetingAssignment {
+  id: number;
+  employeeId: number;
+  employeeName: string;
+  managerId: number;
+  managerName: string;
+  frequency: MeetingFrequency;
+  lastMeeting: string | null;
+  nextDue: string;
+  status: MeetingDueStatus;
+  /** At least one meeting has been held under it, so its first due date no longer matters. */
+  started: boolean;
+  canChange: boolean;
+}
+
+/** A meeting that was held, and what was discussed. */
+export interface Meeting {
+  id: number;
+  employeeId: number;
+  employeeName: string;
+  managerName: string;
+  date: string;
+  notes: string;
+  editedAt: string | null;
+  canEdit: boolean;
+  canDelete: boolean;
+}
+
+/** The Meetings page: the people you meet with, who meets with you, and your own meetings. */
+export interface MyMeetings {
+  people: MeetingAssignment[];
+  withMe: MeetingAssignment | null;
+  meetings: Meeting[];
+}
+
+/** The Meeting record page. `employees` have no one assigned yet; `history` is for owners only. */
+export interface MeetingRecord {
+  assignments: MeetingAssignment[];
+  managers: Person[];
+  employees: Person[];
+  history: Person[];
+}
+
 export type ContestMetric = 'TREATMENTS' | 'COLORS' | 'WAXES';
 
 /** HOURS: fewer hours worked, more points per service. RATE: a lower usual rate per guest, more points. BOTH: the two together. */
@@ -1101,6 +1150,7 @@ export type NotificationKind =
   | 'VIDEOS'
   | 'CONTESTS'
   | 'TEAM_BOARD'
+  | 'MEETINGS'
   | 'OPEN_TIMECARDS'
   | 'DAILY_SALES'
   | 'JOB_APPLICATIONS';
@@ -1469,6 +1519,21 @@ export const api = {
     send<Todo[]>('/api/todos', 'POST', { text, userIds, dueDate }),
   removeTodo: (id: number) => send<void>(`/api/todos/${id}`, 'DELETE'),
   removeSavedTodoItem: (id: number) => send<void>(`/api/todos/items/${id}`, 'DELETE'),
+
+  myMeetings: () => send<MyMeetings>('/api/meetings/mine'),
+  /** Your meetings that are overdue or due within a week. */
+  meetingTodos: () => send<MeetingAssignment[]>('/api/meetings/to-do'),
+  employeeMeetings: (employeeId: number) => send<Meeting[]>(`/api/meetings/employees/${employeeId}`),
+  addMeeting: (employeeId: number, date: string, notes: string) =>
+    send<Meeting>('/api/meetings', 'POST', { employeeId, date, notes }),
+  updateMeeting: (id: number, date: string, notes: string) => send<Meeting>(`/api/meetings/${id}`, 'PUT', { date, notes }),
+  deleteMeeting: (id: number) => send<void>(`/api/meetings/${id}`, 'DELETE'),
+  meetingRecord: () => send<MeetingRecord>('/api/meetings/record'),
+  assignMeetings: (managerId: number, employeeIds: number[], frequency: MeetingFrequency, firstDue: string | null) =>
+    send<MeetingRecord>('/api/meetings/assignments', 'POST', { managerId, employeeIds, frequency, firstDue }),
+  changeMeetingAssignment: (id: number, managerId: number, frequency: MeetingFrequency, firstDue: string | null) =>
+    send<MeetingRecord>(`/api/meetings/assignments/${id}`, 'PUT', { managerId, frequency, firstDue }),
+  endMeetingAssignment: (id: number) => send<MeetingRecord>(`/api/meetings/assignments/${id}`, 'DELETE'),
 
   notifications: () => send<{ unread: number; notifications: AppNotification[] }>('/api/notifications'),
   /** Marks anything pointing to this page read; returns how many are still unread. */

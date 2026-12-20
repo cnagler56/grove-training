@@ -1,12 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { api, type Todo, type TodoAssignOptions } from '@/src/lib/api';
+import { api, type MeetingAssignment, type Todo, type TodoAssignOptions } from '@/src/lib/api';
 import { formatDateTime } from '@/src/lib/format';
 import { canManageSite, type UserRole } from '@/src/lib/roles';
 import { useUser } from '@/src/lib/UserContext';
 import DateField from '@/src/components/DateField';
 import { useDialogs } from '@/src/components/Dialogs';
+import MeetingTodos from '@/src/components/MeetingTodos';
 import TodoChecklist, { TodoDue } from '@/src/components/TodoChecklist';
 
 const NEW_ITEM = 'new';
@@ -27,6 +28,8 @@ export default function TodosPage() {
   const dialogs = useDialogs();
   const canAssign = canManageSite(user?.roles);
   const [mine, setMine] = useState<Todo[] | null>(null);
+  // Employee meetings overdue or due within a week. Recording the meeting takes it off.
+  const [meetings, setMeetings] = useState<MeetingAssignment[]>([]);
   const [assigned, setAssigned] = useState<Todo[] | null>(null);
   const [options, setOptions] = useState<TodoAssignOptions | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -46,7 +49,10 @@ export default function TodosPage() {
 
   useEffect(() => {
     api.myTodos().then(setMine).catch((e) => setError(e.message));
-    if (canAssign) loadAssigning();
+    if (canAssign) {
+      loadAssigning();
+      api.meetingTodos().then(setMeetings).catch((e) => setError(e.message));
+    }
   }, [canAssign, loadAssigning]);
 
   // Someone who can only assign to one group doesn't need to choose it.
@@ -55,7 +61,7 @@ export default function TodosPage() {
   const savedItem = group?.items.find((i) => String(i.id) === choice);
   // With nothing saved yet, the only way to pick is to type.
   const typing = choice === NEW_ITEM || group?.items.length === 0;
-  const showMine = (!!user && GROUPS.some((g) => g.roles.includes(user.roles))) || (mine?.length ?? 0) > 0;
+  const showMine = (!!user && GROUPS.some((g) => g.roles.includes(user.roles))) || (mine?.length ?? 0) > 0 || meetings.length > 0;
   const inGroup = (t: Todo, roles: UserRole[]) => !!t.assigneeRole && roles.includes(t.assigneeRole);
   const assignedSections = [
     ...GROUPS.map((g) => ({ label: g.label, todos: (assigned ?? []).filter((t) => inGroup(t, g.roles)) })),
@@ -147,11 +153,12 @@ export default function TodosPage() {
           <h2 className="text-lg font-extrabold">My list</h2>
           {mine === null ? (
             <p className="mt-2 text-sm opacity-60">Loading…</p>
-          ) : mine.length === 0 ? (
+          ) : mine.length === 0 && meetings.length === 0 ? (
             <p className="mt-2 text-sm opacity-80">Nothing on your list right now.</p>
           ) : (
             <div className="mt-1">
-              <TodoChecklist todos={mine} onChange={(u) => setMine(mine.map((t) => (t.id === u.id ? u : t)))} />
+              <MeetingTodos meetings={meetings} />
+              {mine.length > 0 && <TodoChecklist todos={mine} onChange={(u) => setMine(mine.map((t) => (t.id === u.id ? u : t)))} />}
             </div>
           )}
         </section>

@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '@/src/lib/api';
 import { UserProvider, useUser } from '@/src/lib/UserContext';
-import { canManageSite, hasTodos, onSchedule } from '@/src/lib/roles';
+import { assignsMeetings, canManageSite, hasTodos, onSchedule } from '@/src/lib/roles';
 import { clearDelivered } from '@/src/lib/push';
 import TodoPopup from '@/src/components/TodoPopup';
 
@@ -14,8 +14,8 @@ type MenuItem = { href: string; label: string; count?: number };
 /** A menu across the top. With one page it's a plain link; with more it opens a list. */
 type MenuGroup = { label: string; items: MenuItem[] };
 
-/** Manage videos, Payroll, and Time off only match exactly; they're prefixes of other pages. */
-const EXACT = ['/admin', '/payroll', '/time-off'];
+/** Manage videos, Payroll, Time off, and Meetings only match exactly; they're prefixes of other pages. */
+const EXACT = ['/admin', '/payroll', '/time-off', '/meetings'];
 const isOn = (pathname: string, href: string) => (EXACT.includes(href) ? pathname === href : pathname.startsWith(href));
 
 const pill = (active: boolean) => `whitespace-nowrap rounded-full px-3.5 py-1.5 font-semibold transition-colors ${
@@ -116,6 +116,8 @@ function Header() {
     ] },
     { label: 'People', items: [
       ...page(manages, '/admin/team', 'Team'),
+      ...page(isStaff, '/meetings', 'Meetings'),
+      ...page(assignsMeetings(role), '/meetings/record', 'Meeting record'),
       ...page(isOwner, '/admin/applicants', 'Applicants', newApplicants),
       ...page(manages, '/admin/models', 'Models'),
       ...page(manages, '/admin/contacts', 'Contacts'),
@@ -267,7 +269,8 @@ function Gate({ children }: { children: React.ReactNode }) {
     || pathname.startsWith('/admin/settings') || pathname.startsWith('/my-visits')
     || pathname.startsWith('/best-days') || pathname.startsWith('/payroll-cost');
   const needsStaff = pathname.startsWith('/videos') || pathname.startsWith('/account') || pathname.startsWith('/contests')
-    || pathname.startsWith('/notifications');
+    || pathname.startsWith('/notifications') || pathname.startsWith('/meetings');
+  const needsMeetingRecord = pathname.startsWith('/meetings/record');
   const needsMyWeek = pathname.startsWith('/my-week');
   const needsTimeOffCalendar = pathname.startsWith('/time-off/calendar');
   const needsTimeOff = pathname.startsWith('/time-off') && !needsTimeOffCalendar;
@@ -284,6 +287,7 @@ function Gate({ children }: { children: React.ReactNode }) {
     (needsAdmin && !canManageSite(user.roles))
     || (needsOwner && user.roles !== 'OWNER')
     || (needsStaff && user.roles === 'CUSTOMER')
+    || (needsMeetingRecord && !assignsMeetings(user.roles))
     || (needsMyWeek && !hasMyWeek(user.roles))
     || (needsTimeOff && !onSchedule(user.roles) && !perms.approveTimeOff)
     || (needsTimeOffCalendar && !perms.approveTimeOff && !perms.viewMarketing)

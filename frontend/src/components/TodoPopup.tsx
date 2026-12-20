@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { api, type Todo } from '@/src/lib/api';
+import { api, type MeetingAssignment, type Todo } from '@/src/lib/api';
 import { hasTodos } from '@/src/lib/roles';
 import { useUser } from '@/src/lib/UserContext';
+import MeetingTodos from './MeetingTodos';
 import TodoChecklist from './TodoChecklist';
 
 const SHOWN_KEY = 'grove_todo_popup_shown_for';
@@ -21,10 +22,11 @@ const rememberShown = (userId: number | null) => {
   } catch { /* Private browsing: it may just show again on reload. */ }
 };
 
-/** Opens on top of whatever page loads when someone opens the app with to-dos still undone. */
+/** Opens on top of whatever page loads when someone opens the app with to-dos still undone or employee meetings due. */
 export default function TodoPopup() {
   const { user, loading } = useUser();
   const [todos, setTodos] = useState<Todo[] | null>(null);
+  const [meetings, setMeetings] = useState<MeetingAssignment[]>([]);
   const userId = hasTodos(user?.roles) ? user!.userId : null;
 
   useEffect(() => {
@@ -34,10 +36,14 @@ export default function TodoPopup() {
 
     const show = () => {
       if (window.location.pathname.startsWith('/todos')) return; // Already looking at it.
-      api.myTodos().then((list) => {
+      // If one of these can't load, the other still shows.
+      Promise.all([api.myTodos().catch(() => []), api.meetingTodos().catch(() => [])]).then(([list, upcoming]) => {
         const open = list.filter((t) => !t.completedAt);
-        if (open.length > 0) setTodos(open);
-      }).catch(() => {});
+        const due = upcoming.filter((m) => m.status !== 'UPCOMING');
+        if (open.length === 0 && due.length === 0) return;
+        setMeetings(due);
+        setTodos(open);
+      });
     };
 
     if (shownFor() !== String(userId)) {
@@ -67,7 +73,7 @@ export default function TodoPopup() {
   }, [isOpen]);
 
   if (!todos) return null;
-  const left = todos.filter((t) => !t.completedAt).length;
+  const left = todos.filter((t) => !t.completedAt).length + meetings.length;
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4 print:hidden">
@@ -77,7 +83,8 @@ export default function TodoPopup() {
           {left === 0 ? 'All done. Thank you!' : `${left} left to do`}
         </p>
         <div className="mt-2 min-h-0 overflow-y-auto">
-          <TodoChecklist todos={todos} onChange={(u) => setTodos(todos.map((t) => (t.id === u.id ? u : t)))} />
+          <MeetingTodos meetings={meetings} onOpen={() => setTodos(null)} />
+          {todos.length > 0 && <TodoChecklist todos={todos} onChange={(u) => setTodos(todos.map((t) => (t.id === u.id ? u : t)))} />}
         </div>
         <div className="mt-4 flex items-center justify-between gap-2">
           <Link href="/todos" className="text-sm font-semibold hover:underline" onClick={() => setTodos(null)}>Open To-do page</Link>

@@ -26,6 +26,8 @@ import com.grove.Domain.LoginDTO;
 import com.grove.Domain.Role;
 import com.grove.Domain.User;
 import com.grove.Repository.CallInRepository;
+import com.grove.Repository.EmployeeMeetingRepository;
+import com.grove.Repository.MeetingAssignmentRepository;
 import com.grove.Repository.ContestEntryRepository;
 import com.grove.Repository.ManagerOnDutyRepository;
 import com.grove.Repository.ShiftRepository;
@@ -70,6 +72,8 @@ public class UserService {
 	private final UserNotificationRepository notificationRepo;
 	private final ManagerOnDutyRepository modRepo;
 	private final CallInRepository callInRepo;
+	private final MeetingAssignmentRepository meetingAssignmentRepo;
+	private final EmployeeMeetingRepository meetingRepo;
 	private final PasswordEncoder passwordEncoder;
 	private final String signupCode;
 	private final Set<String> adminEmails;
@@ -81,6 +85,7 @@ public class UserService {
 			ScheduleNoteRepository scheduleNoteRepo, TeamPostLikeRepository teamLikeRepo,
 			PushSubscriptionRepository pushRepo, TodoAssignmentRepository todoRepo, ContestEntryRepository contestEntryRepo,
 			UserNotificationRepository notificationRepo, ManagerOnDutyRepository modRepo, CallInRepository callInRepo,
+			MeetingAssignmentRepository meetingAssignmentRepo, EmployeeMeetingRepository meetingRepo,
 			PasswordEncoder passwordEncoder,
 			@Value("${app.signup-code:}") String signupCode,
 			@Value("${app.admin-emails:}") String adminEmails) {
@@ -100,6 +105,8 @@ public class UserService {
 		this.notificationRepo = notificationRepo;
 		this.modRepo = modRepo;
 		this.callInRepo = callInRepo;
+		this.meetingAssignmentRepo = meetingAssignmentRepo;
+		this.meetingRepo = meetingRepo;
 		this.passwordEncoder = passwordEncoder;
 		this.signupCode = signupCode.trim();
 		this.adminEmails = Arrays.stream(adminEmails.split(","))
@@ -273,6 +280,9 @@ public class UserService {
 		// Their contest entries go; contests they made stay.
 		contestEntryRepo.deleteByUserId(user.getUserId());
 		notificationRepo.deleteByUserId(user.getUserId());
+		// Their own meetings go. Ones they held with other people stay, shown as held by a former employee.
+		meetingRepo.deleteByEmployeeId(user.getUserId());
+		meetingAssignmentRepo.deleteByEmployeeId(user.getUserId());
 		userRepo.delete(user);
 	}
 
