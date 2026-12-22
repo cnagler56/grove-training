@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { api, type StatLine, type TeamStatRow, type TeamStats } from '@/src/lib/api';
+import { api, type MonthStats, type StatLine, type TeamStatRow, type TeamStats } from '@/src/lib/api';
 import { formatDate, hours, money, moneyCents } from '@/src/lib/format';
 import { addDays, weekRangeLabel } from '@/src/lib/schedule';
 import MonthlyServices from '@/src/components/MonthlyServices';
@@ -52,13 +52,25 @@ const BOARDS: { title: string; column: string; note?: string }[] = [
 
 const column = (key: string) => COLUMNS.find((c) => c.key === key)!;
 
+/** Move a month (its 1st, e.g. 2026-12-01) by n months. */
+function shiftMonth(first: string, n: number) {
+  const [y, m] = first.split('-').map(Number);
+  const d = new Date(y, m - 1 + n, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
+}
+const monthLabel = (first: string) =>
+  new Date(`${first}T12:00:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+
 /**
- * Everyone's numbers from Salon Ultimate for one Saturday–Friday week:
- * top-five leaderboards plus the full table. Managers and up only.
+ * Everyone's numbers from Salon Ultimate for one Saturday–Friday week or one
+ * calendar month: top-five leaderboards plus the full table. Managers and up only.
  */
 export default function LeaderboardsPage() {
+  const [mode, setMode] = useState<'week' | 'month'>('week');
   const [week, setWeek] = useState<string | undefined>(undefined);
   const [data, setData] = useState<TeamStats | null>(null);
+  const [month, setMonth] = useState<string | undefined>(undefined);
+  const [monthData, setMonthData] = useState<MonthStats | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pulling, setPulling] = useState(false);
   const [sort, setSort] = useState('service');
@@ -74,32 +86,60 @@ export default function LeaderboardsPage() {
     api.teamStats(w).then((d) => { setData(d); setError(null); }).catch((e) => setError(e.message));
   }, []);
   useEffect(() => { load(week); }, [week, load]);
+  const loadMonth = useCallback((m?: string) => {
+    api.monthStats(m).then((d) => { setMonthData(d); setError(null); }).catch((e) => setError(e.message));
+  }, []);
+  useEffect(() => { if (mode === 'month') loadMonth(month); }, [mode, month, loadMonth]);
+  // A month in progress fills in on its own in the background after a page visit; look again shortly.
+  useEffect(() => {
+    if (mode !== 'month' || !monthData || !monthData.configured) return;
+    const pending = monthData.through >= monthData.monthStart && (!monthData.lastImport
+      || (monthData.lastImport.status === 'OK' && (monthData.lastImport.through ?? '') < monthData.through));
+    if (!pending) return;
+    const t = setTimeout(() => loadMonth(monthData.monthStart), 20000);
+    return () => clearTimeout(t);
+  }, [mode, monthData, loadMonth]);
+
+  const byMonth = mode === 'month';
+  const rowsNow = useMemo(() => (byMonth ? monthData?.rows : data?.rows) ?? [], [byMonth, monthData, data]);
 
   const ranked = useMemo(() => {
     const c = column(sort);
-    return [...(data?.rows ?? [])].sort((a, b) => (c.value(b.stats) ?? -1) - (c.value(a.stats) ?? -1));
-  }, [data, sort]);
+    return [...rowsNow].sort((a, b) => (c.value(b.stats) ?? -1) - (c.value(a.stats) ?? -1));
+  }, [rowsNow, sort]);
 
   async function pull() {
-    if (!data) return;
     setPulling(true);
     setError(null);
     try {
-      await api.pullStats(data.weekStart);
-      load(data.weekStart);
+      if (byMonth) {
+        if (!monthData) return;
+        await api.pullMonthStats(monthData.monthStart);
+        loadMonth(monthData.monthStart);
+      } else {
+        if (!data) return;
+        await api.pullStats(data.weekStart);
+        load(data.weekStart);
+      }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not pull the week');
+      setError(e instanceof Error ? e.message : byMonth ? 'Could not pull the month' : 'Could not pull the week');
     } finally {
       setPulling(false);
     }
   }
 
-  if (!data) return <p className="opacity-60">{error ?? 'Loading…'}</p>;
+  if (!data || (byMonth && !monthData)) return <p className="opacity-60">{error ?? 'Loading…'}</p>;
 
-  const shown = data.weekStart;
-  const isLatest = shown === data.latestCompleteWeek;
-  const rows = data.rows;
-  const last = data.lastImport;
+  const shown = byMonth ? monthData!.monthStart : data.weekStart;
+  const isLatest = byMonth ? shown === monthData!.currentMonth : shown === data.latestCompleteWeek;
+  const rows = rowsNow;
+  const last = byMonth ? monthData!.lastImport : data.lastImport;
+  const configured = byMonth ? monthData!.configured : data.configured;
+  // A month in progress shows how far it runs.
+  const monthThrough = byMonth && monthData!.lastImport?.status === 'OK' ? monthData!.lastImport.through : null;
+  const inProgress = byMonth && isLatest;
+  const go = (n: number) => (byMonth ? setMonth(shiftMonth(shown, n)) : setWeek(addDays(shown, 7 * n)));
+  const unit = byMonth ? 'month' : 'week';
   const unlinked = rows.filter((r) => r.userId === null);
   const total = (key: string) => rows.reduce((sum, r) => sum + (column(key).value(r.stats) ?? 0), 0);
 
@@ -123,29 +163,44 @@ export default function LeaderboardsPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight">Leaderboards</h1>
-          <p className="mt-1 text-sm opacity-70 print:hidden">From Salon Ultimate. Each week is pulled automatically on Saturday morning.</p>
+          <p className="mt-1 text-sm opacity-70 print:hidden">
+            {byMonth
+              ? 'From Salon Ultimate. Whole calendar months; the month in progress updates each morning through yesterday.'
+              : 'From Salon Ultimate. Each week is pulled automatically on Saturday morning.'}
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 print:hidden">
+          <div className="mr-2 flex" role="group" aria-label="Leaderboard period">
+            <button className={mode === 'week' ? 'btn' : 'btn-ghost'} aria-pressed={mode === 'week'} onClick={() => setMode('week')}>Week</button>
+            <button className={mode === 'month' ? 'btn' : 'btn-ghost'} aria-pressed={mode === 'month'} onClick={() => setMode('month')}>Month</button>
+          </div>
           {rows.length > 0 && <button className="btn-ghost" onClick={() => window.print()}>Print</button>}
-          <button className="btn-ghost" onClick={() => setWeek(addDays(shown, -7))}>Previous week</button>
-          <button className="btn-ghost" disabled={isLatest} onClick={() => setWeek(addDays(shown, 7))}>Next week</button>
-          {!isLatest && <button className="btn-ghost" onClick={() => setWeek(undefined)}>Latest</button>}
+          <button className="btn-ghost" onClick={() => go(-1)}>Previous {unit}</button>
+          <button className="btn-ghost" disabled={isLatest} onClick={() => go(1)}>Next {unit}</button>
+          {!isLatest && (
+            <button className="btn-ghost" onClick={() => (byMonth ? setMonth(undefined) : setWeek(undefined))}>Latest</button>
+          )}
         </div>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-extrabold">Week of {weekRangeLabel(shown)}</h2>
-        {data.configured && (
+        <h2 className="text-xl font-extrabold">
+          {byMonth ? monthLabel(shown) : <>Week of {weekRangeLabel(shown)}</>}
+          {inProgress && monthThrough && (
+            <span className="ml-2 text-sm font-semibold normal-case tracking-normal opacity-70">through {formatDate(monthThrough, false)}</span>
+          )}
+        </h2>
+        {configured && !(inProgress && monthData!.through < shown) && (
           <button className="btn print:hidden" onClick={() => void pull()} disabled={pulling}>
-            {pulling ? 'Pulling from Salon Ultimate…' : rows.length ? 'Pull again' : 'Pull this week'}
+            {pulling ? 'Pulling from Salon Ultimate…' : rows.length ? 'Pull again' : `Pull this ${unit}`}
           </button>
         )}
       </div>
 
       {error && <p className="text-sm text-[var(--danger)] print:hidden">{error}</p>}
-      {!data.configured && (
+      {!configured && (
         <p className="card p-4 text-sm print:hidden">
-          Salon Ultimate sign-in isn&apos;t set up on the server yet, so weeks can&apos;t be pulled.
+          Salon Ultimate sign-in isn&apos;t set up on the server yet, so {unit}s can&apos;t be pulled.
         </p>
       )}
       {last && last.status !== 'OK' && (
@@ -156,7 +211,9 @@ export default function LeaderboardsPage() {
 
       {rows.length === 0 ? (
         <p className="card p-5 text-sm opacity-80">
-          No numbers for this week{data.configured ? '. Use Pull this week to get them from Salon Ultimate.' : '.'}
+          {inProgress && monthData!.through < shown
+            ? 'The month just started. Numbers come in tomorrow morning.'
+            : <>No numbers for this {unit}{configured ? `. Use Pull this ${unit} to get them from Salon Ultimate.` : '.'}</>}
         </p>
       ) : (
         <>
@@ -262,7 +319,7 @@ export default function LeaderboardsPage() {
             </table>
           </section>
 
-          <MonthlyServices teamWeeks={data.teamWeeks} />
+          {!byMonth && <MonthlyServices teamWeeks={data.teamWeeks} />}
 
           {unlinked.length > 0 && (
             <p className="text-sm opacity-70 print:hidden">

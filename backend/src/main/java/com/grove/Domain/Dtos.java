@@ -407,6 +407,17 @@ public final class Dtos {
 		List<TeamStatRow> rows,
 		List<TeamServiceWeek> teamWeeks) {}
 
+	/** How the last pull of one month went; {@code through} is the last day it covered. */
+	public record MonthImportView(LocalDate monthStart, String status, String message, Integer rowCount,
+		LocalDate through, LocalDateTime attemptedAt) {}
+
+	/**
+	 * Everyone's numbers for one calendar month (managers and up). {@code through} is the
+	 * last day the month can cover now (yesterday while it's in progress).
+	 */
+	public record MonthStats(LocalDate monthStart, LocalDate currentMonth, boolean configured,
+		MonthImportView lastImport, LocalDate through, List<TeamStatRow> rows) {}
+
 	/** A name from Salon Ultimate and who on the site it's linked to, for the Team page picker. */
 	public record SalonUltimateName(String name, Long linkedUserId, String linkedTo) {}
 

@@ -2,6 +2,7 @@ package com.grove.Service;
 
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
@@ -126,17 +127,24 @@ public class SalesHistoryService {
 	public record BestDay(LocalDate date, BigDecimal services, BigDecimal retail, BigDecimal total) {}
 
 	/**
-	 * The ten highest days, best first. {@code since} is the first day with sales read so far;
-	 * {@code complete} false means older months are still filling in, so the list can change.
+	 * The ten highest days, best first, and the ten highest Sundays (shorter hours, so they
+	 * never make the main list). {@code since} is the first day with sales read so far;
+	 * {@code complete} false means older months are still filling in, so the lists can change.
 	 */
-	public record BestDays(boolean configured, List<BestDay> days, LocalDate since, boolean complete) {}
+	public record BestDays(boolean configured, List<BestDay> days, List<BestDay> sundays, LocalDate since, boolean complete) {}
 
 	public BestDays bestDays() {
-		List<BestDay> best = history.findTop10ByOrderByTotalDescDateDesc().stream()
-			.map(d -> new BestDay(d.getDate(), d.getServiceSales(), d.getRetailSales(), d.getTotal())).toList();
+		List<BestDay> best = history.findTop10ByOrderByTotalDescDateDesc().stream().map(SalesHistoryService::bestDay).toList();
+		List<BestDay> sundays = history.findAllByOrderByTotalDescDateDesc().stream()
+			.filter(d -> d.getDate().getDayOfWeek() == DayOfWeek.SUNDAY)
+			.limit(10).map(SalesHistoryService::bestDay).toList();
 		LocalDate since = history.findFirstByOrderByDateAsc().map(SalesHistoryDay::getDate).orElse(null);
 		String oldest = setting(OLDEST_KEY);
 		boolean complete = oldest != null && complete(YearMonth.parse(oldest), YearMonth.from(LocalDate.now(zone).minusDays(1)));
-		return new BestDays(salonUltimate.isConfigured(), best, since, complete);
+		return new BestDays(salonUltimate.isConfigured(), best, sundays, since, complete);
+	}
+
+	private static BestDay bestDay(SalesHistoryDay d) {
+		return new BestDay(d.getDate(), d.getServiceSales(), d.getRetailSales(), d.getTotal());
 	}
 }

@@ -1,6 +1,8 @@
 package com.grove.Controller;
 
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 
 import org.springframework.format.annotation.DateTimeFormat;
@@ -15,6 +17,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.grove.Domain.Dtos.MonthImportView;
+import com.grove.Domain.Dtos.MonthStats;
 import com.grove.Domain.Dtos.MyStats;
 import com.grove.Domain.Dtos.SalonUltimateLink;
 import com.grove.Domain.Dtos.SalonUltimateName;
@@ -24,6 +28,7 @@ import com.grove.Domain.Dtos.TeamStats;
 import com.grove.Domain.Permission;
 import com.grove.Domain.Role;
 import com.grove.Domain.User;
+import com.grove.Service.MonthlyStatsService;
 import com.grove.Service.PermissionService;
 import com.grove.Service.SessionService;
 import com.grove.Service.StatsService;
@@ -41,12 +46,15 @@ public class StatsController {
 	private final SessionService sessions;
 	private final UserService users;
 	private final PermissionService perms;
+	private final MonthlyStatsService monthly;
 
-	public StatsController(StatsService stats, SessionService sessions, UserService users, PermissionService perms) {
+	public StatsController(StatsService stats, SessionService sessions, UserService users, PermissionService perms,
+			MonthlyStatsService monthly) {
 		this.stats = stats;
 		this.sessions = sessions;
 		this.users = users;
 		this.perms = perms;
+		this.monthly = monthly;
 	}
 
 	/**
@@ -74,6 +82,30 @@ public class StatsController {
 			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate week) {
 		sessions.requireAdmin(token);
 		return stats.team(week);
+	}
+
+	/** Everyone's numbers for one calendar month, e.g. ?month=2026-12 (this month by default). */
+	@GetMapping("/api/stats/team/month")
+	public MonthStats teamMonth(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token,
+			@RequestParam(required = false) String month) {
+		sessions.requireAdmin(token);
+		return monthly.team(month == null || month.isBlank() ? null : parseMonth(month));
+	}
+
+	/** Pull (or re-pull) one month from Salon Ultimate now. */
+	@PostMapping("/api/stats/import-month")
+	public MonthImportView pullMonth(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token,
+			@RequestParam String month) {
+		sessions.requireAdmin(token);
+		return monthly.importMonth(parseMonth(month));
+	}
+
+	private static YearMonth parseMonth(String month) {
+		try {
+			return YearMonth.parse(month.length() > 7 ? month.substring(0, 7) : month);
+		} catch (DateTimeParseException e) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Months look like 2026-12");
+		}
 	}
 
 	/** Pull (or re-pull) one finished week from Salon Ultimate now. */

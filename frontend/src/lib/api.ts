@@ -969,6 +969,28 @@ export interface TeamStats {
   teamWeeks: TeamServiceWeek[];
 }
 
+/** How the last pull of one month went; `through` is the last day it covered. */
+export interface MonthImport {
+  monthStart: string;
+  status: 'OK' | 'BLOCKED' | 'FAILED' | 'NOT_CONFIGURED';
+  message: string | null;
+  rowCount: number | null;
+  through: string | null;
+  attemptedAt: string;
+}
+
+/** Everyone's numbers for one calendar month (managers and up). */
+export interface MonthStats {
+  monthStart: string;
+  /** The 1st of the month in progress. */
+  currentMonth: string;
+  configured: boolean;
+  lastImport: MonthImport | null;
+  /** The last day this month can cover now: yesterday while it's in progress. */
+  through: string;
+  rows: TeamStatRow[];
+}
+
 export interface SalonUltimateName {
   name: string;
   linkedUserId: number | null;
@@ -1246,6 +1268,8 @@ export interface PayrollCosts {
 export interface BestDays {
   configured: boolean;
   days: { date: string; services: number; retail: number; total: number }[];
+  /** The ten best Sundays (shorter hours, so they're ranked on their own). */
+  sundays: { date: string; services: number; retail: number; total: number }[];
   /** The first day with sales read so far. */
   since: string | null;
   /** False while older months are still filling in. */
@@ -1601,6 +1625,9 @@ export const api = {
   myStats: () => send<MyStats>('/api/stats/mine'),
   teamStats: (week?: string) => send<TeamStats>(`/api/stats/team${week ? `?week=${week}` : ''}`),
   pullStats: (week: string) => send<StatsImport>(`/api/stats/import?week=${week}`, 'POST'),
+  /** `month` is the 1st of the month, e.g. 2026-12-01 (this month when left out). */
+  monthStats: (month?: string) => send<MonthStats>(`/api/stats/team/month${month ? `?month=${month.slice(0, 7)}` : ''}`),
+  pullMonthStats: (month: string) => send<MonthImport>(`/api/stats/import-month?month=${month.slice(0, 7)}`, 'POST'),
   payRules: () => send<PayRules>('/api/owner/pay-rules'),
   loadPayRules: (u: PayRulesUpload) => send<PayRules>('/api/owner/pay-rules', 'PUT', u),
   setBump: (role: 'LEAD' | 'LEAD_PROD' | 'MANAGER', amount: number) => send<PayRules>('/api/owner/pay-rules/bump', 'PUT', { role, amount }),

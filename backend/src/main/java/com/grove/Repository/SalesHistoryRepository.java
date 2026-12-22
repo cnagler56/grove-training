@@ -14,6 +14,9 @@ public interface SalesHistoryRepository extends JpaRepository<SalesHistoryDay, L
 
 	List<SalesHistoryDay> findTop10ByOrderByTotalDescDateDesc();
 
+	/** Every day on record, best first (a few thousand rows at most). */
+	List<SalesHistoryDay> findAllByOrderByTotalDescDateDesc();
+
 	List<SalesHistoryDay> findByDateBetween(LocalDate from, LocalDate to);
 
 	Optional<SalesHistoryDay> findFirstByOrderByDateAsc();

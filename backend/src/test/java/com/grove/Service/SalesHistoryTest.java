@@ -102,6 +102,10 @@ class SalesHistoryTest {
 		assertThat(best.days().get(0).total()).isEqualByComparingTo("9500.00");
 		assertThat(best.days().get(1).date()).isEqualTo(LocalDate.of(2025, 12, 10));
 		assertThat(best.since()).isEqualTo(LocalDate.of(2025, 6, 10));
+		// Sundays get their own list: Dec 7, 2025 is the only Sunday with sales.
+		assertThat(best.sundays()).hasSize(1);
+		assertThat(best.sundays().get(0).date()).isEqualTo(LocalDate.of(2025, 12, 7));
+		assertThat(best.sundays().get(0).total()).isEqualByComparingTo("1017.00");
 		// Stops half a year before the first sale.
 		assertThat(settings.findById(SalesHistoryService.OLDEST_KEY).orElseThrow().getValue())
 			.isEqualTo(YearMonth.of(2024, 12).toString());

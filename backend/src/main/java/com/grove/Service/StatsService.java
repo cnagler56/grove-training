@@ -304,7 +304,7 @@ public class StatsService {
 		}
 	}
 
-	private Map<String, User> linkedUsers() {
+	Map<String, User> linkedUsers() {
 		Map<String, User> out = new HashMap<>();
 		users.findAll().stream()
 			.filter(u -> u.getSalonUltimateName() != null)
@@ -374,7 +374,7 @@ public class StatsService {
 	}
 
 	/** Receptionists don't count toward colors, treatments, and waxes: left blank, so they stay off those boards and totals. */
-	private static StatLine withoutServiceTypes(StatLine l) {
+	static StatLine withoutServiceTypes(StatLine l) {
 		return new StatLine(l.weekStart(), l.serviceSales(), l.netServiceSales(), l.retailSales(), l.productPerGuest(), l.floorHours(),
 			l.offFloorHours(), l.serviceSalesPerHour(), l.pph(), l.payRate(), l.tips(), l.tipsPerHour(), l.totalPerHour(),
 			l.services(), l.clients(), null, null, null);
@@ -384,7 +384,7 @@ public class StatsService {
 		return n == null ? BigDecimal.ZERO : n;
 	}
 
-	private static String name(User u) {
+	static String name(User u) {
 		String n = ((u.getFirstName() == null ? "" : u.getFirstName()) + " " + (u.getLastName() == null ? "" : u.getLastName())).trim();
 		return n.isEmpty() ? u.getEmail() : n;
 	}
