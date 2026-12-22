@@ -108,6 +108,7 @@ function Header() {
       ...page(hasMyWeek(role), '/my-week', 'My week'),
       ...page(manages, '/admin/stats', 'Leaderboards'),
       ...page(isOwner, '/best-days', 'Top 10 days'),
+      ...page(manages, '/admin/missed', 'Missed appointments'),
       ...page(isOwner, '/payroll-cost', 'Payroll cost'),
       // iVision: kiosk visits by phone, coupon results, the text list.
       ...page(perms.viewLoyalty, '/loyalty', 'Loyalty'),

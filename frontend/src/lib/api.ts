@@ -1264,6 +1264,49 @@ export interface PayrollCosts {
   periods: PayPeriod[];
 }
 
+/** One missed visit: a no-show, or a cancellation less than a day before. */
+export interface MissedVisit {
+  kind: 'NO_SHOW' | 'LATE_CANCEL';
+  date: string;
+  time: string | null;
+  stylist: string | null;
+  services: string | null;
+  /** What a no-show was booked for. */
+  value: number | null;
+  cancelledAt: string | null;
+  /** Minutes of notice; negative = cancelled after it should have started. */
+  noticeMinutes: number | null;
+  online: boolean;
+}
+
+export interface MissedClient {
+  clientId: number;
+  name: string;
+  noShows: number;
+  lateCancels: number;
+  lastMissed: string;
+  visits: MissedVisit[];
+}
+
+export interface MissedView {
+  days: number;
+  from: string;
+  to: string;
+  configured: boolean;
+  /** How far back the pulls go so far. */
+  coveredFrom: string | null;
+  refreshedAt: string | null;
+  problem: string | null;
+  noShows: number;
+  lateCancels: number;
+  noShowValue: number;
+  clients: MissedClient[];
+  stylists: { name: string; noShows: number; lateCancels: number; noShowValue: number }[];
+  /** Booked today or tomorrow by a client who has missed before. */
+  bookedSoon: { date: string; time: string | null; clientName: string; stylist: string; services: string; noShows: number; lateCancels: number }[];
+  bookedSoonProblem: string | null;
+}
+
 /** The ten highest sales days on record, best first. */
 export interface BestDays {
   configured: boolean;
@@ -1482,6 +1525,8 @@ export const api = {
   savePayrollCost: (c: PayrollCostInput) => send<PayrollCosts>('/api/owner/payroll-costs', 'PUT', c),
   deletePayrollCost: (checkDate: string) => send<PayrollCosts>(`/api/owner/payroll-costs/${checkDate}`, 'DELETE'),
   bestDays: () => send<BestDays>('/api/owner/best-days'),
+  missed: (days: number) => send<MissedView>(`/api/missed?days=${days}`),
+  refreshMissed: (days: number) => send<MissedView>(`/api/missed/refresh?days=${days}`, 'POST'),
   dailySales: () => send<DailySalesView>('/api/owner/daily-sales'),
   goals: () => send<GoalsView>('/api/goals'),
   booked: (date: string) => send<BookedDay>(`/api/goals/booked?date=${date}`),

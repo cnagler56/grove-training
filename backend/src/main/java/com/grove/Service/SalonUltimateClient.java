@@ -37,6 +37,7 @@ public class SalonUltimateClient {
 	private static final String DETAILED_SERVICE = "Detailed Service";
 	private static final String DAILY_SALES = "Daily Sales Summary";
 	private static final String SERVICE_HISTORY = "Service History By Date";
+	private static final String APPOINTMENT_AUDITS = "Appointment Audits";
 	private static final String SEPARATE_BY_EMPLOYEE = "ZenithPOSBundleReportsSalesReportsReportServiceseparateByEmployee";
 	private static final String USER_AGENT =
 		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36";
@@ -203,6 +204,64 @@ public class SalonUltimateClient {
 			.GET().build(), HttpResponse.BodyHandlers.ofString());
 		if (res.statusCode() >= 400) throw new IOException("Salon Ultimate answered " + res.statusCode());
 		return res.body();
+	}
+
+	/**
+	 * What the missed-appointments list is built from, in one signed-in session. Read only.
+	 * {@code cancellations}: the Appointment Audits report, cancellations only, for the days
+	 * they were made. {@code books}: each day's appointment book (JSON), where no-shows are
+	 * marked. {@code employees}: the staff list (JSON), to name the audit's providers.
+	 */
+	public record MissedPages(String cancellations, Map<LocalDate, String> books, String employees) {}
+
+	public MissedPages missedPages(LocalDate cancelledFrom, LocalDate cancelledTo, java.util.Collection<LocalDate> bookDays)
+			throws IOException, InterruptedException {
+		HttpClient http = signIn();
+		URI storeView = URI.create(baseUrl + "/report?store_id=" + storeId);
+		HttpResponse<Void> opened = http.send(
+			HttpRequest.newBuilder(storeView).timeout(Duration.ofSeconds(30)).header("User-Agent", USER_AGENT).GET().build(),
+			HttpResponse.BodyHandlers.discarding());
+		if (opened.statusCode() >= 400) throw new IOException("Salon Ultimate answered " + opened.statusCode());
+		Map<String, String> report = new LinkedHashMap<>();
+		report.put("reportName", APPOINTMENT_AUDITS);
+		report.put("reportSelect", APPOINTMENT_AUDITS);
+		report.put("reportTask", "Report_Apt_AppAudit");
+		report.put("renderedStoreId", storeId);
+		report.put("report[startDate]", cancelledFrom.format(US));
+		report.put("report[endDate]", cancelledTo.format(US));
+		report.put("report[employeeBookedWith]", "");
+		report.put("report[employeeBookedBy]", "");
+		report.put("ZenithPOSBundleReportsSalesReportsReportAppointmentAuditcancelled", "1");
+		report.put("report[sortColumn]", "date");
+		report.put("report[isSortAscending]", "0");
+		HttpResponse<String> audit = http.send(HttpRequest.newBuilder(post("/report", report, 120), (name, value) -> true)
+			.header("Referer", storeView.toString())
+			.build(), HttpResponse.BodyHandlers.ofString());
+		if (audit.statusCode() >= 400) throw new IOException("Salon Ultimate answered " + audit.statusCode());
+
+		Map<LocalDate, String> books = new LinkedHashMap<>();
+		if (!bookDays.isEmpty()) {
+			String bookScreen = "/appointment?date=current&callPostCookie=0&shortview=1&appType=1";
+			HttpResponse<Void> screen = http.send(
+				HttpRequest.newBuilder(URI.create(baseUrl + bookScreen)).timeout(Duration.ofSeconds(30)).header("User-Agent", USER_AGENT).GET().build(),
+				HttpResponse.BodyHandlers.discarding());
+			if (screen.statusCode() >= 400) throw new IOException("Salon Ultimate answered " + screen.statusCode());
+			for (LocalDate day : bookDays) {
+				HttpResponse<String> res = http.send(HttpRequest.newBuilder(
+						URI.create(baseUrl + "/api/v2/AppointmentBook?employeeFilters.showOffEmployees=false&date=" + day))
+					.timeout(Duration.ofSeconds(60))
+					.header("User-Agent", USER_AGENT)
+					.header("Accept", "application/json")
+					.header("Referer", baseUrl + bookScreen)
+					.GET().build(), HttpResponse.BodyHandlers.ofString());
+				if (res.statusCode() >= 400) throw new IOException("Salon Ultimate answered " + res.statusCode());
+				books.put(day, res.body());
+			}
+		}
+
+		openClients(http);
+		String employees = getJson(http, "/api/v2/Maintenance/Employees?showTerminated=true&MaxCount=2000");
+		return new MissedPages(audit.body(), books, employees);
 	}
 
 	/** One client's records as Salon Ultimate's Clients screen loads them (JSON). */
