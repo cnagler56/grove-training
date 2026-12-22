@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -57,7 +58,7 @@ class MissedAppointmentsTests {
 	@BeforeEach
 	void clean() throws Exception {
 		missed.deleteAll();
-		for (String k : new String[] { "missed.oldest", "missed.refreshedOn", "missed.refreshedAt", "missed.problem" }) {
+		for (String k : new String[] { "missed.oldest", "missed.refreshedOn", "missed.refreshedAt", "missed.problem", "permission.VIEW_MISSED" }) {
 			settings.findById(k).ifPresent(settings::delete);
 		}
 		sessions.deleteAll();
@@ -120,6 +121,20 @@ class MissedAppointmentsTests {
 		assertThat(missed.count()).isEqualTo(3);
 
 		mvc.perform(get("/api/missed").param("days", "2").cookie(owner)).andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void theOwnerDecidesWhoSeesIt() throws Exception {
+		Cookie owner = signUp("owner@grove.test", "Owner", "Person");
+		Cookie ava = signUp("ava@grove.test", "Ava", "Stone");
+		mvc.perform(get("/api/me/permissions").cookie(ava)).andExpect(jsonPath("$.viewMissed").value(false));
+		mvc.perform(get("/api/missed").cookie(ava)).andExpect(status().isForbidden());
+
+		mvc.perform(put("/api/owner/permissions").cookie(owner).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"roles\":{\"VIEW_MISSED\":[\"STYLIST\"]}}"))
+			.andExpect(status().isOk());
+		mvc.perform(get("/api/me/permissions").cookie(ava)).andExpect(jsonPath("$.viewMissed").value(true));
+		mvc.perform(get("/api/missed").cookie(ava)).andExpect(status().isOk());
 	}
 
 	private static final String EMPLOYEES = "{\"response\":[{\"id\":10,\"fullName\":\"Ava Stone\"},{\"id\":11,\"fullName\":\"Bo Hart\"}]}";

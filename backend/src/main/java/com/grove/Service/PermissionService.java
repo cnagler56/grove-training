@@ -55,7 +55,7 @@ public class PermissionService {
 			has(user, Permission.APPROVE_SCHEDULE), has(user, Permission.APPROVE_TIME_OFF),
 			has(user, Permission.POST_UPDATES), has(user, Permission.PAYROLL_NOTES), has(user, Permission.VIEW_PAYROLL), has(user, Permission.VIEW_GOALS),
 			has(user, Permission.CALL_INS), canSeeMarketing(user), has(user, Permission.MANAGE_MARKETING),
-			has(user, Permission.VIEW_LOYALTY));
+			has(user, Permission.VIEW_LOYALTY), has(user, Permission.VIEW_MISSED));
 	}
 
 	/** Adding marketing includes seeing it. */

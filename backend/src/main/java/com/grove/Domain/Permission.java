@@ -46,6 +46,9 @@ public enum Permission {
 		EnumSet.noneOf(Role.class)),
 	VIEW_LOYALTY("See loyalty and texting",
 		"The Home check-in rate card and the Loyalty tab: look up a client's kiosk visits by phone, coupon results, and the text list.",
+		EnumSet.of(Role.GENERAL_MANAGER, Role.MANAGER)),
+	VIEW_MISSED("See missed appointments",
+		"The Missed appointments page: clients who don't show up or cancel less than a day before, with their names and visit history.",
 		EnumSet.of(Role.GENERAL_MANAGER, Role.MANAGER));
 
 	private final String label;

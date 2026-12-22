@@ -84,7 +84,7 @@ function ClientRow({ c }: { c: MissedClient }) {
 }
 
 /**
- * Managers and up (Numbers menu): clients who don't show up or cancel less than a day
+ * Numbers menu, for roles given "See missed appointments" on the Settings page: clients who don't show up or cancel less than a day
  * before, from Salon Ultimate's appointment book and Appointment Audits report.
  */
 export default function MissedPage() {

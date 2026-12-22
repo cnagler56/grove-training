@@ -6,25 +6,33 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.grove.Domain.Permission;
 import com.grove.Service.MissedAppointmentService;
+import com.grove.Service.PermissionService;
 import com.grove.Service.SessionService;
 
-/** No-shows and last-minute cancellations from Salon Ultimate (managers and up). */
+/** No-shows and last-minute cancellations from Salon Ultimate (who sees them is set on the Settings page). */
 @RestController
 public class MissedController {
 
 	private final MissedAppointmentService missed;
 	private final SessionService sessions;
+	private final PermissionService perms;
 
-	public MissedController(MissedAppointmentService missed, SessionService sessions) {
+	public MissedController(MissedAppointmentService missed, SessionService sessions, PermissionService perms) {
 		this.missed = missed;
 		this.sessions = sessions;
+		this.perms = perms;
+	}
+
+	private void requireAccess(String token) {
+		perms.require(sessions.requireUser(token), Permission.VIEW_MISSED, "You don't have access to missed appointments");
 	}
 
 	@GetMapping("/api/missed")
 	public MissedAppointmentService.MissedView view(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token,
 			@RequestParam(defaultValue = "90") int days) {
-		sessions.requireAdmin(token);
+		requireAccess(token);
 		return missed.view(days);
 	}
 
@@ -32,7 +40,7 @@ public class MissedController {
 	@PostMapping("/api/missed/refresh")
 	public MissedAppointmentService.MissedView refresh(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token,
 			@RequestParam(defaultValue = "90") int days) {
-		sessions.requireAdmin(token);
+		requireAccess(token);
 		missed.refresh();
 		return missed.view(days);
 	}

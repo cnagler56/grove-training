@@ -224,6 +224,8 @@ export interface MyPermissions {
   manageMarketing: boolean;
   /** The Home check-in rate card and the Loyalty tab (iVision). */
   viewLoyalty: boolean;
+  /** The Missed appointments page (no-shows and late cancellations). */
+  viewMissed: boolean;
 }
 
 /** Strip colors for ads on the calendar (MarketingService.COLORS). */
@@ -405,7 +407,7 @@ export interface VacationPayQueue {
 
 export type PermissionKey = 'VIEW_SCHEDULE' | 'EDIT_SCHEDULE' | 'APPROVE_SCHEDULE' | 'APPROVE_TIME_OFF' | 'CALL_INS' | 'POST_UPDATES'
   | 'PAYROLL_NOTES' | 'VIEW_PAYROLL' | 'TIMECARD_ALERTS' | 'VIEW_GOALS' | 'VIEW_MARKETING' | 'MANAGE_MARKETING'
-  | 'VIEW_LOYALTY';
+  | 'VIEW_LOYALTY' | 'VIEW_MISSED';
 
 /** A month's goals; null = no goal for that one. */
 export interface MonthlyGoals {
