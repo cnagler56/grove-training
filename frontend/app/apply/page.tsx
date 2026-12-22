@@ -42,7 +42,7 @@ export default function ApplyPage() {
   return (
     <>
       <PublicNav />
-      <header className="bg-gradient-to-r from-[var(--header-from)] to-[var(--header-to)] text-white">
+      <header className="bg-[var(--header-from)] text-white">
         <div className="mx-auto max-w-2xl px-4 py-8">
           <p className="text-sm font-bold opacity-90">Grove Salons</p>
           <h1 className="mt-1 text-4xl font-extrabold tracking-tight">Join our team</h1>

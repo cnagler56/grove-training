@@ -241,9 +241,9 @@ export default function PayrollPage() {
 
 function Tile({ label, value }: { label: string; value: string }) {
   return (
-    <div className="card p-4">
-      <div className="text-xs font-semibold uppercase tracking-wide opacity-60">{label}</div>
-      <div className="mt-1 text-2xl font-extrabold tabular-nums">{value}</div>
+    <div className="card figure-tile px-4 pb-3">
+      <div className="figure-value text-3xl">{value}</div>
+      <div className="figure-label">{label}</div>
     </div>
   );
 }

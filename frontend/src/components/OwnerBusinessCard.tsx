@@ -152,10 +152,10 @@ export default function OwnerBusinessCard() {
 
 function Tile({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
-    <div className="rounded-lg bg-[var(--surface-2)] p-2.5">
-      <div className="text-[11px] font-semibold uppercase leading-tight tracking-wide opacity-60">{label}</div>
-      <div className="mt-0.5 text-lg font-extrabold tabular-nums">{value}</div>
-      {note && <div className="text-[11px] opacity-60">{note}</div>}
+    <div className="figure-tile">
+      <div className="figure-value">{value}</div>
+      <div className="figure-label">{label}</div>
+      {note && <div className="text-[11px] text-[var(--muted)]">{note}</div>}
     </div>
   );
 }

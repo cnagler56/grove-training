@@ -20,17 +20,17 @@ export default function PublicNav({ bookingUrl: given }: { bookingUrl?: string }
   }, []);
 
   return (
-    <nav className="sticky top-0 z-10 border-b border-[var(--border)] bg-[var(--surface)]/90 backdrop-blur">
+    <nav className="sticky top-0 z-10 border-b border-[var(--border)] bg-[var(--surface)]">
       <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
-        <Link href="/" className="text-lg font-extrabold tracking-tight">{SALON.name}</Link>
+        <Link href="/" className="text-2xl font-extrabold uppercase tracking-wide [font-stretch:72%]">{SALON.name}</Link>
         <div className="flex items-center gap-1 text-sm sm:gap-2">
-          <Link href="/#services" className="hidden rounded-full px-3 py-1.5 font-semibold opacity-75 hover:bg-[var(--surface-2)] hover:opacity-100 sm:inline">
+          <Link href="/#services" className="hidden px-3 py-1.5 font-semibold text-[var(--muted)] hover:text-[var(--foreground)] hover:underline sm:inline">
             Services
           </Link>
-          <Link href="/#visit" className="hidden rounded-full px-3 py-1.5 font-semibold opacity-75 hover:bg-[var(--surface-2)] hover:opacity-100 sm:inline">
+          <Link href="/#visit" className="hidden px-3 py-1.5 font-semibold text-[var(--muted)] hover:text-[var(--foreground)] hover:underline sm:inline">
             Visit
           </Link>
-          <Link href="/apply" className="hidden rounded-full px-3 py-1.5 font-semibold opacity-75 hover:bg-[var(--surface-2)] hover:opacity-100 sm:inline">
+          <Link href="/apply" className="hidden px-3 py-1.5 font-semibold text-[var(--muted)] hover:text-[var(--foreground)] hover:underline sm:inline">
             Join our team
           </Link>
           {bookingUrl && (

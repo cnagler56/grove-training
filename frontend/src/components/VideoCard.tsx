@@ -12,7 +12,7 @@ export default function VideoCard({ video }: { video: VideoSummary }) {
   const duration = formatDuration(video.durationSeconds);
   return (
     <Link href={`/videos/${video.id}`} className="card block overflow-hidden">
-      <div className="relative aspect-video bg-gradient-to-br from-[var(--accent-soft)] to-[var(--header-to)]/40">
+      <div className="relative aspect-video bg-[var(--accent-soft)]">
         {video.thumbnailUrl ? (
           // Bunny's CDN thumbnail; plain <img> since it's an external, already-sized JPEG.
           // eslint-disable-next-line @next/next/no-img-element

@@ -15,65 +15,96 @@ export default function HomeView({ content: c }: { content: HomeContent }) {
   return (
     <>
       {c.announcement && (
-        <div className="bg-[var(--accent-strong)] px-4 py-2.5 text-center text-sm font-bold text-white sm:text-base">
+        <div className="bg-[var(--ink)] px-4 py-2.5 text-center text-sm font-bold text-white sm:text-base">
           {c.announcement}
         </div>
       )}
 
-      {/* Hero */}
-      <header className="bg-gradient-to-br from-[var(--header-from)] to-[var(--header-to)] text-white">
-        <div className="mx-auto max-w-5xl px-4 py-16 sm:py-24">
-          <p className="text-sm font-bold uppercase tracking-widest opacity-90">{SALON.name}</p>
-          {c.tagline && (
-            <h1 className="mt-2 max-w-2xl text-4xl font-extrabold leading-tight tracking-tight sm:text-6xl">
-              {c.tagline}
-            </h1>
-          )}
-          {c.intro && <p className="mt-4 max-w-xl whitespace-pre-line text-lg opacity-95">{c.intro}</p>}
-          <div className="mt-8 flex flex-wrap gap-3">
-            {c.bookingUrl && (
-              <a href={c.bookingUrl} target="_blank" rel="noreferrer noopener"
-                className="rounded-full bg-white px-6 py-3 font-bold text-[var(--accent-strong)] shadow hover:bg-white/90">
-                Book an appointment
-              </a>
+      {/* The opening: the salon's own label. Steel-blue field with the tagline and the
+          booking buttons, and a white spec panel with hours and how to reach us. */}
+      <header className="bg-[var(--header-from)] text-white">
+        <div className="mx-auto grid max-w-5xl gap-8 px-4 py-12 sm:py-16 md:grid-cols-[1fr_20rem] md:items-end">
+          <div>
+            {c.tagline ? (
+              <h1 className="max-w-2xl text-5xl font-extrabold sm:text-7xl">{c.tagline}</h1>
+            ) : (
+              <h1 className="text-5xl font-extrabold sm:text-7xl">{SALON.name}</h1>
             )}
-            {c.phone && (
-              <a href={`tel:${c.phone}`}
-                className="rounded-full bg-white/20 px-6 py-3 font-bold ring-1 ring-white/50 hover:bg-white/30">
-                Call {c.phone}
-              </a>
-            )}
-            <Link href="#services"
-              className="rounded-full bg-white/20 px-6 py-3 font-bold ring-1 ring-white/50 hover:bg-white/30">
-              See services &amp; prices
-            </Link>
+            {c.intro && <p className="mt-5 max-w-xl whitespace-pre-line text-lg text-white/90">{c.intro}</p>}
+            <div className="mt-8 flex flex-wrap gap-3">
+              {c.bookingUrl && (
+                <a href={c.bookingUrl} target="_blank" rel="noreferrer noopener"
+                  className="bg-white px-6 py-3.5 text-sm font-bold uppercase tracking-[0.07em] text-[var(--ink)] hover:bg-[var(--accent-soft)]">
+                  Book an appointment
+                </a>
+              )}
+              <Link href="#services"
+                className="border border-white px-6 py-3.5 text-sm font-bold uppercase tracking-[0.07em] hover:bg-white hover:text-[var(--ink)]">
+                Services and prices
+              </Link>
+            </div>
           </div>
+
+          {hasVisitInfo && (
+            <div className="border border-[var(--ink)] bg-[var(--surface)] text-[var(--foreground)]">
+              <div className="border-b-2 border-[var(--ink)] px-5 py-3">
+                <h2 className="text-xl">{SALON.name}</h2>
+              </div>
+              {hours.length > 0 && (
+                <dl className="text-sm">
+                  {hours.map(([days, time]) => (
+                    <div key={days} className="flex justify-between gap-4 border-b border-[var(--rule)] px-5 py-2">
+                      <dt className="font-semibold">{days}</dt>
+                      <dd className="text-[var(--muted)]">{time}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+              {c.phone && (
+                <a href={`tel:${c.phone}`} className="flex items-baseline justify-between gap-4 border-b border-[var(--rule)] px-5 py-3 hover:bg-[var(--surface-2)]">
+                  <span className="caption">Call</span>
+                  <span className="text-2xl font-bold [font-stretch:75%]">{c.phone}</span>
+                </a>
+              )}
+              {c.address.length > 0 && (
+                <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.address.join(', '))}`}
+                  target="_blank" rel="noreferrer noopener" className="block px-5 py-3 text-sm hover:bg-[var(--surface-2)]">
+                  {c.address.map((line, i) => <div key={i} className="font-semibold">{line}</div>)}
+                  <span className="mt-1 inline-block font-semibold text-[var(--accent-strong)] underline">Get directions</span>
+                </a>
+              )}
+            </div>
+          )}
         </div>
       </header>
 
       <main>
-        {/* Services & prices */}
+        {/* Services and prices: one price menu, sections ruled in ink, two columns on wide screens. */}
         <section id="services" className="mx-auto max-w-5xl scroll-mt-20 px-4 py-16">
-          <h2 className="text-3xl font-extrabold tracking-tight">Services &amp; prices</h2>
-          {c.pricesIntro && <p className="mt-2 opacity-70">{c.pricesIntro}</p>}
+          <div className="flex flex-wrap items-end justify-between gap-4 border-b-2 border-[var(--ink)] pb-3">
+            <h2 className="text-4xl">Services and prices</h2>
+            {c.pricesAsOf && <span className="caption">Prices as of {c.pricesAsOf}</span>}
+          </div>
+          {c.pricesIntro && <p className="mt-3 max-w-2xl text-[var(--muted)]">{c.pricesIntro}</p>}
 
-          {/* Two balanced columns on wider screens; each section card stays in one piece. */}
-          <div className="mt-8 gap-6 md:columns-2">
+          <div className="mt-8 border border-[var(--border)] bg-[var(--surface)] px-5 md:columns-2 md:gap-10 md:px-8">
             {c.priceList.map((sec, si) => (
-              <div key={si} className="card mb-6 break-inside-avoid p-5">
-                <h3 className="text-lg font-extrabold uppercase tracking-wide text-[var(--accent-strong)]">{sec.section}</h3>
-                {sec.note && <p className="text-xs italic opacity-60">{sec.note}</p>}
-                <ul className="mt-3 divide-y divide-[var(--border)]">
+              <div key={si} className="break-inside-avoid pb-4 pt-6">
+                <div className="flex items-baseline justify-between gap-3 border-b border-[var(--ink)] pb-1.5">
+                  <h3 className="text-xl font-extrabold uppercase tracking-wide text-[var(--accent-strong)] [font-stretch:75%]">{sec.section}</h3>
+                </div>
+                {sec.note && <p className="mt-1.5 text-xs text-[var(--muted)]">{sec.note}</p>}
+                <ul>
                   {sec.items.map((item, ii) => (
-                    <li key={ii} className="flex items-start justify-between gap-4 py-2.5">
+                    <li key={ii} className="flex items-start justify-between gap-4 border-b border-[var(--rule)] py-2.5 last:border-b-0">
                       <div className="min-w-0">
                         <div className="font-semibold leading-snug">{item.name}</div>
-                        {item.detail && <div className="text-xs opacity-60">{item.detail}</div>}
+                        {item.detail && <div className="text-xs text-[var(--muted)]">{item.detail}</div>}
                       </div>
                       <div className="shrink-0 text-right">
                         {item.prices.map((p, pi) => (
                           <div key={pi} className="whitespace-nowrap leading-snug">
-                            {p.label && <span className="mr-1.5 text-xs italic opacity-60">{p.label}</span>}
+                            {p.label && <span className="mr-1.5 text-xs text-[var(--muted)]">{p.label}</span>}
                             <span className="font-bold">{money(p.amount)}</span>
                           </div>
                         ))}
@@ -85,10 +116,8 @@ export default function HomeView({ content: c }: { content: HomeContent }) {
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <p className="max-w-xl text-xs opacity-60">
-              {c.pricesAsOf && <>Prices as of {c.pricesAsOf}. </>}{c.pricesFootnote}
-            </p>
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
+            <p className="max-w-xl text-xs text-[var(--muted)]">{c.pricesFootnote}</p>
             {c.bookingUrl && (
               <a href={c.bookingUrl} target="_blank" rel="noopener noreferrer" className="btn">Book an appointment</a>
             )}
@@ -96,64 +125,30 @@ export default function HomeView({ content: c }: { content: HomeContent }) {
         </section>
 
         {/* Visit */}
-        <section id="visit" className="scroll-mt-20 bg-[var(--surface)]">
-          <div className="mx-auto grid max-w-5xl gap-8 px-4 py-16 md:grid-cols-2">
-            <div>
-              <h2 className="text-3xl font-extrabold tracking-tight">Come see us</h2>
-              {c.visitText && <p className="mt-2 opacity-75">{c.visitText}</p>}
-              {c.address.length > 0 && (
-                <address className="mt-6 not-italic">
-                  <div className="text-xs font-bold uppercase tracking-wide opacity-60">Address</div>
-                  {c.address.map((line, i) => <div key={i} className="font-semibold">{line}</div>)}
-                  <a
-                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.address.join(', '))}`}
-                    target="_blank" rel="noreferrer noopener"
-                    className="mt-1 inline-block text-sm font-semibold text-[var(--accent-strong)] underline underline-offset-4"
-                  >
-                    Get directions
-                  </a>
-                </address>
-              )}
-              {c.phone && (
-                <div className="mt-4">
-                  <div className="text-xs font-bold uppercase tracking-wide opacity-60">Phone</div>
-                  <a href={`tel:${c.phone}`} className="font-semibold hover:underline">{c.phone}</a>
-                </div>
-              )}
+        {(c.visitText || c.instagram || c.facebook || !hasVisitInfo) && (
+          <section id="visit" className="scroll-mt-20 border-y border-[var(--border)] bg-[var(--surface)]">
+            <div className="mx-auto flex max-w-5xl flex-wrap items-end justify-between gap-6 px-4 py-12">
+              <div className="max-w-xl">
+                <h2 className="text-3xl">Come see us</h2>
+                <p className="mt-2 text-[var(--muted)]">{c.visitText || "Stop by anytime. We'd love to meet you."}</p>
+              </div>
               {(c.instagram || c.facebook) && (
-                <div className="mt-4 flex gap-3 text-sm font-semibold">
-                  {c.instagram && <a href={c.instagram} target="_blank" rel="noreferrer noopener" className="text-[var(--accent-strong)] hover:underline">Instagram</a>}
-                  {c.facebook && <a href={c.facebook} target="_blank" rel="noreferrer noopener" className="text-[var(--accent-strong)] hover:underline">Facebook</a>}
+                <div className="flex gap-3">
+                  {c.instagram && <a href={c.instagram} target="_blank" rel="noreferrer noopener" className="btn-ghost">Instagram</a>}
+                  {c.facebook && <a href={c.facebook} target="_blank" rel="noreferrer noopener" className="btn-ghost">Facebook</a>}
                 </div>
               )}
             </div>
-            {hours.length > 0 ? (
-              <div className="card p-6">
-                <h3 className="text-lg font-extrabold">Hours</h3>
-                <dl className="mt-3 divide-y divide-[var(--border)] text-sm">
-                  {hours.map(([days, time]) => (
-                    <div key={days} className="flex justify-between gap-4 py-2">
-                      <dt className="font-semibold">{days}</dt>
-                      <dd className="opacity-80">{time}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </div>
-            ) : !hasVisitInfo ? (
-              <div className="card flex items-center justify-center p-6 text-center opacity-70">
-                Stop by anytime. We&apos;d love to meet you.
-              </div>
-            ) : null}
-          </div>
-        </section>
+          </section>
+        )}
 
         {/* Careers */}
         {showCareers && (
           <section className="mx-auto max-w-5xl px-4 py-16">
-            <div className="flex flex-wrap items-center justify-between gap-6 rounded-3xl bg-[var(--accent-soft)] p-8">
+            <div className="flex flex-wrap items-center justify-between gap-6 border-2 border-[var(--ink)] bg-[var(--surface)] p-8">
               <div className="max-w-xl">
-                {c.careersTitle && <h2 className="text-2xl font-extrabold tracking-tight">{c.careersTitle}</h2>}
-                {c.careersText && <p className="mt-2 opacity-80">{c.careersText}</p>}
+                {c.careersTitle && <h2 className="text-3xl">{c.careersTitle}</h2>}
+                {c.careersText && <p className="mt-2 text-[var(--muted)]">{c.careersText}</p>}
               </div>
               <Link href="/apply" className="btn">Apply now</Link>
             </div>
@@ -161,8 +156,8 @@ export default function HomeView({ content: c }: { content: HomeContent }) {
         )}
       </main>
 
-      <footer className="border-t border-[var(--border)]">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-sm opacity-70">
+      <footer className="bg-[var(--ink)] text-white/80">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-sm">
           <span>© {new Date().getFullYear()} {SALON.name}</span>
           <Link href="/signin" className="hover:underline">Staff sign in</Link>
         </div>

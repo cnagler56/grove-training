@@ -18,17 +18,19 @@ type MenuGroup = { label: string; items: MenuItem[] };
 const EXACT = ['/admin', '/payroll', '/time-off', '/meetings'];
 const isOn = (pathname: string, href: string) => (EXACT.includes(href) ? pathname === href : pathname.startsWith(href));
 
-const pill = (active: boolean) => `whitespace-nowrap rounded-full px-3.5 py-1.5 font-semibold transition-colors ${
-  active ? 'bg-[var(--accent-soft)] text-[var(--accent-strong)]' : 'opacity-70 hover:bg-[var(--surface-2)] hover:opacity-100'
+/** A menu tab in the cap band. The open page's tab takes the page's gray, so it reads as joined to it. */
+const pill = (active: boolean) => `block whitespace-nowrap px-3.5 py-2.5 font-semibold transition-colors ${
+  active ? 'bg-[var(--background)] text-[var(--foreground)]' : 'text-white/90 hover:bg-[var(--header-deep)] hover:text-white'
 }`;
 
+/** Account links on the right of the cap band: plain words, underlined when open. */
 const headerPill = (active: boolean) =>
-  `whitespace-nowrap rounded-full px-3.5 py-1.5 font-semibold ${active ? 'bg-white/45' : 'bg-white/25 hover:bg-white/35'}`;
+  `whitespace-nowrap px-2 py-1 font-semibold text-white/90 hover:text-white ${active ? 'underline decoration-2 underline-offset-[6px] text-white' : ''}`;
 
 function Count({ n, label, tone = 'accent' }: { n: number; label: string; tone?: 'accent' | 'danger' }) {
   if (n <= 0) return null;
   return (
-    <span className={`ml-1.5 rounded-full px-1.5 py-0.5 text-xs font-bold text-white ${tone === 'danger' ? 'bg-[var(--danger)]' : 'bg-[var(--accent)]'}`}
+    <span className={`ml-1.5 px-1.5 py-0.5 text-xs font-bold text-white ${tone === 'danger' ? 'bg-[var(--danger)]' : 'bg-[var(--ink)]'}`}
       aria-label={`${n} ${label}`}>
       {n}
     </span>
@@ -152,9 +154,9 @@ function Header() {
 
   return (
     <header className="print:hidden" ref={navRef}>
-      <div className="bg-gradient-to-r from-[var(--header-from)] to-[var(--header-to)] text-white">
-        <div className={`mx-auto flex ${pageWidth(pathname)} items-center justify-between gap-2 px-4 py-4`}>
-          <Link href={user ? '/home' : '/'} className="text-xl font-extrabold tracking-tight" onClick={closeAll}>
+      <div className="bg-[var(--header-from)] text-white">
+        <div className={`mx-auto flex ${pageWidth(pathname)} items-center justify-between gap-2 px-4 py-3`}>
+          <Link href={user ? '/home' : '/'} className="text-2xl font-extrabold uppercase tracking-wide [font-stretch:72%]" onClick={closeAll}>
             Grove Salons
           </Link>
           {user && (
@@ -185,8 +187,8 @@ function Header() {
 
       {/* One row of menus. Phones: it scrolls sideways, and an open menu lists its pages below the row. */}
       {user && (
-        <nav className="border-b border-[var(--border)] bg-[var(--surface)]" aria-label="Pages">
-          <div className={`mx-auto flex ${pageWidth(pathname)} items-center gap-1.5 overflow-x-auto px-3 py-2 text-sm md:flex-wrap md:overflow-visible`}>
+        <nav className="border-t border-white/20 bg-[var(--header-from)]" aria-label="Pages">
+          <div className={`mx-auto flex ${pageWidth(pathname)} items-end overflow-x-auto px-4 text-sm md:flex-wrap md:overflow-visible`}>
             {groups.map((g) => {
               const active = g.items.some((i) => isOn(pathname, i.href));
               if (g.items.length === 1) {
@@ -208,10 +210,10 @@ function Header() {
                     <Count n={count} label="new" />
                   </button>
                   {isOpen && (
-                    <div className="absolute left-0 top-full z-30 mt-1.5 hidden min-w-48 md:block rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1.5 shadow-lg">
+                    <div className="absolute left-0 top-full z-30 hidden min-w-52 border border-[var(--ink)] border-t-0 bg-[var(--surface)] py-1 shadow-lg md:block">
                       {g.items.map((i) => (
                         <Link key={i.href} href={i.href} onClick={closeAll}
-                          className={`block whitespace-nowrap rounded-lg px-3 py-2 font-semibold ${
+                          className={`block whitespace-nowrap border-b border-[var(--rule)] px-4 py-2.5 font-semibold text-[var(--foreground)] last:border-b-0 ${
                             isOn(pathname, i.href) ? 'bg-[var(--accent-soft)] text-[var(--accent-strong)]' : 'hover:bg-[var(--surface-2)]'
                           }`}>
                           {i.label}
@@ -226,10 +228,10 @@ function Header() {
           </div>
           {/* Phones: the open menu's pages, under the row (a dropdown would be cut off by the scrolling row). */}
           {groups.filter((g) => g.label === open && g.items.length > 1).map((g) => (
-            <div key={g.label} className="border-t border-[var(--border)] px-3 py-1 text-sm md:hidden">
+            <div key={g.label} className="border-b border-[var(--border)] bg-[var(--surface)] text-sm md:hidden">
               {g.items.map((i) => (
                 <Link key={i.href} href={i.href} onClick={closeAll}
-                  className={`block rounded-lg px-3 py-2.5 font-semibold ${
+                  className={`block border-b border-[var(--rule)] px-4 py-3 font-semibold last:border-b-0 ${
                     isOn(pathname, i.href) ? 'bg-[var(--accent-soft)] text-[var(--accent-strong)]' : ''
                   }`}>
                   {i.label}
@@ -243,11 +245,11 @@ function Header() {
 
       {/* Phones: To-do, My account, and Sign out under the Menu button. */}
       {user && phoneMenu && (
-        <nav className="border-b border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm md:hidden" aria-label="Account">
-          <div className="py-1">
-            {showTodos && <Link href="/todos" onClick={closeAll} className="block rounded-lg px-3 py-2.5 font-semibold">To-do</Link>}
-            {isStaff && <Link href="/account" onClick={closeAll} className="block rounded-lg px-3 py-2.5 font-semibold">My account</Link>}
-            <button onClick={() => { closeAll(); void logout(); }} className="block w-full rounded-lg px-3 py-2.5 text-left font-semibold">
+        <nav className="border-b border-[var(--border)] bg-[var(--surface)] text-sm md:hidden" aria-label="Account">
+          <div className="[&>*]:border-b [&>*]:border-[var(--rule)] [&>*:last-child]:border-b-0">
+            {showTodos && <Link href="/todos" onClick={closeAll} className="block px-4 py-3 font-semibold">To-do</Link>}
+            {isStaff && <Link href="/account" onClick={closeAll} className="block px-4 py-3 font-semibold">My account</Link>}
+            <button onClick={() => { closeAll(); void logout(); }} className="block w-full px-4 py-3 text-left font-semibold">
               Sign out
             </button>
           </div>

@@ -1,7 +1,7 @@
 import { ImageResponse } from 'next/og';
 
 /** The header's steel blue: the app icon background and the phone's status bar color. */
-export const BRAND_BLUE = '#4682b4';
+export const BRAND_BLUE = '#3f74a3';
 
 /**
  * The app icon: a white "G" on steel blue, filling the whole square so phones

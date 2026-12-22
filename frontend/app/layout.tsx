@@ -1,12 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { Nunito } from "next/font/google";
+import { Archivo } from "next/font/google";
 import "./globals.css";
 import { Analytics } from "@vercel/analytics/next";
 import { DialogProvider } from "@/src/components/Dialogs";
 import { BRAND_BLUE } from "@/src/lib/appIcon";
 
-// Rounded, friendly sans for the whole site.
-const nunito = Nunito({ subsets: ["latin"], variable: "--font-nunito" });
+// Archivo with its width axis: normal width for reading, narrow for titles and big numbers.
+const archivo = Archivo({ subsets: ["latin"], axes: ["wdth"], variable: "--font-archivo" });
 
 // Public defaults (home page, /apply). The staff area's layout overrides
 // these and hides itself from search engines.
@@ -33,7 +33,7 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={nunito.variable}>
+    <html lang="en" className={archivo.variable}>
       <body>
         <DialogProvider>{children}</DialogProvider>
         {/* Page views for Vercel's Analytics tab. Turned on per project in Vercel; does nothing locally. */}

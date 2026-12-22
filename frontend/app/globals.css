@@ -1,30 +1,108 @@
 @import "tailwindcss";
 
-/* Grove: steel blue and medium gray. Cool light-gray page, white cards,
-   steel-blue brand color with a solid steel-blue header, green for "watched"/"live". */
+/* Grove: steel blue and medium gray, set like the label on a pro-only bottle.
+   A solid steel-blue cap band on top, a cool gray ground, white label panels
+   with thin gray edges and an ink rule under each title, square corners,
+   no drop shadows, and big narrow figures for the numbers that matter. */
 :root {
-  --background: #eef1f4;
-  --foreground: #1f2a33;
+  --background: #e9ebed;
+  --foreground: #1c2329;
   --surface: #ffffff;
-  --surface-2: #e7edf3;
-  --border: #d3dae1;
-  --accent: #3f74a3;        /* steel blue: buttons, progress (white text stays readable) */
-  --accent-strong: #2c5a82; /* darker steel blue for text on white */
-  --accent-soft: #dce7f1;   /* steel-blue tint: placeholders, chips, tracks */
+  --surface-2: #eef0f2;
+  --border: #c9ced3;
+  --rule: #e1e4e7;          /* hairlines between rows inside a panel */
+  --muted: #5f6870;         /* medium gray: labels, secondary text (4.5:1 on white) */
+  --ink: #1c2329;           /* primary buttons, panel-title rules */
+  --accent: #3f74a3;        /* steel blue: links, progress, selection */
+  --accent-strong: #2c5a82; /* darker steel blue: text on white, active states */
+  --accent-soft: #dce7f1;
   --accent-ink: #ffffff;
-  --success: #2e8b57;       /* green: watched / live */
+  --success: #2e7d50;
   --success-soft: #dcf1e4;
-  --warn: #b45309;
-  --danger: #c8323f;
-  /* Headers are solid steel blue (from = to, so the gradient classes render flat). */
-  --header-from: #4682b4;
-  --header-to: #4682b4;
+  --warn: #a64d07;
+  --danger: #b92d39;
+  /* The cap band. Solid: from = to, so older gradient classes render flat. */
+  --header-from: #3f74a3;
+  --header-to: #3f74a3;
+  --header-deep: #2c5a82;
+  --menu-shadow: 0 8px 20px rgba(28, 35, 41, 0.16);
+}
+
+/* Square corners and no soft card shadows anywhere: the label look.
+   Floating menus keep one shadow so they lift off the page. */
+@theme {
+  --radius-xs: 0px;
+  --radius-sm: 0px;
+  --radius-md: 1px;
+  --radius-lg: 2px;
+  --radius-xl: 2px;
+  --radius-2xl: 2px;
+  --radius-3xl: 2px;
+  --radius-4xl: 2px;
+  --shadow-2xs: none;
+  --shadow-xs: none;
+  --shadow-sm: none;
+  --shadow: none;
+  --shadow-md: var(--menu-shadow);
+  --shadow-lg: var(--menu-shadow);
+  --shadow-xl: var(--menu-shadow);
+  --shadow-2xl: var(--menu-shadow);
+  --font-sans: var(--font-archivo), system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+}
+
+/* rounded-full is a fixed value in Tailwind, not a theme token: square it too,
+   so badges become small label tags and bars become straight rules. */
+.rounded-full {
+  border-radius: 1px;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-nunito), system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+a {
+  text-underline-offset: 3px;
+}
+
+/* Titles speak in the label's narrow, upper-case voice. */
+h1 {
+  font-stretch: 72%;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+  line-height: 1.05;
+}
+h2 {
+  font-stretch: 78%;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+h3 {
+  font-stretch: 85%;
+  font-weight: 700;
+}
+
+/* Big numbers (sales, goals, PPH) are set narrow, like a bottle's size and level. */
+.text-3xl,
+.text-4xl,
+.text-5xl,
+.text-6xl {
+  font-stretch: 70%;
+  letter-spacing: -0.01em;
 }
 
 /* Printouts (the paper schedule form) are plain black on white. */
@@ -38,64 +116,111 @@ body {
 /* Shared building blocks. In the components layer so per-element Tailwind
    utilities (w-auto, px-2, ...) can still override them. */
 @layer components {
-  /* A white, rounded card with a soft blue-gray edge. */
+  /* A label panel: white, thin gray edge, square. */
   .card {
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 1.25rem;
-    box-shadow: 0 1px 2px rgba(44, 70, 96, 0.05), 0 4px 16px rgba(44, 70, 96, 0.06);
+    border-radius: 0;
+  }
+  /* A panel's title (alone, or in a row with a note beside it) gets the ink rule
+     underneath, like the name band on a label. */
+  .card > h2:first-child,
+  .card > :first-child:has(> h2:first-child) {
+    padding-bottom: 0.6rem;
+    border-bottom: 2px solid var(--ink);
   }
 
   a.card {
-    transition: transform 0.15s ease, box-shadow 0.15s ease;
+    transition: border-color 0.15s ease, background 0.15s ease;
   }
   a.card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 2px 4px rgba(44, 70, 96, 0.08), 0 10px 24px rgba(44, 70, 96, 0.12);
+    border-color: var(--accent);
+    background: #fbfcfd;
   }
 
+  /* Primary: solid ink with a tracked, upper-case label. */
   .btn {
-    border-radius: 999px;
-    padding: 0.55rem 1.25rem;
-    font-size: 0.9rem;
+    border-radius: 0;
+    padding: 0.6rem 1.1rem;
+    font-size: 0.8rem;
     font-weight: 700;
-    background: var(--accent);
-    color: var(--accent-ink);
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    background: var(--ink);
+    color: #fff;
     transition: background 0.15s ease;
   }
   .btn:hover:not(:disabled) {
     background: var(--accent-strong);
   }
   .btn:disabled {
-    opacity: 0.5;
+    opacity: 0.45;
+    cursor: not-allowed;
   }
 
+  /* Secondary: outlined in ink. */
   .btn-ghost {
-    border-radius: 999px;
-    padding: 0.4rem 0.9rem;
-    font-size: 0.875rem;
-    font-weight: 600;
-    border: 1px solid var(--border);
+    border-radius: 0;
+    padding: 0.45rem 0.85rem;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    border: 1px solid var(--ink);
     background: var(--surface);
+    color: var(--ink);
   }
   .btn-ghost:hover:not(:disabled) {
-    background: var(--surface-2);
+    background: var(--ink);
+    color: #fff;
   }
   .btn-ghost:disabled {
-    opacity: 0.5;
+    opacity: 0.45;
     cursor: not-allowed;
   }
 
   .input {
     width: 100%;
-    border-radius: 0.75rem;
+    border-radius: 0;
     border: 1px solid var(--border);
+    border-bottom-color: var(--muted);
     background: var(--surface);
-    padding: 0.55rem 0.85rem;
+    padding: 0.55rem 0.75rem;
     outline: none;
   }
   .input:focus {
     border-color: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-soft);
+    box-shadow: inset 0 -2px 0 var(--accent);
+  }
+
+  /* A figure: a big narrow number over a small caption, topped with an ink rule. */
+  .figure-tile {
+    border-top: 2px solid var(--ink);
+    padding-top: 0.5rem;
+  }
+  .figure-value {
+    font-size: 1.6rem;
+    line-height: 1.05;
+    font-weight: 700;
+    font-stretch: 70%;
+    letter-spacing: -0.01em;
+  }
+  .figure-label {
+    margin-top: 0.3rem;
+    font-size: 0.68rem;
+    line-height: 1.2;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  /* A small label caption: upper-case, tracked, medium gray. */
+  .caption {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--muted);
   }
 }
