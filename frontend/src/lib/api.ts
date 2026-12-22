@@ -1266,6 +1266,17 @@ export interface PayrollCosts {
   periods: PayPeriod[];
 }
 
+/** A visit booked today or tomorrow by a client with a no-show, or two or more late cancels. */
+export interface BookedSoon {
+  date: string;
+  time: string | null;
+  clientName: string;
+  stylist: string;
+  services: string;
+  noShows: number;
+  lateCancels: number;
+}
+
 /** One missed visit: a no-show, or a cancellation less than a day before. */
 export interface MissedVisit {
   kind: 'NO_SHOW' | 'LATE_CANCEL';
@@ -1305,7 +1316,7 @@ export interface MissedView {
   clients: MissedClient[];
   stylists: { name: string; noShows: number; lateCancels: number; noShowValue: number }[];
   /** Booked today or tomorrow by a client who has missed before. */
-  bookedSoon: { date: string; time: string | null; clientName: string; stylist: string; services: string; noShows: number; lateCancels: number }[];
+  bookedSoon: BookedSoon[];
   bookedSoonProblem: string | null;
 }
 
@@ -1528,6 +1539,7 @@ export const api = {
   deletePayrollCost: (checkDate: string) => send<PayrollCosts>(`/api/owner/payroll-costs/${checkDate}`, 'DELETE'),
   bestDays: () => send<BestDays>('/api/owner/best-days'),
   missed: (days: number) => send<MissedView>(`/api/missed?days=${days}`),
+  bookedSoon: () => send<BookedSoon[]>('/api/missed/booked-soon'),
   refreshMissed: (days: number) => send<MissedView>(`/api/missed/refresh?days=${days}`, 'POST'),
   dailySales: () => send<DailySalesView>('/api/owner/daily-sales'),
   goals: () => send<GoalsView>('/api/goals'),

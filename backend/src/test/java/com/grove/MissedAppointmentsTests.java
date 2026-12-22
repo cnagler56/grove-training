@@ -116,6 +116,13 @@ class MissedAppointmentsTests {
 			.andExpect(jsonPath("$.bookedSoon[0].clientName").value("Pat Lee"))
 			.andExpect(jsonPath("$.bookedSoon[0].date").value(today.plusDays(1).toString()));
 
+		// The Home page's list: just who is booked soon, and only for people with access.
+		mvc.perform(get("/api/missed/booked-soon").cookie(ava)).andExpect(status().isForbidden());
+		mvc.perform(get("/api/missed/booked-soon").cookie(owner))
+			.andExpect(jsonPath("$.length()").value(1))
+			.andExpect(jsonPath("$[0].clientName").value("Pat Lee"))
+			.andExpect(jsonPath("$[0].noShows").value(1));
+
 		// Pulling the same days again replaces them rather than adding duplicates.
 		mvc.perform(post("/api/missed/refresh").cookie(owner)).andExpect(jsonPath("$.lateCancels").value(2));
 		assertThat(missed.count()).isEqualTo(3);

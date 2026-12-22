@@ -165,6 +165,14 @@ public class MissedAppointmentService {
 			clients, stylists, bookedSoon(soon.visits(), today), soon.problem());
 	}
 
+	/** Just the "booked today and tomorrow" list, for the Home page. */
+	public List<BookedSoon> bookedSoon() {
+		if (!salonUltimate.isConfigured()) return List.of();
+		LocalDate today = LocalDate.now(zone);
+		Upcoming soon = upcoming(today);
+		return soon.problem() != null ? List.of() : bookedSoon(soon.visits(), today);
+	}
+
 	private static MissedVisit visit(MissedAppointment m) {
 		return new MissedVisit(m.getKind().name(), m.getApptDate(), m.getApptTime(), m.getStylist(), m.getServices(),
 			m.getValue(), m.getCancelledAt(), m.getNoticeMinutes(), m.isOnline());

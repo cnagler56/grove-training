@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { api, type BookedDay, type GoalDayNeed, type GoalLine, type GoalsView } from '@/src/lib/api';
+import { api, type BookedDay, type BookedSoon, type GoalDayNeed, type GoalLine, type GoalsView } from '@/src/lib/api';
+import { useUser } from '@/src/lib/UserContext';
 import { money, moneyCents } from '@/src/lib/format';
 import { addDays, longDayLabel, todayIso } from '@/src/lib/schedule';
 
@@ -21,6 +22,9 @@ export default function GoalsCard({ isOwner }: { isOwner: boolean }) {
   const [showDays, setShowDays] = useState(false);
   // What's in Salon Ultimate's appointment book, by day.
   const [booked, setBooked] = useState<Record<string, BookedDay>>({});
+  // Clients booked today or tomorrow who have missed before (only for people Settings lets see that).
+  const { perms } = useUser();
+  const [missers, setMissers] = useState<BookedSoon[]>([]);
 
   useEffect(() => {
     api.goals().then(setData).catch((e) => setError(e.message));
@@ -35,6 +39,11 @@ export default function GoalsCard({ isOwner }: { isOwner: boolean }) {
       api.booked(date).then((b) => setBooked((m) => ({ ...m, [date]: b }))).catch(() => {});
     }
   }, [goalDay]);
+
+  useEffect(() => {
+    if (!perms.viewMissed || goalDay !== todayIso()) return;
+    api.bookedSoon().then(setMissers).catch(() => {});
+  }, [perms.viewMissed, goalDay]);
 
   if (error) return isOwner ? <section className="card p-5 text-sm text-[var(--danger)]">{error}</section> : null;
   if (!data) return null;
@@ -84,6 +93,7 @@ export default function GoalsCard({ isOwner }: { isOwner: boolean }) {
               {money(dayBook.projected)} projected.
             </p>
           )}
+          {day.date === today && <MissedBefore list={missers.filter((m) => m.date === today)} onAccent />}
           <p className="mt-1 text-xs opacity-80">
             Based on {count(day.hours)} {day.scheduled ? 'scheduled' : 'usual'} stylist {day.hours === 1 ? 'hour' : 'hours'} that day, so busier days carry more.
           </p>
@@ -95,7 +105,7 @@ export default function GoalsCard({ isOwner }: { isOwner: boolean }) {
         </div>
       )}
 
-      {tomorrow && <TomorrowBook book={tomorrow} />}
+      {tomorrow && <TomorrowBook book={tomorrow} missers={missers.filter((m) => m.date === addDays(today, 1))} />}
 
       <div className="space-y-3 p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -148,7 +158,7 @@ function DayTile({ label, value, met, booked }: { label: string; value: string; 
 }
 
 /** Tomorrow's appointment book, shown while today's goal is up. */
-function TomorrowBook({ book }: { book: BookedDay }) {
+function TomorrowBook({ book, missers }: { book: BookedDay; missers: BookedSoon[] }) {
   return (
     <div className="border-b border-[var(--border)] bg-[var(--accent-soft)] px-5 py-3 text-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -163,6 +173,42 @@ function TomorrowBook({ book }: { book: BookedDay }) {
           {' '}{book.treatments} treatments, {book.waxes} waxes
         </p>
       )}
+      <MissedBefore list={missers} />
+    </div>
+  );
+}
+
+/** "14:30:00" → "2:30 PM". */
+function clock(t: string | null): string {
+  if (!t) return '';
+  const [h, m] = t.split(':').map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
+/** Booked clients who have missed before: worth a confirmation call. */
+function MissedBefore({ list, onAccent = false }: { list: BookedSoon[]; onAccent?: boolean }) {
+  if (list.length === 0) return null;
+  const what = (m: BookedSoon) => [
+    m.noShows ? `${m.noShows} no-show${m.noShows === 1 ? '' : 's'}` : '',
+    m.lateCancels ? `${m.lateCancels} late cancel${m.lateCancels === 1 ? '' : 's'}` : '',
+  ].filter(Boolean).join(', ');
+  return (
+    <div className={`mt-2 text-sm ${onAccent ? '' : 'border-t border-[var(--border)] pt-2'}`}>
+      <p className="font-semibold">
+        Missed before, worth a confirmation call:{' '}
+        <Link href="/missed" className="text-xs font-semibold underline opacity-80">Missed appointments</Link>
+      </p>
+      <ul className="mt-1 space-y-0.5">
+        {list.map((m, i) => (
+          <li key={i} className="flex flex-wrap justify-between gap-x-3">
+            <span>
+              <b>{m.clientName}</b>
+              <span className="opacity-80"> {clock(m.time)}{m.stylist && ` with ${m.stylist}`}</span>
+            </span>
+            <span className="text-xs font-semibold">{what(m)}</span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

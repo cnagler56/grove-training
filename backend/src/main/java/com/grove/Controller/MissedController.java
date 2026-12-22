@@ -36,6 +36,14 @@ public class MissedController {
 		return missed.view(days);
 	}
 
+	/** Clients booked today or tomorrow who have missed before (the Home page's tomorrow strip). */
+	@GetMapping("/api/missed/booked-soon")
+	public java.util.List<MissedAppointmentService.BookedSoon> bookedSoon(
+			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
+		requireAccess(token);
+		return missed.bookedSoon();
+	}
+
 	/** Pull the last few days from Salon Ultimate now. */
 	@PostMapping("/api/missed/refresh")
 	public MissedAppointmentService.MissedView refresh(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token,
