@@ -26,6 +26,7 @@ import com.grove.Service.MeetingService.MeetingView;
 import com.grove.Service.MeetingService.MyMeetings;
 import com.grove.Service.MeetingService.PendingTopic;
 import com.grove.Service.MeetingService.TopicInput;
+import com.grove.Service.MeetingService.TopicList;
 import com.grove.Service.MeetingService.TopicView;
 import com.grove.Service.ReviewNumbersService.ReviewNumbers;
 import com.grove.Service.SessionService;
@@ -82,7 +83,7 @@ public class MeetingController {
 
 	/** Owners: the topics they want brought up in meetings. */
 	@GetMapping("/topics")
-	public List<TopicView> topics(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
+	public TopicList topics(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
 		return meetings.topics(sessions.requireUser(token));
 	}
 

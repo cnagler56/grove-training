@@ -513,17 +513,22 @@ class MeetingTests {
 			.andExpect(jsonPath("$[*].text").value(contains("New booking rules", "Running late on color")))
 			.andExpect(jsonPath("$[*].forEveryone").value(contains(true, false)));
 		topicsFor(max, raeId).andExpect(jsonPath("$[*].text").value(contains("New booking rules")));
+		// Every employee can be picked, and a topic for everyone waits for all of them, assigned or not.
 		mvc.perform(get("/api/meetings/topics").cookie(owner))
-			.andExpect(jsonPath("$[*].text").value(contains("Running late on color", "New booking rules")))
-			.andExpect(jsonPath("$[0].employeeName").value("Ava Stone"))
-			.andExpect(jsonPath("$[1].waitingWith").value(contains("Ava Stone", "Rae Cole")));
+			.andExpect(jsonPath("$.people[*].name").value(contains("Ava Stone", "Gia Ray", "Max Hart", "Mia Lane", "Rae Cole")))
+			.andExpect(jsonPath("$.topics[*].text").value(contains("Running late on color", "New booking rules")))
+			.andExpect(jsonPath("$.topics[0].employeeName").value("Ava Stone"))
+			.andExpect(jsonPath("$.topics[1].waitingWith").value(contains("Ava Stone", "Gia Ray", "Max Hart", "Mia Lane", "Rae Cole")));
 
 		record(max, avaId, today, NOTES).andExpect(status().isCreated());
 		topicsFor(max, avaId).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
 		topicsFor(max, raeId).andExpect(jsonPath("$[*].text").value(contains("New booking rules")));
 		mvc.perform(get("/api/meetings/topics").cookie(owner))
-			.andExpect(jsonPath("$[0].waitingWith").isEmpty())
-			.andExpect(jsonPath("$[1].waitingWith").value(contains("Rae Cole")));
+			.andExpect(jsonPath("$.topics[0].waitingWith").isEmpty())
+			.andExpect(jsonPath("$.topics[1].waitingWith").value(contains("Gia Ray", "Max Hart", "Mia Lane", "Rae Cole")));
+
+		// One for someone with no manager yet waits for whoever is assigned to them.
+		addTopic(owner, "Moving to full time", miaId).andExpect(status().isCreated()).andExpect(jsonPath("$.employeeName").value("Mia Lane"));
 
 		// One added after her meeting waits for the next one.
 		addTopic(owner, "Holiday hours", null).andExpect(status().isCreated());

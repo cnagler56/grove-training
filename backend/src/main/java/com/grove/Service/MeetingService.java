@@ -94,6 +94,9 @@ public class MeetingService {
 	public record TopicView(Long id, String text, Long employeeId, String employeeName, String addedBy, LocalDateTime createdAt,
 		List<String> waitingWith) {}
 
+	/** The owner's topics, plus everyone a topic can be for: all employees, whoever meets with them. */
+	public record TopicList(List<TopicView> topics, List<Person> people) {}
+
 	/** {@code employeeId} null means everyone. */
 	public record TopicInput(String text, Long employeeId) {}
 
@@ -344,22 +347,26 @@ public class MeetingService {
 
 	// ---- Topics owners want brought up ---------------------------------------
 
-	/** The owner's list, newest first, with who each topic still has to be brought up with. */
-	public List<TopicView> topics(User viewer) {
+	/**
+	 * The owner's list, newest first, with who each topic still has to be brought up with. A topic for
+	 * everyone covers every employee, including ones without a manager yet: it waits for their first meeting.
+	 */
+	public TopicList topics(User viewer) {
 		requireOwner(viewer);
-		Map<Long, User> byId = byId(users.findAll());
+		List<User> everyone = users.findAll();
+		Map<Long, User> byId = byId(everyone);
 		Map<Long, LocalDateTime> lastWritten = lastWritten();
-		List<Long> current = assignments.findByEndedAtIsNull().stream().map(MeetingAssignment::getEmployeeId).distinct()
-			.filter(id -> byId.containsKey(id) && isEmployee(byId.get(id))).toList();
-		return topics.findAllByOrderByCreatedAtDescIdDesc().stream().map(t -> {
-			List<Long> who = t.getEmployeeId() == null ? current : List.of(t.getEmployeeId());
+		List<Person> employees = people(everyone, MeetingService::isEmployee);
+		List<Long> all = employees.stream().map(Person::userId).toList();
+		return new TopicList(topics.findAllByOrderByCreatedAtDescIdDesc().stream().map(t -> {
+			List<Long> who = t.getEmployeeId() == null ? all : List.of(t.getEmployeeId());
 			List<String> waiting = who.stream().filter(id -> !discussed(t, lastWritten.get(id)))
 				.map(id -> byId.containsKey(id) ? name(byId.get(id)) : "A former employee").sorted().toList();
 			User employee = t.getEmployeeId() == null ? null : byId.get(t.getEmployeeId());
 			User by = t.getCreatedById() == null ? null : byId.get(t.getCreatedById());
 			return new TopicView(t.getId(), t.getText(), t.getEmployeeId(), employee == null ? null : name(employee),
 				by == null ? null : name(by), t.getCreatedAt(), waiting);
-		}).toList();
+		}).toList(), employees);
 	}
 
 	public TopicView addTopic(User viewer, TopicInput input) {
@@ -376,7 +383,7 @@ public class MeetingService {
 		t.setCreatedById(viewer.getUserId());
 		t.setCreatedAt(LocalDateTime.now(zone));
 		Long id = topics.save(t).getId();
-		return topics(viewer).stream().filter(v -> v.id().equals(id)).findFirst().orElseThrow();
+		return topics(viewer).topics().stream().filter(v -> v.id().equals(id)).findFirst().orElseThrow();
 	}
 
 	public void deleteTopic(User viewer, Long id) {

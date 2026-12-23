@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { api, type MeetingTopic, type PendingTopic } from '@/src/lib/api';
+import { api, type MeetingTopic, type PendingTopic, type Person } from '@/src/lib/api';
 import { useDialogs } from '@/src/components/Dialogs';
 import { formatDate } from '@/src/lib/format';
 
@@ -26,16 +26,18 @@ function Waiting({ topic }: { topic: MeetingTopic }) {
  * Owners: topics they want managers to bring up in meetings, with one person or with everyone.
  * Each shows on the manager's meeting form until a meeting with that person is recorded.
  */
-export default function OwnerMeetingTopics({ people }: { people: { userId: number; name: string }[] }) {
+export default function OwnerMeetingTopics() {
   const { confirm } = useDialogs();
   const [topics, setTopics] = useState<MeetingTopic[] | null>(null);
+  // Every employee, whoever meets with them.
+  const [people, setPeople] = useState<Person[]>([]);
   const [text, setText] = useState('');
   const [who, setWho] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    api.meetingTopics().then(setTopics).catch((e) => setError(e instanceof Error ? e.message : 'Could not load the topics'));
+    api.meetingTopics().then((r) => { setTopics(r.topics); setPeople(r.people); }).catch((e) => setError(e instanceof Error ? e.message : 'Could not load the topics'));
   }, []);
   useEffect(load, [load]);
 
@@ -74,7 +76,7 @@ export default function OwnerMeetingTopics({ people }: { people: { userId: numbe
     <section className="card p-5">
       <h2 className="text-lg font-extrabold">Topics for meetings</h2>
       <p className="mt-1 text-sm opacity-70">
-        The manager sees these on the meeting form. Each one stays there until a meeting with that person is recorded.
+        For any employee, or everyone. The manager who meets with them sees it on the meeting form until a meeting with that person is recorded.
       </p>
       <form onSubmit={add} className="mt-3 space-y-3">
         <div className="grid gap-3 sm:grid-cols-[1fr_14rem]">

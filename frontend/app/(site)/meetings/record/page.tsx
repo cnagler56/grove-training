@@ -88,10 +88,7 @@ export default function MeetingRecordPage() {
         <p className="text-sm"><b>No one assigned:</b> {record.employees.map((e) => e.name).join(', ')}</p>
       )}
 
-      {isOwner && (
-        <OwnerMeetingTopics people={[...new Map(record.assignments.map((a) => [a.employeeId, { userId: a.employeeId, name: a.employeeName }]))]
-          .map(([, p]) => p).sort((a, b) => a.name.localeCompare(b.name))} />
-      )}
+      {isOwner && <OwnerMeetingTopics />}
 
       {isOwner && record.history.length > 0 && (
         <section className="card p-5">
