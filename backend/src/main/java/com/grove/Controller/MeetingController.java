@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.grove.Domain.User;
+import com.grove.Service.HaircutTimesService.HaircutTimes;
 import com.grove.Service.MeetingService;
 import com.grove.Service.MeetingService.AssignInput;
 import com.grove.Service.MeetingService.AssignmentView;
@@ -60,6 +61,13 @@ public class MeetingController {
 	public ReviewNumbers numbers(@PathVariable Long employeeId,
 			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
 		return meetings.numbers(sessions.requireUser(token), employeeId);
+	}
+
+	/** How long their men's and women's cuts take, next to the time Salon Ultimate books for them. */
+	@GetMapping("/employees/{employeeId}/haircut-times")
+	public HaircutTimes haircutTimes(@PathVariable Long employeeId,
+			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
+		return meetings.haircutTimes(sessions.requireUser(token), employeeId);
 	}
 
 	@PostMapping

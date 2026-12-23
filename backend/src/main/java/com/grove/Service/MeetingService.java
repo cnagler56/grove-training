@@ -86,6 +86,7 @@ public class MeetingService {
 	public record MeetingInput(Long employeeId, LocalDate date, String notes) {}
 
 	private final MeetingAssignmentRepository assignments;
+	private final HaircutTimesService haircuts;
 	private final EmployeeMeetingRepository meetings;
 	private final UserRepository users;
 	private final PushService push;
@@ -94,12 +95,13 @@ public class MeetingService {
 	private final ZoneId zone;
 
 	public MeetingService(MeetingAssignmentRepository assignments, EmployeeMeetingRepository meetings, UserRepository users,
-			PushService push, ReviewNumbersService numbers, PermissionService perms, @Value("${app.time-zone:America/Chicago}") String zone) {
+			PushService push, ReviewNumbersService numbers, HaircutTimesService haircuts, PermissionService perms, @Value("${app.time-zone:America/Chicago}") String zone) {
 		this.assignments = assignments;
 		this.meetings = meetings;
 		this.users = users;
 		this.push = push;
 		this.numbers = numbers;
+		this.haircuts = haircuts;
 		this.perms = perms;
 		this.zone = ZoneId.of(zone);
 	}
@@ -139,6 +141,12 @@ public class MeetingService {
 		List<LocalDate> held = meetings.findByEmployeeIdOrderByDateDescIdDesc(employeeId).stream().map(EmployeeMeeting::getDate).toList();
 		return numbers.compare(users.findById(employeeId).orElseThrow(), held.isEmpty() ? null : held.get(0),
 			held.size() < 2 ? null : held.get(1), a.getFrequency(), today(), perms.has(viewer, Permission.CALL_INS));
+	}
+
+	/** How long their haircuts take next to the time booked for them, for the manager they meet with. */
+	public HaircutTimesService.HaircutTimes haircutTimes(User viewer, Long employeeId) {
+		if (assignmentHeldBy(viewer, employeeId) == null) throw forbidden("You can only see numbers for people you meet with");
+		return haircuts.forStylist(users.findById(employeeId).orElseThrow(), today());
 	}
 
 	public MeetingView add(User viewer, MeetingInput input) {

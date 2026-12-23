@@ -1130,6 +1130,25 @@ export interface ReviewNumbers {
   lines: ReviewLine[];
 }
 
+/** One cut: the real average and the booked time, in minutes; null where Salon Ultimate has none. */
+export interface HaircutCut {
+  label: string;
+  actual: number | null;
+  set: number | null;
+}
+
+/** A stylist's men's and women's cut times next to the time Salon Ultimate books for them. */
+export interface HaircutTimes {
+  /** Matched to a Salon Ultimate name. */
+  linked: boolean;
+  /** The days the averages cover. */
+  from: string;
+  to: string;
+  /** Why there's nothing to show, null when all went well. */
+  problem: string | null;
+  cuts: HaircutCut[];
+}
+
 /** The Meetings page: the people you meet with, who meets with you, and your own meetings. */
 export interface MyMeetings {
   people: MeetingAssignment[];
@@ -1642,6 +1661,7 @@ export const api = {
   meetingTodos: () => send<MeetingAssignment[]>('/api/meetings/to-do'),
   employeeMeetings: (employeeId: number) => send<Meeting[]>(`/api/meetings/employees/${employeeId}`),
   reviewNumbers: (employeeId: number) => send<ReviewNumbers>(`/api/meetings/employees/${employeeId}/numbers`),
+  haircutTimes: (employeeId: number) => send<HaircutTimes>(`/api/meetings/employees/${employeeId}/haircut-times`),
   addMeeting: (employeeId: number, date: string, notes: string) =>
     send<Meeting>('/api/meetings', 'POST', { employeeId, date, notes }),
   updateMeeting: (id: number, date: string, notes: string) => send<Meeting>(`/api/meetings/${id}`, 'PUT', { date, notes }),

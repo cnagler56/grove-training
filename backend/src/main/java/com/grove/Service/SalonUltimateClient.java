@@ -38,6 +38,7 @@ public class SalonUltimateClient {
 	private static final String DAILY_SALES = "Daily Sales Summary";
 	private static final String SERVICE_HISTORY = "Service History By Date";
 	private static final String APPOINTMENT_AUDITS = "Appointment Audits";
+	private static final String SERVICE_EFFICIENCY = "Employee Service Efficiency";
 	private static final String SEPARATE_BY_EMPLOYEE = "ZenithPOSBundleReportsSalesReportsReportServiceseparateByEmployee";
 	private static final String USER_AGENT =
 		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36";
@@ -157,6 +158,45 @@ public class SalonUltimateClient {
 		HttpResponse<String> res = http.send(request, HttpResponse.BodyHandlers.ofString());
 		if (res.statusCode() >= 400) throw new IOException("Salon Ultimate answered " + res.statusCode());
 		return res.body();
+	}
+
+	/**
+	 * The store-level "Employee Service Efficiency" report: each stylist's average minutes per
+	 * service. Like Detailed Service it runs in the store view and needs a sort column.
+	 */
+	public String serviceEfficiency(LocalDate start, LocalDate end) throws IOException, InterruptedException {
+		HttpClient http = signIn();
+		URI storeView = URI.create(baseUrl + "/report?store_id=" + storeId);
+		HttpResponse<Void> opened = http.send(
+			HttpRequest.newBuilder(storeView).timeout(Duration.ofSeconds(30)).header("User-Agent", USER_AGENT).GET().build(),
+			HttpResponse.BodyHandlers.discarding());
+		if (opened.statusCode() >= 400) throw new IOException("Salon Ultimate answered " + opened.statusCode());
+
+		Map<String, String> report = new LinkedHashMap<>();
+		report.put("reportName", SERVICE_EFFICIENCY);
+		report.put("reportSelect", SERVICE_EFFICIENCY);
+		report.put("reportTask", "Report_Emp_Efficiency");
+		report.put("renderedStoreId", storeId);
+		report.put("report[startDate]", start.format(US));
+		report.put("report[endDate]", end.format(US));
+		report.put("report[sortColumn]", "date");
+		report.put("report[isSortAscending]", "0");
+		HttpRequest request = HttpRequest.newBuilder(post("/report", report, 120), (name, value) -> true)
+			.header("Referer", storeView.toString())
+			.build();
+		HttpResponse<String> res = http.send(request, HttpResponse.BodyHandlers.ofString());
+		if (res.statusCode() >= 400) throw new IOException("Salon Ultimate answered " + res.statusCode());
+		return res.body();
+	}
+
+	/** One employee's Services tab: every service with the salon's booked time, plus their own times where set. */
+	public String employeeServices(long employeeId) throws IOException, InterruptedException {
+		return getJson(signIn(), "/api/v2/Maintenance/Employees/Services?employeeId=" + employeeId);
+	}
+
+	/** Every employee, past ones included, as Salon Ultimate lists them. */
+	public String employeeList() throws IOException, InterruptedException {
+		return getJson(signIn(), "/api/v2/Maintenance/Employees?showTerminated=true&MaxCount=2000");
 	}
 
 	/** The store-level "Daily Sales Summary" report: each day's service and retail sales. */
