@@ -64,8 +64,8 @@ export default function GoalsCard({ isOwner }: { isOwner: boolean }) {
   const dayBook = day && booked[day.date]?.problem == null ? booked[day.date] ?? null : null;
   const tomorrow = day && day.date === today ? booked[addDays(today, 1)] ?? null : null;
   const bookedFor = (key: GoalLine['key']) => !dayBook ? undefined
-    : key === 'SALES' ? `Booked ${money(dayBook.projected)}`
-    : key === 'WAXES' ? `Booked ${dayBook.waxes}` : `Booked ${dayBook.treatments}`;
+    : key === 'SALES' ? money(dayBook.projected)
+    : key === 'WAXES' ? String(dayBook.waxes) : String(dayBook.treatments);
 
   return (
     <section className="card overflow-hidden p-0">
@@ -89,14 +89,10 @@ export default function GoalsCard({ isOwner }: { isOwner: boolean }) {
           </div>
           {dayBook && (
             <p className="mt-2 text-sm font-semibold">
-              Booked in the appointment book: {dayBook.guests} {dayBook.guests === 1 ? 'guest' : 'guests'},{' '}
-              {money(dayBook.projected)} projected.
+              {dayBook.guests} {dayBook.guests === 1 ? 'guest' : 'guests'} on the appointment book.
             </p>
           )}
           {day.date === today && <MissedBefore list={missers.filter((m) => m.date === today)} onAccent />}
-          <p className="mt-1 text-xs opacity-80">
-            Based on {count(day.hours)} {day.scheduled ? 'scheduled' : 'usual'} stylist {day.hours === 1 ? 'hour' : 'hours'} that day, so busier days carry more.
-          </p>
         </div>
       ) : (
         <div className="bg-[var(--accent)] px-5 py-4 text-[var(--accent-ink)]">
@@ -152,7 +148,12 @@ function DayTile({ label, value, met, booked }: { label: string; value: string; 
     <div className="rounded-lg bg-[var(--surface)] px-3 py-2 text-[var(--foreground)]">
       <div className="text-[11px] font-semibold uppercase leading-tight tracking-wide opacity-60">{label}</div>
       <div className="mt-0.5 text-2xl font-extrabold tabular-nums">{met ? 'Met' : value}</div>
-      {booked && <div className="text-xs font-semibold tabular-nums text-[var(--accent-strong)]">{booked}</div>}
+      {booked && (
+        <div className="mt-1 border-t border-[var(--border)] pt-1">
+          <div className="text-[11px] font-semibold uppercase leading-tight tracking-wide opacity-60">Booked</div>
+          <div className="text-base font-extrabold tabular-nums text-[var(--accent-strong)]">{booked}</div>
+        </div>
+      )}
     </div>
   );
 }
