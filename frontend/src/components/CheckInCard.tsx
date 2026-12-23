@@ -22,7 +22,7 @@ const pct = (part: number | null | undefined, whole: number | null | undefined) 
 const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 
 /**
- * Home: how many of each day's clients checked in at the iVision kiosk, this month and last,
+ * Loyalty page: how many of each day's clients checked in at the iVision kiosk, this month and last,
  * and coupons redeemed over the last 30 days. Check-ins are pulled with the day's sales,
  * 30 minutes after closing.
  */
