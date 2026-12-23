@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Collection;
@@ -29,6 +30,8 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.grove.Domain.MissedAppointment;
+import com.grove.Domain.MissedAppointment.Kind;
 import com.grove.Domain.Role;
 import com.grove.Repository.AppSettingRepository;
 import com.grove.Repository.MissedAppointmentRepository;
@@ -92,11 +95,13 @@ class MissedAppointmentsTests {
 			.andExpect(jsonPath("$.noShowValue").value(100))
 			// Two cancellations in time to count; one a week ahead doesn't.
 			.andExpect(jsonPath("$.lateCancels").value(2))
-			// Pat missed twice, so comes first.
+			// Newest miss first: Pat cancelled at 3 PM today, Kim at 9 AM.
 			.andExpect(jsonPath("$.clients[0].name").value("Pat Lee"))
 			.andExpect(jsonPath("$.clients[0].noShows").value(1))
 			.andExpect(jsonPath("$.clients[0].lateCancels").value(1))
 			.andExpect(jsonPath("$.clients[0].visits.length()").value(2))
+			.andExpect(jsonPath("$.clients[1].name").value("Kim Fox"))
+			.andExpect(jsonPath("$.stylists[*].name").value(org.hamcrest.Matchers.contains("Ava Stone", "Bo Hart")))
 			// A cut and color cancelled together count as one visit.
 			.andExpect(jsonPath("$.clients[0].visits[0].kind").value("LATE_CANCEL"))
 			.andExpect(jsonPath("$.clients[0].visits[0].services").value("Cut, Color"))
@@ -131,6 +136,18 @@ class MissedAppointmentsTests {
 	}
 
 	@Test
+	void cancellationsSavedUnderTheOldDayCutoffNoLongerCount() throws Exception {
+		Cookie owner = signUp("owner@grove.test", "Owner", "Person");
+		missed.save(new MissedAppointment(Kind.LATE_CANCEL, 601L, "Jo Wren", today, LocalTime.NOON, "Ava Stone", "Cut", null,
+			today.atTime(2, 0), 600, false));
+		missed.save(new MissedAppointment(Kind.LATE_CANCEL, 602L, "Max Reed", today, LocalTime.NOON, "Ava Stone", "Cut", null,
+			today.atTime(10, 0), 120, false));
+		mvc.perform(get("/api/missed").cookie(owner)).andExpect(status().isOk())
+			.andExpect(jsonPath("$.lateCancels").value(1))
+			.andExpect(jsonPath("$.clients[*].name").value(org.hamcrest.Matchers.contains("Max Reed")));
+	}
+
+	@Test
 	void theOwnerDecidesWhoSeesIt() throws Exception {
 		Cookie owner = signUp("owner@grove.test", "Owner", "Person");
 		Cookie ava = signUp("ava@grove.test", "Ava", "Stone");
@@ -153,6 +170,8 @@ class MissedAppointmentsTests {
 			+ row(t, 501, "Pat Lee", "03:00 PM-03:30 PM", 10, "Cut", "Canceled on " + t + " 1:00 PM By: WEBAPPT, ID:1")
 			+ row(t, 501, "Pat Lee", "03:30 PM-04:30 PM", 10, "Color", "Canceled on " + t + " 1:00 PM By: WEBAPPT, ID:2")
 			+ row(today.plusDays(5).format(US), 502, "Sam Ray", "10:00 AM-10:30 AM", 11, "Cut", "Canceled on " + t + " 9:00 AM By: 70, ID:3")
+			// Five hours' notice: too early to count.
+			+ row(t, 505, "Lee Moss", "06:00 PM-06:30 PM", 10, "Cut", "Canceled on " + t + " 1:00 PM By: 70, ID:5")
 			+ row(t, 504, "Kim Fox", "09:00 AM-09:30 AM", 11, "Cut", "Canceled on " + t + " 9:15 AM By: 70, ID:4")
 			+ "</table>";
 	}

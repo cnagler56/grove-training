@@ -20,7 +20,7 @@ import jakarta.persistence.Table;
 
 /**
  * One visit a client missed, from Salon Ultimate: a no-show (marked on the appointment
- * book) or a cancellation made less than a day before the appointment (from the
+ * book) or a cancellation made less than 4 hours before the appointment (from the
  * Appointment Audits report). One row per visit, however many services it had.
  */
 @Entity

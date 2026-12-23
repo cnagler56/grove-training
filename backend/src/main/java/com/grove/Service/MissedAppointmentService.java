@@ -52,7 +52,8 @@ public class MissedAppointmentService {
 
 	private static final Logger log = LoggerFactory.getLogger(MissedAppointmentService.class);
 	/** A cancellation with less notice than this counts as last minute. */
-	public static final int LATE_MINUTES = 24 * 60;
+	/** Under 4 hours' notice (the owner's choice); earlier cancellations don't matter. */
+	public static final int LATE_MINUTES = 4 * 60;
 	/** How far back the background fill goes. */
 	static final int BACKFILL_DAYS = 180;
 	/** Days pulled per backfill step (one appointment book each). */
@@ -115,23 +116,26 @@ public class MissedAppointmentService {
 		if (days < 7 || days > 366) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Pick between 7 and 366 days");
 		LocalDate today = LocalDate.now(zone);
 		LocalDate from = today.minusDays(days - 1L);
-		List<MissedAppointment> rows = missed.findByApptDateBetween(from, today);
+		List<MissedAppointment> rows = missed.findByApptDateBetween(from, today).stream().filter(MissedAppointmentService::counts).toList();
 
 		Map<Long, List<MissedAppointment>> byClient = new LinkedHashMap<>();
 		for (MissedAppointment m : rows) byClient.computeIfAbsent(m.getClientId(), k -> new ArrayList<>()).add(m);
 		Comparator<MissedAppointment> newestFirst = Comparator.comparing(MissedAppointment::getApptDate)
 			.thenComparing(MissedAppointment::getApptTime, Comparator.nullsFirst(Comparator.naturalOrder())).reversed();
+		// Whoever missed most recently comes first.
+		List<List<MissedAppointment>> byNewest = new ArrayList<>();
+		for (List<MissedAppointment> list : byClient.values()) {
+			List<MissedAppointment> sorted = new ArrayList<>(list);
+			sorted.sort(newestFirst);
+			byNewest.add(sorted);
+		}
+		byNewest.sort(Comparator.comparing((List<MissedAppointment> l) -> l.get(0), newestFirst));
 		List<MissedClient> clients = new ArrayList<>();
-		for (var e : byClient.entrySet()) {
-			List<MissedAppointment> list = new ArrayList<>(e.getValue());
-			list.sort(newestFirst);
+		for (List<MissedAppointment> list : byNewest) {
 			int ns = (int) list.stream().filter(m -> m.getKind() == Kind.NO_SHOW).count();
-			clients.add(new MissedClient(e.getKey(), list.get(0).getClientName(), ns, list.size() - ns,
+			clients.add(new MissedClient(list.get(0).getClientId(), list.get(0).getClientName(), ns, list.size() - ns,
 				list.get(0).getApptDate(), list.stream().map(MissedAppointmentService::visit).toList()));
 		}
-		clients.sort(Comparator.comparingInt((MissedClient c) -> c.noShows() + c.lateCancels()).reversed()
-			.thenComparing(Comparator.comparingInt(MissedClient::noShows).reversed())
-			.thenComparing(MissedClient::lastMissed, Comparator.reverseOrder()));
 
 		Map<String, int[]> counts = new HashMap<>();
 		Map<String, BigDecimal> lost = new HashMap<>();
@@ -152,8 +156,9 @@ public class MissedAppointmentService {
 		}
 		List<MissedStylist> stylists = new ArrayList<>();
 		counts.forEach((name, c) -> stylists.add(new MissedStylist(name, c[0], c[1], lost.getOrDefault(name, BigDecimal.ZERO))));
-		stylists.sort(Comparator.comparingInt((MissedStylist s) -> s.noShows() + s.lateCancels()).reversed()
-			.thenComparing(MissedStylist::name));
+		// By name, with appointments that had no stylist at the end.
+		stylists.sort(Comparator.comparing((MissedStylist s) -> s.name().equals("Not named"))
+			.thenComparing(MissedStylist::name, String.CASE_INSENSITIVE_ORDER));
 
 		String oldest = setting(OLDEST_KEY);
 		String refreshedAt = setting(REFRESHED_AT_KEY);
@@ -216,6 +221,7 @@ public class MissedAppointmentService {
 		open.forEach(v -> ids.add(v.clientId()));
 		Map<Long, int[]> history = new HashMap<>();
 		for (MissedAppointment m : missed.findByClientIdInAndApptDateBetween(ids, today.minusDays(BACKFILL_DAYS), today)) {
+			if (!counts(m)) continue;
 			history.computeIfAbsent(m.getClientId(), k -> new int[2])[m.getKind() == Kind.NO_SHOW ? 0 : 1]++;
 		}
 		List<BookedSoon> out = new ArrayList<>();
@@ -249,6 +255,14 @@ public class MissedAppointmentService {
 	}
 
 	/** Pull the days since the last refresh (at least the last three) again. Returns the problem, or null. */
+	/**
+	 * Rows saved when the cutoff was a day still hold cancellations with more notice than
+	 * {@link #LATE_MINUTES}; those are left out until the pulls replace them.
+	 */
+	private static boolean counts(MissedAppointment m) {
+		return m.getKind() == Kind.NO_SHOW || m.getNoticeMinutes() == null || m.getNoticeMinutes() < LATE_MINUTES;
+	}
+
 	public synchronized String refresh() {
 		if (!salonUltimate.isConfigured()) return "Salon Ultimate sign-in isn't set up on the server.";
 		LocalDate today = LocalDate.now(zone);

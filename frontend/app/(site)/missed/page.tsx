@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, type MissedClient, type MissedView, type MissedVisit } from '@/src/lib/api';
 import { formatDate, formatDateTime, money } from '@/src/lib/format';
 
 const RANGES = [30, 90, 180];
-/** Clients shown before "Show everyone". */
-const FIRST_CLIENTS = 40;
+/** Clients on each page of the list. */
+const PAGE_SIZE = 25;
+type Kind = 'ALL' | MissedVisit['kind'];
 
 const weekday = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short' });
 
@@ -84,7 +85,7 @@ function ClientRow({ c }: { c: MissedClient }) {
 }
 
 /**
- * Numbers menu, for roles given "See missed appointments" on the Settings page: clients who don't show up or cancel less than a day
+ * Numbers menu, for roles given "See missed appointments" on the Settings page: clients who don't show up or cancel less than 4 hours
  * before, from Salon Ultimate's appointment book and Appointment Audits report.
  */
 export default function MissedPage() {
@@ -93,7 +94,9 @@ export default function MissedPage() {
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [repeatOnly, setRepeatOnly] = useState(true);
-  const [showAll, setShowAll] = useState(false);
+  const [kind, setKind] = useState<Kind>('ALL');
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(0);
 
   useEffect(() => {
     let live = true;
@@ -101,10 +104,29 @@ export default function MissedPage() {
     return () => { live = false; };
   }, [days]);
 
+  // Newest miss first, from the server. Picking only no-shows or late cancels keeps just those visits, and the counts follow.
   const clients = useMemo(() => {
-    const list = data?.clients ?? [];
-    return repeatOnly ? list.filter((c) => c.noShows + c.lateCancels >= 2) : list;
-  }, [data, repeatOnly]);
+    const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return (data?.clients ?? [])
+      .filter((c) => words.every((w) => c.name.toLowerCase().includes(w)))
+      .map((c) => {
+        if (kind === 'ALL') return c;
+        const visits = c.visits.filter((v) => v.kind === kind);
+        return visits.length === 0 ? null : {
+          ...c, visits, lastMissed: visits[0].date,
+          noShows: kind === 'NO_SHOW' ? visits.length : 0, lateCancels: kind === 'LATE_CANCEL' ? visits.length : 0,
+        };
+      })
+      .filter((c): c is MissedClient => c !== null && (!repeatOnly || c.noShows + c.lateCancels >= 2))
+      .sort((a, b) => (a.lastMissed < b.lastMissed ? 1 : a.lastMissed > b.lastMissed ? -1 : 0));
+  }, [data, repeatOnly, kind, search]);
+  const pages = Math.max(1, Math.ceil(clients.length / PAGE_SIZE));
+  const onPage = Math.min(page, pages - 1);
+  const listRef = useRef<HTMLUListElement>(null);
+  function goTo(p: number) {
+    setPage(p);
+    listRef.current?.scrollTo({ top: 0 });
+  }
 
   async function refresh() {
     setRefreshing(true);
@@ -119,7 +141,7 @@ export default function MissedPage() {
   }
 
   const stillFilling = data?.coveredFrom != null && data.coveredFrom > data.from;
-  const shown = showAll ? clients : clients.slice(0, FIRST_CLIENTS);
+  const shown = clients.slice(onPage * PAGE_SIZE, (onPage + 1) * PAGE_SIZE);
 
   return (
     <div className="max-w-3xl space-y-4">
@@ -128,7 +150,7 @@ export default function MissedPage() {
         <div className="flex flex-wrap gap-2">
           {RANGES.map((r) => (
             <button key={r} type="button" aria-pressed={days === r}
-              className={days === r ? 'btn' : 'btn-ghost'} onClick={() => { setDays(r); setShowAll(false); }}>
+              className={days === r ? 'btn' : 'btn-ghost'} onClick={() => { setDays(r); setPage(0); }}>
               {r} days
             </button>
           ))}
@@ -151,7 +173,7 @@ export default function MissedPage() {
             </div>
             <div className="card figure-tile px-4 pb-3">
               <div className="figure-value tabular-nums">{data.lateCancels}</div>
-              <div className="figure-label">Cancelled under 24 hrs</div>
+              <div className="figure-label">Cancelled under 4 hrs</div>
             </div>
             <div className="card figure-tile px-4 pb-3">
               <div className="figure-value tabular-nums">{money(data.noShowValue)}</div>
@@ -185,28 +207,49 @@ export default function MissedPage() {
             </section>
           )}
 
-          <section className="card space-y-2 p-5">
+          <section className="card space-y-3 p-5">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="text-lg font-extrabold">Clients</h2>
-              <label className="flex items-center gap-2 text-xs">
-                <input type="checkbox" checked={repeatOnly} onChange={(e) => { setRepeatOnly(e.target.checked); setShowAll(false); }} />
-                Only clients who missed more than once
-              </label>
+              <span className="text-xs opacity-60">Most recent miss first</span>
             </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input type="search" className="input min-w-0 flex-1 basis-48" placeholder="Search for a client"
+                aria-label="Search for a client" value={search} onChange={(e) => { setSearch(e.target.value); setPage(0); }} />
+              <select className="input w-auto" aria-label="Show" value={kind}
+                onChange={(e) => { setKind(e.target.value as Kind); setPage(0); }}>
+                <option value="ALL">No-shows and late cancels</option>
+                <option value="NO_SHOW">No-shows only</option>
+                <option value="LATE_CANCEL">Late cancels only</option>
+              </select>
+            </div>
+            <label className="flex items-center gap-2 text-xs">
+              <input type="checkbox" checked={repeatOnly} onChange={(e) => { setRepeatOnly(e.target.checked); setPage(0); }} />
+              Only clients who missed more than once
+            </label>
             {clients.length === 0 ? (
               <p className="text-sm opacity-70">
-                {data.clients.length === 0 ? 'No missed appointments in this range yet.' : 'Nobody missed more than once in this range.'}
+                {data.clients.length === 0 ? 'No missed appointments in this range yet.'
+                  : search.trim() ? 'No clients match that search.'
+                  : repeatOnly ? 'Nobody missed more than once in this range.' : 'None in this range.'}
               </p>
             ) : (
               <>
-                <ul className="divide-y divide-[var(--rule)] text-sm">
+                <ul ref={listRef} className="max-h-[28rem] divide-y divide-[var(--rule)] overflow-y-auto border-y border-[var(--rule)] pr-1 text-sm">
                   {shown.map((c) => <ClientRow key={c.clientId} c={c} />)}
                 </ul>
-                {clients.length > shown.length && (
-                  <button type="button" className="btn-ghost" onClick={() => setShowAll(true)}>
-                    Show all {clients.length}
-                  </button>
-                )}
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="opacity-70">
+                    {clients.length <= PAGE_SIZE ? `${clients.length} ${clients.length === 1 ? 'client' : 'clients'}`
+                      : `${onPage * PAGE_SIZE + 1} to ${onPage * PAGE_SIZE + shown.length} of ${clients.length} clients`}
+                  </span>
+                  {pages > 1 && (
+                    <span className="flex items-center gap-2">
+                      <button type="button" className="btn-ghost px-3 py-1.5" disabled={onPage === 0} onClick={() => goTo(onPage - 1)}>Newer</button>
+                      <span className="tabular-nums">Page {onPage + 1} of {pages}</span>
+                      <button type="button" className="btn-ghost px-3 py-1.5" disabled={onPage >= pages - 1} onClick={() => goTo(onPage + 1)}>Older</button>
+                    </span>
+                  )}
+                </div>
               </>
             )}
           </section>
@@ -247,7 +290,7 @@ export default function MissedPage() {
             {data.coveredFrom == null && <p>The first pull from Salon Ultimate runs within 15 minutes.</p>}
             <p>
               No-shows are what&apos;s marked on the appointment book. Late cancels are cancellations made less than
-              24 hours before the appointment, from the Appointment Audits report.
+              4 hours before the appointment, from the Appointment Audits report.
               {data.refreshedAt && <> Last pulled {formatDateTime(data.refreshedAt)}.</>}
             </p>
             <button type="button" className="btn-ghost mt-1" disabled={refreshing} onClick={refresh}>

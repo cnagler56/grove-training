@@ -1277,7 +1277,7 @@ export interface BookedSoon {
   lateCancels: number;
 }
 
-/** One missed visit: a no-show, or a cancellation less than a day before. */
+/** One missed visit: a no-show, or a cancellation less than 4 hours before. */
 export interface MissedVisit {
   kind: 'NO_SHOW' | 'LATE_CANCEL';
   date: string;
