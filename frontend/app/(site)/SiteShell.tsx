@@ -119,11 +119,13 @@ function Header() {
     ] },
     { label: 'People', items: [
       ...page(manages, '/admin/team', 'Team'),
-      ...page(isStaff, '/meetings', 'Meetings'),
-      ...page(assignsMeetings(role), '/meetings/record', 'Meeting record'),
       ...page(isOwner, '/admin/applicants', 'Applicants', newApplicants),
       ...page(manages, '/admin/models', 'Models'),
       ...page(manages, '/admin/contacts', 'Contacts'),
+    ] },
+    { label: 'Meetings', items: [
+      ...page(isStaff, '/meetings', 'Meetings'),
+      ...page(assignsMeetings(role), '/meetings/record', 'Meeting record'),
     ] },
     { label: 'Settings', items: [
       ...page(isOwner, '/admin/settings', 'Settings'),
