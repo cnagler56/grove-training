@@ -1685,8 +1685,9 @@ export const api = {
   employeeMeetings: (employeeId: number) => send<Meeting[]>(`/api/meetings/employees/${employeeId}`),
   reviewNumbers: (employeeId: number) => send<ReviewNumbers>(`/api/meetings/employees/${employeeId}/numbers`),
   haircutTimes: (employeeId: number) => send<HaircutTimes>(`/api/meetings/employees/${employeeId}/haircut-times`),
-  addMeeting: (employeeId: number, date: string, notes: string) =>
-    send<Meeting>('/api/meetings', 'POST', { employeeId, date, notes }),
+  /** topicIds: the owner's topics checked off in this meeting. */
+  addMeeting: (employeeId: number, date: string, notes: string, topicIds: number[] = []) =>
+    send<Meeting>('/api/meetings', 'POST', { employeeId, date, notes, topicIds }),
   updateMeeting: (id: number, date: string, notes: string) => send<Meeting>(`/api/meetings/${id}`, 'PUT', { date, notes }),
   deleteMeeting: (id: number) => send<void>(`/api/meetings/${id}`, 'DELETE'),
   meetingRecord: () => send<MeetingRecord>('/api/meetings/record'),

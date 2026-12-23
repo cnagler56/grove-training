@@ -118,22 +118,41 @@ export default function OwnerMeetingTopics() {
   );
 }
 
-/** On the manager's meeting form: what the owner wants brought up with this person. Nothing shows when there's nothing. */
-export function TopicsToDiscuss({ employeeId }: { employeeId: number }) {
-  const [topics, setTopics] = useState<PendingTopic[] | null>(null);
-
-  useEffect(() => {
-    api.meetingTopicsFor(employeeId).then(setTopics).catch(() => setTopics([]));
-  }, [employeeId]);
-
-  if (!topics || topics.length === 0) return null;
+/**
+ * On the manager's meeting form: what the owner wants brought up with this person. Checking one
+ * takes it off the list and adds it to the notes; it's marked covered when the meeting is saved.
+ * Nothing shows when there's nothing left.
+ */
+export function TopicsToDiscuss({ topics, onCheck }: { topics: PendingTopic[]; onCheck: (t: PendingTopic) => void }) {
+  if (topics.length === 0) return null;
   return (
     <section className="rounded-xl border-2 border-[var(--accent)] p-4 text-sm">
       <h3 className="font-extrabold">Topics to discuss</h3>
-      <p className="mt-1 text-xs opacity-60">From the owner. They come off this list once you save this meeting.</p>
-      <ul className="mt-2 list-disc space-y-1 pl-5">
-        {topics.map((t) => <li key={t.id} className="break-words font-semibold">{t.text}</li>)}
+      <p className="mt-1 text-xs opacity-60">
+        From the owner. Check one off once you&apos;ve talked about it: it goes into your notes. Ones you don&apos;t check stay for the next meeting.
+      </p>
+      <ul className="mt-2 space-y-1">
+        {topics.map((t) => (
+          <li key={t.id}>
+            <label className="flex cursor-pointer items-start gap-2 py-1">
+              <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--accent)]" checked={false} onChange={() => onCheck(t)} />
+              <span className="min-w-0 break-words font-semibold">{t.text}</span>
+            </label>
+          </li>
+        ))}
       </ul>
     </section>
   );
+}
+
+/** The owner's topics still waiting for this person; empty while loading or if they can't load. */
+export function usePendingTopics(employeeId: number | null) {
+  const [topics, setTopics] = useState<PendingTopic[]>([]);
+  useEffect(() => {
+    if (!employeeId) return;
+    let live = true;
+    api.meetingTopicsFor(employeeId).then((t) => { if (live) setTopics(t); }).catch(() => { if (live) setTopics([]); });
+    return () => { live = false; setTopics([]); };
+  }, [employeeId]);
+  return topics;
 }

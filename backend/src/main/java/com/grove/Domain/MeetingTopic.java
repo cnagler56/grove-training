@@ -11,7 +11,7 @@ import jakarta.persistence.Table;
 
 /**
  * Something an owner wants brought up in employee meetings: with one employee, or with everyone.
- * It shows on the manager's meeting form until a meeting with that employee is recorded after it was added.
+ * It shows on the manager's meeting form until they check it off in a meeting with that employee.
  */
 @Entity
 @Table(name = "meeting_topics")

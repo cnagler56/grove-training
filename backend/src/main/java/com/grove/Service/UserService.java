@@ -74,6 +74,7 @@ public class UserService {
 	private final CallInRepository callInRepo;
 	private final MeetingAssignmentRepository meetingAssignmentRepo;
 	private final com.grove.Repository.MeetingTopicRepository meetingTopicRepo;
+	private final com.grove.Repository.MeetingTopicDoneRepository meetingTopicDoneRepo;
 	private final EmployeeMeetingRepository meetingRepo;
 	private final PasswordEncoder passwordEncoder;
 	private final String signupCode;
@@ -87,7 +88,7 @@ public class UserService {
 			PushSubscriptionRepository pushRepo, TodoAssignmentRepository todoRepo, ContestEntryRepository contestEntryRepo,
 			UserNotificationRepository notificationRepo, ManagerOnDutyRepository modRepo, CallInRepository callInRepo,
 			MeetingAssignmentRepository meetingAssignmentRepo, EmployeeMeetingRepository meetingRepo,
-			com.grove.Repository.MeetingTopicRepository meetingTopicRepo,
+			com.grove.Repository.MeetingTopicRepository meetingTopicRepo, com.grove.Repository.MeetingTopicDoneRepository meetingTopicDoneRepo,
 			PasswordEncoder passwordEncoder,
 			@Value("${app.signup-code:}") String signupCode,
 			@Value("${app.admin-emails:}") String adminEmails) {
@@ -109,6 +110,7 @@ public class UserService {
 		this.callInRepo = callInRepo;
 		this.meetingAssignmentRepo = meetingAssignmentRepo;
 		this.meetingTopicRepo = meetingTopicRepo;
+		this.meetingTopicDoneRepo = meetingTopicDoneRepo;
 		this.meetingRepo = meetingRepo;
 		this.passwordEncoder = passwordEncoder;
 		this.signupCode = signupCode.trim();
@@ -287,6 +289,7 @@ public class UserService {
 		meetingRepo.deleteByEmployeeId(user.getUserId());
 		meetingAssignmentRepo.deleteByEmployeeId(user.getUserId());
 		meetingTopicRepo.deleteByEmployeeId(user.getUserId());
+		meetingTopicDoneRepo.deleteByEmployeeId(user.getUserId());
 		userRepo.delete(user);
 	}
 

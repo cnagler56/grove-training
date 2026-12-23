@@ -3,12 +3,12 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { api, type MeetingAssignment, type MyMeetings } from '@/src/lib/api';
+import { api, type MeetingAssignment, type MyMeetings, type PendingTopic } from '@/src/lib/api';
 import MeetingDue, { MeetingRhythm } from '@/src/components/MeetingDue';
 import MeetingFields from '@/src/components/MeetingFields';
 import ReviewNumbers from '@/src/components/ReviewNumbers';
 import HaircutTimes from '@/src/components/HaircutTimes';
-import { TopicsToDiscuss } from '@/src/components/MeetingTopics';
+import { TopicsToDiscuss, usePendingTopics } from '@/src/components/MeetingTopics';
 import MeetingList, { EmployeeMeetings } from '@/src/components/MeetingList';
 import { formatDate } from '@/src/lib/format';
 import { useUnsavedChangesGuard } from '@/src/lib/leaveGuard';
@@ -158,6 +158,20 @@ function RecordForm({ people, employeeId, onEmployee, onSaved }: {
     title: 'Leave without saving?', message: "The meeting you're writing up hasn't been saved.",
   });
   const employee = people.find((p) => p.employeeId === employeeId);
+  const pending = usePendingTopics(employee?.employeeId ?? null);
+  // Topics checked off for this person; they leave the list and go into the notes.
+  const [checked, setChecked] = useState<number[]>([]);
+  const [checkedFor, setCheckedFor] = useState<number | null>(null);
+  if (checkedFor !== (employee?.employeeId ?? null)) {
+    setCheckedFor(employee?.employeeId ?? null);
+    setChecked([]);
+  }
+
+  function checkOff(t: PendingTopic) {
+    setChecked((c) => [...c, t.id]);
+    const line = `Discussed: ${t.text}`;
+    setNotes((n) => (n.trim() ? `${n.trimEnd()}\n${line}` : line));
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -166,7 +180,7 @@ function RecordForm({ people, employeeId, onEmployee, onSaved }: {
     setError(null);
     setNotice(null);
     try {
-      const saved = await api.addMeeting(employee.employeeId, date, notes);
+      const saved = await api.addMeeting(employee.employeeId, date, notes, checked);
       setNotice(`Saved. ${saved.employeeName} can see the notes now.`);
       onEmployee(null);
       setDate(todayIso());
@@ -190,7 +204,7 @@ function RecordForm({ people, employeeId, onEmployee, onSaved }: {
           {people.map((p) => <option key={p.employeeId} value={p.employeeId}>{p.employeeName}</option>)}
         </select>
       </label>
-      {employee && <TopicsToDiscuss key={`topics-${employee.employeeId}`} employeeId={employee.employeeId} />}
+      {employee && <TopicsToDiscuss topics={pending.filter((t) => !checked.includes(t.id))} onCheck={checkOff} />}
       {employee && <ReviewNumbers key={employee.employeeId} employeeId={employee.employeeId} employeeName={employee.employeeName} />}
       {employee && <HaircutTimes key={`cuts-${employee.employeeId}`} employeeId={employee.employeeId} employeeName={employee.employeeName} />}
       <MeetingFields employeeName={employee?.employeeName ?? ''} date={date} notes={notes} onDate={setDate} onNotes={setNotes} />

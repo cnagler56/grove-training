@@ -48,6 +48,7 @@ import com.grove.Repository.CallInRepository;
 import com.grove.Repository.EmployeeMeetingRepository;
 import com.grove.Repository.MeetingAssignmentRepository;
 import com.grove.Repository.MeetingTopicRepository;
+import com.grove.Repository.MeetingTopicDoneRepository;
 import com.grove.Repository.UserNotificationRepository;
 import com.grove.Repository.UserRepository;
 import com.grove.Repository.UserSessionRepository;
@@ -73,6 +74,7 @@ class MeetingTests {
 	@Autowired StatsService statsService;
 	@Autowired CallInRepository callIns;
 	@Autowired MeetingTopicRepository topics;
+	@Autowired MeetingTopicDoneRepository topicsDone;
 	@Autowired MeetingService service;
 	@MockBean JavaMailSender mailSender;
 
@@ -503,7 +505,7 @@ class MeetingTests {
 	}
 
 	@Test
-	void topicsShowOnTheManagersFormUntilAMeetingIsRecorded() throws Exception {
+	void topicsShowOnTheManagersFormUntilCheckedOff() throws Exception {
 		assign(owner, maxId, "MONTHLY", null, avaId, raeId).andExpect(status().isCreated());
 		addTopic(owner, "New booking rules", null).andExpect(status().isCreated());
 		addTopic(owner, "Running late on color", avaId).andExpect(status().isCreated());
@@ -520,8 +522,17 @@ class MeetingTests {
 			.andExpect(jsonPath("$.topics[0].employeeName").value("Ava Stone"))
 			.andExpect(jsonPath("$.topics[1].waitingWith").value(contains("Ava Stone", "Gia Ray", "Max Hart", "Mia Lane", "Rae Cole")));
 
-		record(max, avaId, today, NOTES).andExpect(status().isCreated());
+		long everyoneTopic = ((Number) JsonPath.read(topicsFor(max, raeId).andReturn().getResponse().getContentAsString(), "$[0].id")).longValue();
+		long avaTopic = ((Number) JsonPath.read(topicsFor(max, avaId).andReturn().getResponse().getContentAsString(), "$[1].id")).longValue();
+
+		// A meeting without checking anything off leaves them for next time.
+		record(max, raeId, today.minusDays(1), NOTES).andExpect(status().isCreated());
+		topicsFor(max, raeId).andExpect(jsonPath("$[*].text").value(contains("New booking rules")));
+		// Checking them off clears them for that person only; another person's topic id is ignored.
+		recordWithTopics(max, avaId, today, NOTES, everyoneTopic, avaTopic).andExpect(status().isCreated());
 		topicsFor(max, avaId).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+		topicsFor(max, raeId).andExpect(jsonPath("$[*].text").value(contains("New booking rules")));
+		recordWithTopics(max, raeId, today, NOTES, avaTopic).andExpect(status().isCreated());
 		topicsFor(max, raeId).andExpect(jsonPath("$[*].text").value(contains("New booking rules")));
 		mvc.perform(get("/api/meetings/topics").cookie(owner))
 			.andExpect(jsonPath("$.topics[0].waitingWith").isEmpty())
@@ -533,6 +544,8 @@ class MeetingTests {
 		// One added after her meeting waits for the next one.
 		addTopic(owner, "Holiday hours", null).andExpect(status().isCreated());
 		topicsFor(max, avaId).andExpect(jsonPath("$[*].text").value(contains("Holiday hours")));
+		// Removing a topic takes its check-offs with it.
+		mvc.perform(delete("/api/meetings/topics/" + everyoneTopic).cookie(owner)).andExpect(status().isNoContent());
 	}
 
 	// ---- Helpers -------------------------------------------------------------
@@ -540,6 +553,12 @@ class MeetingTests {
 	private ResultActions addTopic(Cookie who, String text, Long employeeId) throws Exception {
 		return mvc.perform(post("/api/meetings/topics").cookie(who).contentType(MediaType.APPLICATION_JSON)
 			.content("{\"text\":\"" + text + "\",\"employeeId\":" + employeeId + "}"));
+	}
+
+	private ResultActions recordWithTopics(Cookie who, long employeeId, LocalDate date, String notes, long... topicIds) throws Exception {
+		return mvc.perform(post("/api/meetings").cookie(who).contentType(MediaType.APPLICATION_JSON)
+			.content("{\"employeeId\":" + employeeId + ",\"date\":" + json(date) + ",\"notes\":\"" + notes + "\",\"topicIds\":["
+				+ Arrays.stream(topicIds).mapToObj(String::valueOf).collect(Collectors.joining(",")) + "]}"));
 	}
 
 	private ResultActions topicsFor(Cookie who, long employeeId) throws Exception {
@@ -611,6 +630,7 @@ class MeetingTests {
 	}
 
 	private void clear() {
+		topicsDone.deleteAll();
 		topics.deleteAll();
 		stats.deleteAll();
 		callIns.deleteAll();
