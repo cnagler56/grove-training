@@ -62,6 +62,7 @@ export default function HaircutTimes({ employeeId, employeeName }: { employeeId:
               ))}
             </tbody>
           </table>
+          {data.setProblem && <p className="mt-2 text-xs text-[var(--danger)]">{data.setProblem}</p>}
           <p className="mt-2 text-xs opacity-60">
             Average time comes from Salon Ultimate&apos;s Employee Service Efficiency report. Set time is what Salon Ultimate
             books for {employeeName}, from the Services tab of their employee record, where you can change it.

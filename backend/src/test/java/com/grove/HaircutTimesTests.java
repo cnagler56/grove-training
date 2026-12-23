@@ -147,10 +147,13 @@ class HaircutTimesTests {
 	@Test
 	void anUnmatchedAccountOrAFailedPullSaysSo() throws Exception {
 		times(max, cyId).andExpect(jsonPath("$.linked").value(false)).andExpect(jsonPath("$.cuts").isEmpty());
+		// Set times failing still shows the averages, and says why the set times are blank.
 		when(salonUltimate.employeeServices(anyLong())).thenThrow(new java.io.IOException("Salon Ultimate answered 500"));
 		times(max, avaId).andExpect(status().isOk())
-			.andExpect(jsonPath("$.problem").value(org.hamcrest.Matchers.containsString("Try again")))
-			.andExpect(jsonPath("$.cuts").isEmpty());
+			.andExpect(jsonPath("$.problem").value(nullValue()))
+			.andExpect(jsonPath("$.cuts[*].actual").value(contains(22, 31)))
+			.andExpect(jsonPath("$.cuts[0].set").value(nullValue()))
+			.andExpect(jsonPath("$.setProblem").value(org.hamcrest.Matchers.containsString("answered 500")));
 	}
 
 	private ResultActions times(Cookie who, long employeeId) throws Exception {

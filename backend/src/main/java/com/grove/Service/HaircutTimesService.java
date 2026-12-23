@@ -37,8 +37,9 @@ public class HaircutTimesService {
 	/**
 	 * {@code linked}: their account is matched to a Salon Ultimate name. {@code from}..{@code to}: the days
 	 * the averages cover. {@code problem}: why there's nothing to show, null when all went well.
+	 * {@code setProblem}: why the set times are missing when the averages came through.
 	 */
-	public record HaircutTimes(boolean linked, LocalDate from, LocalDate to, String problem, List<Cut> cuts) {}
+	public record HaircutTimes(boolean linked, LocalDate from, LocalDate to, String problem, List<Cut> cuts, String setProblem) {}
 
 	/** Long enough for a stylist to have done a fair number of each cut. */
 	static final int WEEKS = 12;
@@ -68,24 +69,45 @@ public class HaircutTimesService {
 		LocalDate to = today.minusDays(1);
 		LocalDate from = to.minusDays(WEEKS * 7L - 1);
 		String name = employee.getSalonUltimateName();
-		if (name == null || name.isBlank()) return new HaircutTimes(false, from, to, null, List.of());
-		if (!salonUltimate.isConfigured()) return new HaircutTimes(true, from, to, "Salon Ultimate isn't connected.", List.of());
+		if (name == null || name.isBlank()) return new HaircutTimes(false, from, to, null, List.of(), null);
+		if (!salonUltimate.isConfigured()) return new HaircutTimes(true, from, to, "Salon Ultimate isn't connected.", List.of(), null);
+		Column column;
 		try {
-			Column column = report(from, to).get(key(name));
-			Long id = column != null ? Long.valueOf(column.id()) : employeeId(name);
-			Map<String, Integer> set = id == null ? Map.of() : setMinutes(salonUltimate.employeeServices(id));
-			List<Cut> cuts = new ArrayList<>();
-			for (String[] cut : CUTS) {
-				cuts.add(new Cut(cut[0], column == null ? null : column.minutes().get(key(cut[1])), set.get(key(cut[1]))));
-			}
-			return new HaircutTimes(true, from, to, null, cuts);
+			column = report(from, to).get(key(name));
 		} catch (IOException e) {
-			log.warn("Haircut times: {}", e.getMessage());
-			return new HaircutTimes(true, from, to, "Couldn't get haircut times from Salon Ultimate just now. Try again in a few minutes.", List.of());
+			log.warn("Haircut times, efficiency report: {}", e.toString());
+			return new HaircutTimes(true, from, to,
+				"Couldn't get the Employee Service Efficiency report from Salon Ultimate (" + reason(e) + "). Try again in a few minutes.", List.of(), null);
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
-			return new HaircutTimes(true, from, to, "Couldn't get haircut times from Salon Ultimate just now.", List.of());
+			return new HaircutTimes(true, from, to, "Couldn't get haircut times from Salon Ultimate just now.", List.of(), null);
 		}
+		// The averages are in hand; a failure here only leaves the set times blank.
+		Map<String, Integer> set = Map.of();
+		String setProblem = null;
+		try {
+			Long id = column != null ? Long.valueOf(column.id()) : employeeId(name);
+			if (id != null) set = setMinutes(salonUltimate.employeeServices(id));
+			else setProblem = "Couldn't find them in Salon Ultimate's employee list, so the set times are missing.";
+		} catch (IOException e) {
+			log.warn("Haircut times, employee services: {}", e.toString());
+			setProblem = "Couldn't get their set times from Salon Ultimate (" + reason(e) + ").";
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			setProblem = "Couldn't get their set times from Salon Ultimate.";
+		}
+		List<Cut> cuts = new ArrayList<>();
+		for (String[] cut : CUTS) {
+			cuts.add(new Cut(cut[0], column == null ? null : column.minutes().get(key(cut[1])), set.get(key(cut[1]))));
+		}
+		return new HaircutTimes(true, from, to, null, cuts, setProblem);
+	}
+
+	/** A short reason to show: Salon Ultimate's answer, or what went wrong reaching it. */
+	private static String reason(IOException e) {
+		String m = e.getMessage();
+		if (e instanceof java.net.http.HttpTimeoutException) return "it took too long to answer";
+		return m == null || m.isBlank() ? e.getClass().getSimpleName() : m;
 	}
 
 	private synchronized Map<String, Column> report(LocalDate from, LocalDate to) throws IOException, InterruptedException {

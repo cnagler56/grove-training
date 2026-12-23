@@ -181,7 +181,8 @@ public class SalonUltimateClient {
 		report.put("report[endDate]", end.format(US));
 		report.put("report[sortColumn]", "date");
 		report.put("report[isSortAscending]", "0");
-		HttpRequest request = HttpRequest.newBuilder(post("/report", report, 120), (name, value) -> true)
+		// Every stylist over 12 weeks: give it longer than the other reports.
+		HttpRequest request = HttpRequest.newBuilder(post("/report", report, 180), (name, value) -> true)
 			.header("Referer", storeView.toString())
 			.build();
 		HttpResponse<String> res = http.send(request, HttpResponse.BodyHandlers.ofString());
@@ -191,12 +192,16 @@ public class SalonUltimateClient {
 
 	/** One employee's Services tab: every service with the salon's booked time, plus their own times where set. */
 	public String employeeServices(long employeeId) throws IOException, InterruptedException {
-		return getJson(signIn(), "/api/v2/Maintenance/Employees/Services?employeeId=" + employeeId);
+		HttpClient http = signIn();
+		openEmployees(http);
+		return getJson(http, "/api/v2/Maintenance/Employees/Services?employeeId=" + employeeId, "/employee/list");
 	}
 
 	/** Every employee, past ones included, as Salon Ultimate lists them. */
 	public String employeeList() throws IOException, InterruptedException {
-		return getJson(signIn(), "/api/v2/Maintenance/Employees?showTerminated=true&MaxCount=2000");
+		HttpClient http = signIn();
+		openEmployees(http);
+		return getJson(http, "/api/v2/Maintenance/Employees?showTerminated=true&MaxCount=2000", "/employee/list");
 	}
 
 	/** The store-level "Daily Sales Summary" report: each day's service and retail sales. */
@@ -375,6 +380,16 @@ public class SalonUltimateClient {
 	}
 
 	/** The store view, then the Clients screen, as a person would open them. */
+	/** Like the Clients screen, the employee API answers only once the store and Employee Maintenance are open. */
+	private void openEmployees(HttpClient http) throws IOException, InterruptedException {
+		for (String path : new String[] { "/report?store_id=" + storeId, "/employee/list" }) {
+			HttpResponse<Void> opened = http.send(
+				HttpRequest.newBuilder(URI.create(baseUrl + path)).timeout(Duration.ofSeconds(30)).header("User-Agent", USER_AGENT).GET().build(),
+				HttpResponse.BodyHandlers.discarding());
+			if (opened.statusCode() >= 400) throw new IOException("Salon Ultimate answered " + opened.statusCode());
+		}
+	}
+
 	private void openClients(HttpClient http) throws IOException, InterruptedException {
 		for (String path : new String[] { "/report?store_id=" + storeId, "/client" }) {
 			HttpResponse<Void> opened = http.send(
@@ -385,11 +400,15 @@ public class SalonUltimateClient {
 	}
 
 	private String getJson(HttpClient http, String path) throws IOException, InterruptedException {
+		return getJson(http, path, "/nwms/clients?&callPostCookie=0&shortview=1&appType=1");
+	}
+
+	private String getJson(HttpClient http, String path, String referer) throws IOException, InterruptedException {
 		HttpResponse<String> res = http.send(HttpRequest.newBuilder(URI.create(baseUrl + path))
 			.timeout(Duration.ofSeconds(60))
 			.header("User-Agent", USER_AGENT)
 			.header("Accept", "application/json")
-			.header("Referer", baseUrl + "/nwms/clients?&callPostCookie=0&shortview=1&appType=1")
+			.header("Referer", baseUrl + referer)
 			.GET().build(), HttpResponse.BodyHandlers.ofString());
 		if (res.statusCode() >= 400) throw new IOException("Salon Ultimate answered " + res.statusCode());
 		return res.body();

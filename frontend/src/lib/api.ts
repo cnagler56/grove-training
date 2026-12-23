@@ -1149,6 +1149,8 @@ export interface HaircutTimes {
   /** Why there's nothing to show, null when all went well. */
   problem: string | null;
   cuts: HaircutCut[];
+  /** Why the set times are missing when the averages came through. */
+  setProblem: string | null;
 }
 
 /** The Meetings page: the people you meet with, who meets with you, and your own meetings. */
