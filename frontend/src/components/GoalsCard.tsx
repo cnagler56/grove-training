@@ -41,7 +41,8 @@ export default function GoalsCard({ isOwner }: { isOwner: boolean }) {
   }, [goalDay]);
 
   useEffect(() => {
-    if (!perms.viewMissed || goalDay !== todayIso()) return;
+    // The list covers today and tomorrow; the goal moves to tomorrow once today's sales are in.
+    if (!perms.viewMissed || !goalDay || goalDay > addDays(todayIso(), 1)) return;
     api.bookedSoon().then(setMissers).catch(() => {});
   }, [perms.viewMissed, goalDay]);
 
@@ -98,7 +99,7 @@ export default function GoalsCard({ isOwner }: { isOwner: boolean }) {
             </p>
           )}
           {ly && <p className="mt-1 text-xs opacity-80">Last year is {longDayLabel(ly.date)}, {new Date(`${ly.date}T12:00:00`).getFullYear()}, the same weekday.</p>}
-          {day.date === today && <MissedBefore list={missers.filter((m) => m.date === today)} onAccent />}
+          <MissedBefore list={missers.filter((m) => m.date === day.date)} onAccent />
         </div>
       ) : (
         <div className="bg-[var(--accent)] px-5 py-4 text-[var(--accent-ink)]">
