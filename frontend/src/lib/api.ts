@@ -532,6 +532,15 @@ export interface BookedDay {
   waxes: number;
 }
 
+/** The goal's day a year earlier (same weekday, 52 weeks back). Nulls aren't in yet. */
+export interface GoalsLastYear {
+  date: string;
+  sales: number | null;
+  waxes: number | null;
+  treatments: number | null;
+  ppg: number | null;
+}
+
 export interface GoalsView {
   month: string;
   monthLabel: string;
@@ -544,6 +553,7 @@ export interface GoalsView {
   /** The last day the waxes and treatments include; null while they load. */
   countsThrough: string | null;
   ppgNeeded: number | null;
+  lastYear: GoalsLastYear | null;
 }
 
 /** A pay period, keyed by its check date. Dates are "YYYY-MM-DD". */

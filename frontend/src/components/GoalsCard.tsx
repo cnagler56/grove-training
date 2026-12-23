@@ -63,9 +63,13 @@ export default function GoalsCard({ isOwner }: { isOwner: boolean }) {
   const dayName = !day ? null : day.date === today ? 'Today' : day.date === addDays(today, 1) ? 'Tomorrow' : weekday(day.date);
   const dayBook = day && booked[day.date]?.problem == null ? booked[day.date] ?? null : null;
   const tomorrow = day && day.date === today ? booked[addDays(today, 1)] ?? null : null;
-  const bookedFor = (key: GoalLine['key']) => !dayBook ? undefined
-    : key === 'SALES' ? money(dayBook.projected)
-    : key === 'WAXES' ? String(dayBook.waxes) : String(dayBook.treatments);
+  // The same weekday a year ago, under each goal. '-' is a number that isn't in yet.
+  const ly = data.lastYear;
+  const lastYearFor = (key: GoalLine['key'] | 'PPG') => !ly ? undefined
+    : key === 'SALES' ? (ly.sales == null ? '-' : money(ly.sales))
+    : key === 'WAXES' ? String(ly.waxes ?? '-')
+    : key === 'TREATMENTS' ? String(ly.treatments ?? '-')
+    : ly.ppg == null ? '-' : moneyCents(ly.ppg);
 
   return (
     <section className="card overflow-hidden p-0">
@@ -78,20 +82,22 @@ export default function GoalsCard({ isOwner }: { isOwner: boolean }) {
           </div>
           <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
             {counts.map((l) => (
-              <DayTile key={l.key} label={l.label} met={l.met} booked={bookedFor(l.key)}
+              <DayTile key={l.key} label={l.label} met={l.met} lastYear={lastYearFor(l.key)}
                 value={l.key === 'SALES' ? (day.sales == null ? '-' : money(day.sales))
                   : l.key === 'WAXES' ? String(day.waxes ?? '-') : String(day.treatments ?? '-')} />
             ))}
             {ppg && (
-              <DayTile label="Product per guest" met={ppg.perDay === 0}
+              <DayTile label="Product per guest" met={ppg.perDay === 0} lastYear={lastYearFor('PPG')}
                 value={ppg.perDay == null ? moneyCents(ppg.goal) : moneyCents(Math.max(ppg.perDay, 0))} />
             )}
           </div>
           {dayBook && (
-            <p className="mt-2 text-sm font-semibold">
-              {dayBook.guests} {dayBook.guests === 1 ? 'guest' : 'guests'} on the appointment book.
+            <p className="mt-3 text-base font-extrabold tabular-nums">
+              Booked: {money(dayBook.projected)} · {dayBook.guests} {dayBook.guests === 1 ? 'guest' : 'guests'}
+              {' '}· {dayBook.waxes} {dayBook.waxes === 1 ? 'wax' : 'waxes'} · {dayBook.treatments} {dayBook.treatments === 1 ? 'treatment' : 'treatments'}
             </p>
           )}
+          {ly && <p className="mt-1 text-xs opacity-80">Last year is {longDayLabel(ly.date)}, {new Date(`${ly.date}T12:00:00`).getFullYear()}, the same weekday.</p>}
           {day.date === today && <MissedBefore list={missers.filter((m) => m.date === today)} onAccent />}
         </div>
       ) : (
@@ -143,15 +149,15 @@ export default function GoalsCard({ isOwner }: { isOwner: boolean }) {
   );
 }
 
-function DayTile({ label, value, met, booked }: { label: string; value: string; met: boolean; booked?: string }) {
+function DayTile({ label, value, met, lastYear }: { label: string; value: string; met: boolean; lastYear?: string }) {
   return (
     <div className="rounded-lg bg-[var(--surface)] px-3 py-2 text-[var(--foreground)]">
       <div className="text-[11px] font-semibold uppercase leading-tight tracking-wide opacity-60">{label}</div>
       <div className="mt-0.5 text-2xl font-extrabold tabular-nums">{met ? 'Met' : value}</div>
-      {booked && (
+      {lastYear && (
         <div className="mt-1 border-t border-[var(--border)] pt-1">
-          <div className="text-[11px] font-semibold uppercase leading-tight tracking-wide opacity-60">Booked</div>
-          <div className="text-base font-extrabold tabular-nums text-[var(--accent-strong)]">{booked}</div>
+          <div className="text-[11px] font-semibold uppercase leading-tight tracking-wide opacity-60">Last year</div>
+          <div className="text-base font-extrabold tabular-nums text-[var(--accent-strong)]">{lastYear}</div>
         </div>
       )}
     </div>

@@ -57,6 +57,11 @@ public class GoalsService {
 	static final String COUNTS_PREFIX = "goals.counts.";
 	/** Pulled again after this long, so today's count catches up once it's in. */
 	static final int COUNTS_FRESH_MINUTES = 60;
+	/** One past day's waxes and treatments, e.g. "goals.dayCounts.2025-11-21". A past day never changes, so it's pulled once. */
+	static final String DAY_COUNTS_PREFIX = "goals.dayCounts.";
+	/** A failed pull of a past day isn't tried again for this long. */
+	private static final int DAY_COUNTS_RETRY_MINUTES = 30;
+	private final Map<LocalDate, LocalDateTime> dayCountsTried = new java.util.concurrent.ConcurrentHashMap<>();
 
 	private static final Logger log = LoggerFactory.getLogger(GoalsService.class);
 	/** How far back "usual hours" and guests per hour look. */
@@ -104,7 +109,13 @@ public class GoalsService {
 
 	/** {@code countsThrough}: the last day the waxes and treatments include (null while they load). */
 	public record GoalsView(String month, String monthLabel, boolean hasGoals, List<GoalLine> lines, List<DayNeed> days,
-		int daysLeft, int daysNotIn, LocalDate countsThrough, BigDecimal ppgNeeded) {}
+		int daysLeft, int daysNotIn, LocalDate countsThrough, BigDecimal ppgNeeded, LastYear lastYear) {}
+
+	/**
+	 * The goal's day a year earlier: the same weekday 52 weeks back, as on the Business card. Null fields are
+	 * numbers that aren't in yet (sales from that day's saved pull, waxes and treatments from their own pull).
+	 */
+	public record LastYear(LocalDate date, BigDecimal sales, Integer waxes, Integer treatments, BigDecimal ppg) {}
 
 	/** This month's waxes and treatments from one Detailed Service report, the same one the leaderboard and contests read. */
 	record MonthCounts(LocalDate through, int waxes, int treatments, LocalDateTime pulledAt) {}
@@ -139,7 +150,59 @@ public class GoalsService {
 		LocalDate today = LocalDate.now(zone);
 		YearMonth month = YearMonth.from(today);
 		if (get(month).any() && countsDue(month, today)) CompletableFuture.runAsync(() -> refreshCounts(month, today));
-		return view(month, today);
+		GoalsView v = view(month, today);
+		if (v.lastYear() != null && dayCountsDue(v.lastYear().date())) {
+			LocalDate date = v.lastYear().date();
+			CompletableFuture.runAsync(() -> refreshDayCounts(date));
+		}
+		return v;
+	}
+
+	private boolean dayCountsDue(LocalDate date) {
+		if (!salonUltimate.isConfigured() || dayCounts(date) != null) return false;
+		LocalDateTime tried = dayCountsTried.get(date);
+		return tried == null || tried.isBefore(LocalDateTime.now(zone).minusMinutes(DAY_COUNTS_RETRY_MINUTES));
+	}
+
+	/** Pull one past day's waxes and treatments and keep them. */
+	synchronized void refreshDayCounts(LocalDate date) {
+		if (!salonUltimate.isConfigured() || dayCounts(date) != null) return;
+		dayCountsTried.put(date, LocalDateTime.now(zone));
+		try {
+			String html = salonUltimate.detailedServiceByEmployee(date, date);
+			if (html == null) return;
+			var types = SalonUltimateReport.parseDetailedService(html);
+			if (types.isEmpty() && SalonUltimateReport.blockedBy(html) != null) return;
+			settings.save(new AppSetting(DAY_COUNTS_PREFIX + date,
+				"waxes=" + types.values().stream().mapToInt(SalonUltimateReport.ServiceTypes::waxes).sum()
+				+ ";treatments=" + types.values().stream().mapToInt(SalonUltimateReport.ServiceTypes::treatments).sum()));
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		} catch (Exception e) {
+			log.warn("Goals counts for {} failed", date, e);
+		}
+	}
+
+	/** [waxes, treatments], or null if that day hasn't been pulled. */
+	int[] dayCounts(LocalDate date) {
+		return settings.findById(DAY_COUNTS_PREFIX + date).map(s -> {
+			Map<String, String> m = pairs(s.getValue());
+			try {
+				return new int[] { Integer.parseInt(m.get("waxes")), Integer.parseInt(m.get("treatments")) };
+			} catch (RuntimeException e) {
+				return null;
+			}
+		}).orElse(null);
+	}
+
+	private LastYear lastYear(LocalDate day) {
+		LocalDate date = DailySalesService.yearAgo(day);
+		DailySales s = days.findById(date).filter(DailySales::wasOpen).orElse(null);
+		int[] c = dayCounts(date);
+		Integer clients = s == null ? null : s.getClients();
+		return new LastYear(date, s == null ? null : s.total().setScale(0, RoundingMode.HALF_UP),
+			c == null ? null : c[0], c == null ? null : c[1],
+			clients == null || clients == 0 ? null : nz(s.getRetailSales()).divide(BigDecimal.valueOf(clients), 2, RoundingMode.HALF_UP));
 	}
 
 	/** Every 30 minutes: keep this month's waxes and treatments current while it has goals. */
@@ -291,7 +354,9 @@ public class GoalsService {
 				ppgSoFar != null && ppgSoFar.compareTo(g.ppg()) >= 0 && (ppgNeeded == null || ppgNeeded.compareTo(g.ppg()) <= 0)));
 		}
 
-		return new GoalsView(month.toString(), label, g.any(), lines, needs, openLeft, notIn, mc == null ? null : mc.through(), ppgNeeded);
+		LocalDate goalDay = needs.stream().filter(n -> n.hours().signum() > 0).map(DayNeed::date).findFirst().orElse(null);
+		return new GoalsView(month.toString(), label, g.any(), lines, needs, openLeft, notIn, mc == null ? null : mc.through(), ppgNeeded,
+			goalDay == null || !g.any() ? null : lastYear(goalDay));
 	}
 
 	private static GoalLine countLine(String key, String label, int goal, int done, int openLeft) {

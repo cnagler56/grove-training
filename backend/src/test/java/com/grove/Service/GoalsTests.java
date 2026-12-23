@@ -204,6 +204,27 @@ class GoalsTests {
 	}
 
 	@Test
+	void theGoalsDayShowsTheSameWeekdayLastYear() throws Exception {
+		// Today, Friday Nov 20, is the goal's day; 52 weeks back is Friday Nov 21, 2025.
+		LocalDate lastYear = LocalDate.of(2025, 11, 21);
+		assertThat(goals.view(nov, today).lastYear().date()).isEqualTo(lastYear);
+		assertThat(goals.view(nov, today).lastYear().waxes()).isNull();
+
+		days.save(day(lastYear, 40, "1500", "300"));
+		org.mockito.Mockito.when(salonUltimate.detailedServiceByEmployee(lastYear, lastYear)).thenReturn(SalonUltimateReportTest.DETAILED_SERVICE);
+		goals.refreshDayCounts(lastYear);
+		GoalsService.LastYear ly = goals.view(nov, today).lastYear();
+		assertThat(ly.sales()).isEqualByComparingTo("1800");
+		assertThat(ly.ppg()).isEqualByComparingTo("3.75");
+		assertThat(ly.waxes()).isEqualTo(4);
+		assertThat(ly.treatments()).isEqualTo(6);
+
+		// Pulled once: a past day doesn't change.
+		goals.refreshDayCounts(lastYear);
+		org.mockito.Mockito.verify(salonUltimate, org.mockito.Mockito.times(1)).detailedServiceByEmployee(lastYear, lastYear);
+	}
+
+	@Test
 	void apportionAddsUpExactly() {
 		int[] out = GoalsService.apportion(10, List.of(new BigDecimal("3"), new BigDecimal("3"), new BigDecimal("3")));
 		assertThat(out[0] + out[1] + out[2]).isEqualTo(10);
