@@ -9,6 +9,8 @@ import { NOTE_KIND as KIND, noteStatus, signedAmount } from '@/src/lib/payroll';
 import { useDialogs } from '@/src/components/Dialogs';
 import { useUnsavedChangesGuard } from '@/src/lib/leaveGuard';
 import PayPeriodPicker, { workRange } from '@/src/components/PayPeriodPicker';
+import SalesCreditsCard from '@/src/components/SalesCreditsCard';
+import { useUser } from '@/src/lib/UserContext';
 
 type Draft = { userId: string; kind: PayrollNoteKind; amount: string; note: string };
 const EMPTY: Draft = { userId: '', kind: 'DEDUCTION', amount: '', note: '' };
@@ -18,6 +20,8 @@ const EMPTY: Draft = { userId: '', kind: 'DEDUCTION', amount: '', note: '' };
  * show up on the Payroll tab for that period. Who can use this is set in Settings.
  */
 export default function PayrollNotesPage() {
+  // Sales credits change pay rates, so the server keeps them to people who can see the Payroll tab.
+  const { perms } = useUser();
   const dialogs = useDialogs();
   const [periods, setPeriods] = useState<PayPeriods | null>(null);
   const [checkDate, setCheckDate] = useState('');
@@ -216,6 +220,10 @@ export default function PayrollNotesPage() {
           </ul>
         )}
       </section>
+
+      {perms.viewPayroll && checkDate && (
+        <SalesCreditsCard key={`credits-${checkDate}`} checkDate={checkDate} onChange={() => {}} />
+      )}
     </div>
   );
 }

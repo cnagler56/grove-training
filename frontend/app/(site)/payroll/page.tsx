@@ -9,7 +9,6 @@ import { longDayLabel } from '@/src/lib/schedule';
 import { useUser } from '@/src/lib/UserContext';
 import PayPeriodPicker, { workRange } from '@/src/components/PayPeriodPicker';
 import PayrollHoursCard from '@/src/components/PayrollHoursCard';
-import SalesCreditsCard from '@/src/components/SalesCreditsCard';
 
 const hrs = (h: number) => `${Number(h.toFixed(2))}`;
 
@@ -41,8 +40,6 @@ export default function PayrollPage() {
   }, [checkDate]);
 
   const [busy, setBusy] = useState(false);
-  // Bumped when a sales credit changes, so Hours and pay shows the new rates.
-  const [version, setVersion] = useState(0);
 
   /** Acknowledge / Finished / Reopen, then show the period again. */
   async function act(action: () => Promise<unknown>) {
@@ -119,8 +116,7 @@ export default function PayrollPage() {
             </div>
           )}
 
-          <PayrollHoursCard key={`${checkDate}-${version}`} checkDate={checkDate} />
-          <SalesCreditsCard key={`credits-${checkDate}`} checkDate={checkDate} onChange={() => setVersion((v) => v + 1)} />
+          <PayrollHoursCard key={checkDate} checkDate={checkDate} />
 
           <h2 className="pt-2 text-lg font-extrabold">Paid time off and payroll notes</h2>
           <div className="grid gap-3 sm:grid-cols-4">
