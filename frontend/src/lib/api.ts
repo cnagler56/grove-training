@@ -667,6 +667,8 @@ export interface Celebrations {
   today: string;
   todays: Celebration[];
   upcoming: Celebration[];
+  /** The last day upcoming covers: the end of next month. */
+  upcomingUntil: string;
 }
 
 export type ApplicationStatus = 'NEW' | 'CONTACTED' | 'INTERVIEW' | 'HIRED' | 'NOT_A_FIT';
@@ -1162,6 +1164,25 @@ export interface MeetingRecord {
   managers: Person[];
   employees: Person[];
   history: Person[];
+}
+
+/** A topic an owner wants brought up in meetings. employeeId and employeeName are null for everyone. */
+export interface MeetingTopic {
+  id: number;
+  text: string;
+  employeeId: number | null;
+  employeeName: string | null;
+  addedBy: string | null;
+  createdAt: string;
+  /** Who it still has to be brought up with. */
+  waitingWith: string[];
+}
+
+/** A topic on the manager's meeting form. */
+export interface PendingTopic {
+  id: number;
+  text: string;
+  forEveryone: boolean;
 }
 
 export type ContestMetric = 'TREATMENTS' | 'COLORS' | 'WAXES';
@@ -1667,6 +1688,10 @@ export const api = {
   updateMeeting: (id: number, date: string, notes: string) => send<Meeting>(`/api/meetings/${id}`, 'PUT', { date, notes }),
   deleteMeeting: (id: number) => send<void>(`/api/meetings/${id}`, 'DELETE'),
   meetingRecord: () => send<MeetingRecord>('/api/meetings/record'),
+  meetingTopics: () => send<MeetingTopic[]>('/api/meetings/topics'),
+  addMeetingTopic: (text: string, employeeId: number | null) => send<MeetingTopic>('/api/meetings/topics', 'POST', { text, employeeId }),
+  deleteMeetingTopic: (id: number) => send<void>(`/api/meetings/topics/${id}`, 'DELETE'),
+  meetingTopicsFor: (employeeId: number) => send<PendingTopic[]>(`/api/meetings/employees/${employeeId}/topics`),
   assignMeetings: (managerId: number, employeeIds: number[], frequency: MeetingFrequency, firstDue: string | null) =>
     send<MeetingRecord>('/api/meetings/assignments', 'POST', { managerId, employeeIds, frequency, firstDue }),
   changeMeetingAssignment: (id: number, managerId: number, frequency: MeetingFrequency, firstDue: string | null) =>

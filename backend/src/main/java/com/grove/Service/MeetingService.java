@@ -27,6 +27,7 @@ import com.grove.Domain.Dtos.Person;
 import com.grove.Domain.EmployeeMeeting;
 import com.grove.Domain.MeetingAssignment;
 import com.grove.Domain.MeetingFrequency;
+import com.grove.Domain.MeetingTopic;
 import com.grove.Domain.NotificationKind;
 import com.grove.Domain.Permission;
 import com.grove.Domain.Role;
@@ -34,6 +35,7 @@ import com.grove.Domain.User;
 import com.grove.Repository.EmployeeMeetingRepository;
 import com.grove.Repository.EmployeeMeetingRepository.Latest;
 import com.grove.Repository.MeetingAssignmentRepository;
+import com.grove.Repository.MeetingTopicRepository;
 import com.grove.Repository.UserRepository;
 import com.grove.Service.ReviewNumbersService.ReviewNumbers;
 
@@ -85,8 +87,24 @@ public class MeetingService {
 
 	public record MeetingInput(Long employeeId, LocalDate date, String notes) {}
 
+	/**
+	 * A topic on the owner's list. {@code employeeId} and {@code employeeName} are null for everyone.
+	 * {@code waitingWith}: who it still has to be brought up with, by name.
+	 */
+	public record TopicView(Long id, String text, Long employeeId, String employeeName, String addedBy, LocalDateTime createdAt,
+		List<String> waitingWith) {}
+
+	/** {@code employeeId} null means everyone. */
+	public record TopicInput(String text, Long employeeId) {}
+
+	/** A topic for the manager to bring up, on their meeting form. */
+	public record PendingTopic(Long id, String text, boolean forEveryone) {}
+
+	private static final int TOPIC_LENGTH = 500;
+
 	private final MeetingAssignmentRepository assignments;
 	private final HaircutTimesService haircuts;
+	private final MeetingTopicRepository topics;
 	private final EmployeeMeetingRepository meetings;
 	private final UserRepository users;
 	private final PushService push;
@@ -95,13 +113,14 @@ public class MeetingService {
 	private final ZoneId zone;
 
 	public MeetingService(MeetingAssignmentRepository assignments, EmployeeMeetingRepository meetings, UserRepository users,
-			PushService push, ReviewNumbersService numbers, HaircutTimesService haircuts, PermissionService perms, @Value("${app.time-zone:America/Chicago}") String zone) {
+			PushService push, ReviewNumbersService numbers, HaircutTimesService haircuts, MeetingTopicRepository topics, PermissionService perms, @Value("${app.time-zone:America/Chicago}") String zone) {
 		this.assignments = assignments;
 		this.meetings = meetings;
 		this.users = users;
 		this.push = push;
 		this.numbers = numbers;
 		this.haircuts = haircuts;
+		this.topics = topics;
 		this.perms = perms;
 		this.zone = ZoneId.of(zone);
 	}
@@ -321,6 +340,78 @@ public class MeetingService {
 			list.size() == 1 ? "Employee meeting due" : list.size() + " employee meetings due",
 			list.stream().map(a -> a.employeeName() + (a.status() == DueStatus.OVERDUE ? " (was due " + DAY.format(a.nextDue()) + ")" : " (today)"))
 				.collect(Collectors.joining(", ")), PAGE));
+	}
+
+	// ---- Topics owners want brought up ---------------------------------------
+
+	/** The owner's list, newest first, with who each topic still has to be brought up with. */
+	public List<TopicView> topics(User viewer) {
+		requireOwner(viewer);
+		Map<Long, User> byId = byId(users.findAll());
+		Map<Long, LocalDateTime> lastWritten = lastWritten();
+		List<Long> current = assignments.findByEndedAtIsNull().stream().map(MeetingAssignment::getEmployeeId).distinct()
+			.filter(id -> byId.containsKey(id) && isEmployee(byId.get(id))).toList();
+		return topics.findAllByOrderByCreatedAtDescIdDesc().stream().map(t -> {
+			List<Long> who = t.getEmployeeId() == null ? current : List.of(t.getEmployeeId());
+			List<String> waiting = who.stream().filter(id -> !discussed(t, lastWritten.get(id)))
+				.map(id -> byId.containsKey(id) ? name(byId.get(id)) : "A former employee").sorted().toList();
+			User employee = t.getEmployeeId() == null ? null : byId.get(t.getEmployeeId());
+			User by = t.getCreatedById() == null ? null : byId.get(t.getCreatedById());
+			return new TopicView(t.getId(), t.getText(), t.getEmployeeId(), employee == null ? null : name(employee),
+				by == null ? null : name(by), t.getCreatedAt(), waiting);
+		}).toList();
+	}
+
+	public TopicView addTopic(User viewer, TopicInput input) {
+		requireOwner(viewer);
+		String text = input == null || input.text() == null ? "" : input.text().trim();
+		if (text.isEmpty()) throw bad("Write what to discuss");
+		if (text.length() > TOPIC_LENGTH) throw bad("Keep it under " + TOPIC_LENGTH + " characters");
+		if (input.employeeId() != null && users.findById(input.employeeId()).filter(MeetingService::isEmployee).isEmpty()) {
+			throw bad("Pick someone who works shifts, or everyone");
+		}
+		MeetingTopic t = new MeetingTopic();
+		t.setText(text);
+		t.setEmployeeId(input.employeeId());
+		t.setCreatedById(viewer.getUserId());
+		t.setCreatedAt(LocalDateTime.now(zone));
+		Long id = topics.save(t).getId();
+		return topics(viewer).stream().filter(v -> v.id().equals(id)).findFirst().orElseThrow();
+	}
+
+	public void deleteTopic(User viewer, Long id) {
+		requireOwner(viewer);
+		if (!topics.existsById(id)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "That topic is gone");
+		topics.deleteById(id);
+	}
+
+	/** What the owner wants brought up with this employee and hasn't been yet, for the manager who meets with them. */
+	public List<PendingTopic> topicsFor(User viewer, Long employeeId) {
+		if (assignmentHeldBy(viewer, employeeId) == null) throw forbidden("You can only see topics for people you meet with");
+		LocalDateTime last = lastWritten().get(employeeId);
+		return topics.findAllByOrderByCreatedAtDescIdDesc().stream()
+			.filter(t -> t.getEmployeeId() == null || t.getEmployeeId().equals(employeeId))
+			.filter(t -> !discussed(t, last))
+			.sorted(Comparator.comparing(MeetingTopic::getCreatedAt))
+			.map(t -> new PendingTopic(t.getId(), t.getText(), t.getEmployeeId() == null)).toList();
+	}
+
+	/** When each employee's latest meeting was written up. */
+	private Map<Long, LocalDateTime> lastWritten() {
+		Map<Long, LocalDateTime> out = new HashMap<>();
+		for (EmployeeMeeting m : meetings.findAll()) {
+			if (m.getCreatedAt() != null) out.merge(m.getEmployeeId(), m.getCreatedAt(), (a, b) -> a.isAfter(b) ? a : b);
+		}
+		return out;
+	}
+
+	/** A meeting written up after the topic was added covers it. */
+	private static boolean discussed(MeetingTopic t, LocalDateTime lastWritten) {
+		return lastWritten != null && !lastWritten.isBefore(t.getCreatedAt());
+	}
+
+	private static void requireOwner(User viewer) {
+		if (viewer.getRoles() != Role.OWNER) throw forbidden("Only owners can set meeting topics");
 	}
 
 	// ---- Rules ---------------------------------------------------------------

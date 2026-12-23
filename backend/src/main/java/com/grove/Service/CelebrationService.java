@@ -17,8 +17,8 @@ import com.grove.Repository.UserRepository;
 
 /**
  * Birthdays and work anniversaries from the details on each employee's Team
- * page. Everyone on staff sees today's; managers and up also see the next 7
- * days. Only active staff are included, ages are never shown, and work
+ * page. Everyone on staff sees today's; managers and up also see the rest of
+ * this month and all of next month (on January 1 February is added). Only active staff are included, ages are never shown, and work
  * anniversaries start at one year.
  */
 @Service
@@ -26,8 +26,6 @@ public class CelebrationService {
 
 	public static final String BIRTHDAY = "BIRTHDAY";
 	public static final String ANNIVERSARY = "ANNIVERSARY";
-	private static final int UPCOMING_DAYS = 7;
-
 	private final UserRepository users;
 	private final ZoneId zone;
 
@@ -43,13 +41,20 @@ public class CelebrationService {
 
 	public Celebrations forViewer(User viewer) {
 		LocalDate today = today();
-		if (!viewer.getRoles().isStaff()) return new Celebrations(today, List.of(), List.of());
-		List<Celebration> all = between(today, today.plusDays(UPCOMING_DAYS));
+		LocalDate until = upcomingUntil(today);
+		if (!viewer.getRoles().isStaff()) return new Celebrations(today, List.of(), List.of(), until);
+		List<Celebration> all = between(today, until);
 		List<Celebration> todays = all.stream().filter(c -> c.date().equals(today)).toList();
 		List<Celebration> upcoming = viewer.isAdmin()
 			? all.stream().filter(c -> c.date().isAfter(today)).toList()
 			: List.of();
-		return new Celebrations(today, todays, upcoming);
+		return new Celebrations(today, todays, upcoming, until);
+	}
+
+	/** The last day of next month: upcoming covers the rest of this month and all of the next. */
+	static LocalDate upcomingUntil(LocalDate today) {
+		LocalDate next = today.plusMonths(1);
+		return next.withDayOfMonth(next.lengthOfMonth());
 	}
 
 	/** Every birthday and anniversary from {@code from} through {@code to}, by date. */

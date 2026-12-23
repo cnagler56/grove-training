@@ -47,6 +47,7 @@ import com.grove.Domain.WeeklyStat;
 import com.grove.Repository.CallInRepository;
 import com.grove.Repository.EmployeeMeetingRepository;
 import com.grove.Repository.MeetingAssignmentRepository;
+import com.grove.Repository.MeetingTopicRepository;
 import com.grove.Repository.UserNotificationRepository;
 import com.grove.Repository.UserRepository;
 import com.grove.Repository.UserSessionRepository;
@@ -71,6 +72,7 @@ class MeetingTests {
 	@Autowired WeeklyStatRepository stats;
 	@Autowired StatsService statsService;
 	@Autowired CallInRepository callIns;
+	@Autowired MeetingTopicRepository topics;
 	@Autowired MeetingService service;
 	@MockBean JavaMailSender mailSender;
 
@@ -478,7 +480,66 @@ class MeetingTests {
 			.andExpect(jsonPath("$.lines[*].label").value(contains("Call ins", "Training videos watched")));
 	}
 
+	// ---- Topics owners want brought up ----------------------------------------
+
+	@Test
+	void onlyOwnersSetTopicsAndTheyAreChecked() throws Exception {
+		mvc.perform(get("/api/meetings/topics")).andExpect(status().isUnauthorized());
+		for (Cookie who : List.of(gm, max, ava, rae)) {
+			addTopic(who, "Retail goals", null).andExpect(status().isForbidden());
+			mvc.perform(get("/api/meetings/topics").cookie(who)).andExpect(status().isForbidden());
+		}
+		addTopic(owner, "  ", null).andExpect(status().isBadRequest());
+		addTopic(owner, "x".repeat(501), null).andExpect(status().isBadRequest());
+		// An owner isn't someone meetings are held with.
+		addTopic(owner, "Retail goals", ownerId).andExpect(status().isBadRequest());
+		long id = id(addTopic(owner, "  Retail goals  ", null).andExpect(status().isCreated())
+			.andExpect(jsonPath("$.text").value("Retail goals"))
+			.andExpect(jsonPath("$.employeeName").value(nullValue()))
+			.andExpect(jsonPath("$.addedBy").value("Owner Person")));
+		mvc.perform(delete("/api/meetings/topics/" + id).cookie(gm)).andExpect(status().isForbidden());
+		mvc.perform(delete("/api/meetings/topics/" + id).cookie(owner)).andExpect(status().isNoContent());
+		mvc.perform(delete("/api/meetings/topics/" + id).cookie(owner)).andExpect(status().isNotFound());
+	}
+
+	@Test
+	void topicsShowOnTheManagersFormUntilAMeetingIsRecorded() throws Exception {
+		assign(owner, maxId, "MONTHLY", null, avaId, raeId).andExpect(status().isCreated());
+		addTopic(owner, "New booking rules", null).andExpect(status().isCreated());
+		addTopic(owner, "Running late on color", avaId).andExpect(status().isCreated());
+
+		for (Cookie who : List.of(owner, gm, mia, ava, rae)) topicsFor(who, avaId).andExpect(status().isForbidden());
+		topicsFor(max, avaId).andExpect(status().isOk())
+			.andExpect(jsonPath("$[*].text").value(contains("New booking rules", "Running late on color")))
+			.andExpect(jsonPath("$[*].forEveryone").value(contains(true, false)));
+		topicsFor(max, raeId).andExpect(jsonPath("$[*].text").value(contains("New booking rules")));
+		mvc.perform(get("/api/meetings/topics").cookie(owner))
+			.andExpect(jsonPath("$[*].text").value(contains("Running late on color", "New booking rules")))
+			.andExpect(jsonPath("$[0].employeeName").value("Ava Stone"))
+			.andExpect(jsonPath("$[1].waitingWith").value(contains("Ava Stone", "Rae Cole")));
+
+		record(max, avaId, today, NOTES).andExpect(status().isCreated());
+		topicsFor(max, avaId).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+		topicsFor(max, raeId).andExpect(jsonPath("$[*].text").value(contains("New booking rules")));
+		mvc.perform(get("/api/meetings/topics").cookie(owner))
+			.andExpect(jsonPath("$[0].waitingWith").isEmpty())
+			.andExpect(jsonPath("$[1].waitingWith").value(contains("Rae Cole")));
+
+		// One added after her meeting waits for the next one.
+		addTopic(owner, "Holiday hours", null).andExpect(status().isCreated());
+		topicsFor(max, avaId).andExpect(jsonPath("$[*].text").value(contains("Holiday hours")));
+	}
+
 	// ---- Helpers -------------------------------------------------------------
+
+	private ResultActions addTopic(Cookie who, String text, Long employeeId) throws Exception {
+		return mvc.perform(post("/api/meetings/topics").cookie(who).contentType(MediaType.APPLICATION_JSON)
+			.content("{\"text\":\"" + text + "\",\"employeeId\":" + employeeId + "}"));
+	}
+
+	private ResultActions topicsFor(Cookie who, long employeeId) throws Exception {
+		return mvc.perform(get("/api/meetings/employees/" + employeeId + "/topics").cookie(who));
+	}
 
 	private ResultActions assign(Cookie who, long managerId, String frequency, LocalDate firstDue, long... employees) throws Exception {
 		return mvc.perform(post("/api/meetings/assignments").cookie(who).contentType(MediaType.APPLICATION_JSON)
@@ -545,6 +606,7 @@ class MeetingTests {
 	}
 
 	private void clear() {
+		topics.deleteAll();
 		stats.deleteAll();
 		callIns.deleteAll();
 		meetings.deleteAll();

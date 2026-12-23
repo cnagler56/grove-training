@@ -8,6 +8,7 @@ import MeetingDue, { MeetingRhythm } from '@/src/components/MeetingDue';
 import MeetingFields from '@/src/components/MeetingFields';
 import ReviewNumbers from '@/src/components/ReviewNumbers';
 import HaircutTimes from '@/src/components/HaircutTimes';
+import { TopicsToDiscuss } from '@/src/components/MeetingTopics';
 import MeetingList, { EmployeeMeetings } from '@/src/components/MeetingList';
 import { formatDate } from '@/src/lib/format';
 import { useUnsavedChangesGuard } from '@/src/lib/leaveGuard';
@@ -189,6 +190,7 @@ function RecordForm({ people, employeeId, onEmployee, onSaved }: {
           {people.map((p) => <option key={p.employeeId} value={p.employeeId}>{p.employeeName}</option>)}
         </select>
       </label>
+      {employee && <TopicsToDiscuss key={`topics-${employee.employeeId}`} employeeId={employee.employeeId} />}
       {employee && <ReviewNumbers key={employee.employeeId} employeeId={employee.employeeId} employeeName={employee.employeeName} />}
       {employee && <HaircutTimes key={`cuts-${employee.employeeId}`} employeeId={employee.employeeId} employeeName={employee.employeeName} />}
       <MeetingFields employeeName={employee?.employeeName ?? ''} date={date} notes={notes} onDate={setDate} onNotes={setNotes} />

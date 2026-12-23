@@ -689,6 +689,9 @@ class GroveServerApplicationTests {
 		signUp("anniv@grove.test", "Ana");
 		signUp("soon@grove.test", "Sol");
 		signUp("gone@grove.test", "Gus");
+		signUp("past@grove.test", "Pia");
+		signUp("late@grove.test", "Lu");
+		signUp("far@grove.test", "Fay");
 		setRole("manager@grove.test", Role.MANAGER);
 		Cookie manager = login("manager@grove.test");
 		LocalDate today = LocalDate.now(java.time.ZoneId.of("America/Chicago"));
@@ -701,8 +704,12 @@ class GroveServerApplicationTests {
 		gone.setActive(false);
 		users.save(gone);
 		setDates("stylist@grove.test", null, today);                         // hired today: no anniversary yet
+		LocalDate endOfNext = today.plusMonths(1).withDayOfMonth(today.plusMonths(1).lengthOfMonth());
+		setDates("past@grove.test", today.minusDays(1).minusYears(20), null); // birthday was yesterday: gone
+		setDates("late@grove.test", null, endOfNext.minusYears(2));            // last day of next month: shown
+		setDates("far@grove.test", endOfNext.plusDays(1).minusYears(33), null); // the month after: not yet
 
-		// Everyone on staff sees today's; only managers and up see the coming week.
+		// Everyone on staff sees today's; only managers and up see the rest of this month and next.
 		mvc.perform(get("/api/celebrations").cookie(stylist))
 			.andExpect(jsonPath("$.todays.length()").value(2))
 			.andExpect(jsonPath("$.todays[?(@.kind=='BIRTHDAY')].name").value(org.hamcrest.Matchers.contains("Bea")))
@@ -711,9 +718,10 @@ class GroveServerApplicationTests {
 			.andExpect(jsonPath("$.upcoming.length()").value(0));
 		mvc.perform(get("/api/celebrations").cookie(manager))
 			.andExpect(jsonPath("$.todays.length()").value(2))
-			.andExpect(jsonPath("$.upcoming.length()").value(1))
-			.andExpect(jsonPath("$.upcoming[0].name").value("Sol"))
-			.andExpect(jsonPath("$.upcoming[0].date").value(today.plusDays(3).toString()));
+			.andExpect(jsonPath("$.upcomingUntil").value(endOfNext.toString()))
+			.andExpect(jsonPath("$.upcoming[*].name").value(org.hamcrest.Matchers.contains("Sol", "Lu")))
+			.andExpect(jsonPath("$.upcoming[0].date").value(today.plusDays(3).toString()))
+			.andExpect(jsonPath("$.upcoming[1].years").value(2));
 	}
 
 	private void setDates(String email, LocalDate birthday, LocalDate hireDate) {

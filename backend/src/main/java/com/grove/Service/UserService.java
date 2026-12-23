@@ -73,6 +73,7 @@ public class UserService {
 	private final ManagerOnDutyRepository modRepo;
 	private final CallInRepository callInRepo;
 	private final MeetingAssignmentRepository meetingAssignmentRepo;
+	private final com.grove.Repository.MeetingTopicRepository meetingTopicRepo;
 	private final EmployeeMeetingRepository meetingRepo;
 	private final PasswordEncoder passwordEncoder;
 	private final String signupCode;
@@ -86,6 +87,7 @@ public class UserService {
 			PushSubscriptionRepository pushRepo, TodoAssignmentRepository todoRepo, ContestEntryRepository contestEntryRepo,
 			UserNotificationRepository notificationRepo, ManagerOnDutyRepository modRepo, CallInRepository callInRepo,
 			MeetingAssignmentRepository meetingAssignmentRepo, EmployeeMeetingRepository meetingRepo,
+			com.grove.Repository.MeetingTopicRepository meetingTopicRepo,
 			PasswordEncoder passwordEncoder,
 			@Value("${app.signup-code:}") String signupCode,
 			@Value("${app.admin-emails:}") String adminEmails) {
@@ -106,6 +108,7 @@ public class UserService {
 		this.modRepo = modRepo;
 		this.callInRepo = callInRepo;
 		this.meetingAssignmentRepo = meetingAssignmentRepo;
+		this.meetingTopicRepo = meetingTopicRepo;
 		this.meetingRepo = meetingRepo;
 		this.passwordEncoder = passwordEncoder;
 		this.signupCode = signupCode.trim();
@@ -283,6 +286,7 @@ public class UserService {
 		// Their own meetings go. Ones they held with other people stay, shown as held by a former employee.
 		meetingRepo.deleteByEmployeeId(user.getUserId());
 		meetingAssignmentRepo.deleteByEmployeeId(user.getUserId());
+		meetingTopicRepo.deleteByEmployeeId(user.getUserId());
 		userRepo.delete(user);
 	}
 

@@ -31,13 +31,18 @@ export function TodayCelebrations({ items, viewerId }: { items: Celebration[]; v
   );
 }
 
-/** The next week's birthdays and anniversaries (managers and up). */
-export function UpcomingCelebrations({ items }: { items: Celebration[] }) {
+/**
+ * Coming birthdays and anniversaries (managers and up): the rest of this month and all of next,
+ * soonest first. Past ones drop off as the month goes by.
+ */
+export function UpcomingCelebrations({ items, until }: { items: Celebration[]; until: string }) {
+  const through = new Date(`${until}T12:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
   return (
     <section className="card p-5">
-      <h2 className="text-lg font-extrabold">Birthdays &amp; anniversaries this week</h2>
+      <h2 className="text-lg font-extrabold">Birthdays &amp; anniversaries</h2>
+      <p className="mt-1 text-xs opacity-60">Coming up through {through}</p>
       {items.length === 0 ? (
-        <p className="mt-2 text-sm opacity-70">None in the next 7 days.</p>
+        <p className="mt-2 text-sm opacity-70">None coming up.</p>
       ) : (
         <ul className="mt-3 divide-y divide-[var(--border)] text-sm">
           {items.map((c) => (

@@ -351,7 +351,8 @@ public final class Dtos {
 	public record Celebration(Long userId, String name, String kind, LocalDate date, Integer years) {}
 
 	/** Today's celebrations (everyone on staff) and the next week's (managers and up). */
-	public record Celebrations(LocalDate today, List<Celebration> todays, List<Celebration> upcoming) {}
+	/** {@code upcomingUntil}: the last day {@code upcoming} covers, the end of next month. */
+	public record Celebrations(LocalDate today, List<Celebration> todays, List<Celebration> upcoming, LocalDate upcomingUntil) {}
 
 	/** Whether uploads are wired up — the admin page shows setup help when false. */
 	public record AdminStatus(boolean bunnyConfigured, boolean signupOpen) {}

@@ -24,6 +24,9 @@ import com.grove.Service.MeetingService.MeetingInput;
 import com.grove.Service.MeetingService.MeetingRecord;
 import com.grove.Service.MeetingService.MeetingView;
 import com.grove.Service.MeetingService.MyMeetings;
+import com.grove.Service.MeetingService.PendingTopic;
+import com.grove.Service.MeetingService.TopicInput;
+import com.grove.Service.MeetingService.TopicView;
 import com.grove.Service.ReviewNumbersService.ReviewNumbers;
 import com.grove.Service.SessionService;
 
@@ -68,6 +71,32 @@ public class MeetingController {
 	public HaircutTimes haircutTimes(@PathVariable Long employeeId,
 			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
 		return meetings.haircutTimes(sessions.requireUser(token), employeeId);
+	}
+
+	/** What the owner wants brought up with this employee, for the manager who meets with them. */
+	@GetMapping("/employees/{employeeId}/topics")
+	public List<PendingTopic> topicsFor(@PathVariable Long employeeId,
+			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
+		return meetings.topicsFor(sessions.requireUser(token), employeeId);
+	}
+
+	/** Owners: the topics they want brought up in meetings. */
+	@GetMapping("/topics")
+	public List<TopicView> topics(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
+		return meetings.topics(sessions.requireUser(token));
+	}
+
+	@PostMapping("/topics")
+	public ResponseEntity<TopicView> addTopic(@RequestBody TopicInput body,
+			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
+		return ResponseEntity.status(HttpStatus.CREATED).body(meetings.addTopic(sessions.requireUser(token), body));
+	}
+
+	@DeleteMapping("/topics/{id}")
+	public ResponseEntity<Void> deleteTopic(@PathVariable Long id,
+			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
+		meetings.deleteTopic(sessions.requireUser(token), id);
+		return ResponseEntity.noContent().build();
 	}
 
 	@PostMapping

@@ -291,7 +291,7 @@ export default function StaffHomePage() {
           </section>
         )}
 
-      {isManager && celebrations && <UpcomingCelebrations items={celebrations.upcoming} />}
+      {isManager && celebrations && <UpcomingCelebrations items={celebrations.upcoming} until={celebrations.upcomingUntil} />}
 
       {isStaff && newest.length > 0 && (
         <section>

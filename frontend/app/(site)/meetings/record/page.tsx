@@ -6,6 +6,7 @@ import DateField from '@/src/components/DateField';
 import { useDialogs } from '@/src/components/Dialogs';
 import MeetingDue, { MeetingRhythm } from '@/src/components/MeetingDue';
 import { EmployeeMeetings } from '@/src/components/MeetingList';
+import OwnerMeetingTopics from '@/src/components/MeetingTopics';
 import { canManage } from '@/src/lib/roles';
 import { useUser } from '@/src/lib/UserContext';
 
@@ -85,6 +86,11 @@ export default function MeetingRecordPage() {
 
       {record.assignments.length > 0 && record.employees.length > 0 && (
         <p className="text-sm"><b>No one assigned:</b> {record.employees.map((e) => e.name).join(', ')}</p>
+      )}
+
+      {isOwner && (
+        <OwnerMeetingTopics people={[...new Map(record.assignments.map((a) => [a.employeeId, { userId: a.employeeId, name: a.employeeName }]))]
+          .map(([, p]) => p).sort((a, b) => a.name.localeCompare(b.name))} />
       )}
 
       {isOwner && record.history.length > 0 && (
