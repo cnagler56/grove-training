@@ -40,6 +40,7 @@ import com.grove.Service.StatsService;
 @ActiveProfiles("test")
 class StatsTests {
 
+	@Autowired com.grove.Repository.AppSettingRepository settings;
 	@Autowired MockMvc mvc;
 	@Autowired UserRepository users;
 	@Autowired UserSessionRepository sessions;
@@ -57,6 +58,8 @@ class StatsTests {
 		imports.deleteAll();
 		payMatrix.deleteAll();
 		payCodes.deleteAll();
+		// Other test classes in the same run may leave their own base rates behind.
+		settings.findAll().stream().filter(s -> s.getKey().startsWith("pay.")).forEach(settings::delete);
 		sessions.deleteAll();
 		users.deleteAll();
 		when(salonUltimate.isConfigured()).thenReturn(true);

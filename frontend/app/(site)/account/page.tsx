@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { api } from '@/src/lib/api';
 import NotificationsCard from '@/src/components/NotificationsCard';
 import NotificationChoices from '@/src/components/NotificationChoices';
@@ -42,6 +43,12 @@ export default function AccountPage() {
   return (
     <div className="mx-auto max-w-md">
       <h1 className="text-3xl font-extrabold tracking-tight">My account</h1>
+
+      <section className="card mt-6 p-5">
+        <h2 className="text-lg font-bold">My information</h2>
+        <p className="mt-3 text-sm">Your address, emergency contact, and favorite things. Keep them up to date when something changes.</p>
+        <Link href="/onboarding" className="btn-ghost mt-3 inline-block">See or change it</Link>
+      </section>
 
       <form onSubmit={submit} className="card mt-6 space-y-4 p-5">
         <h2 className="text-lg font-bold">Change your password</h2>

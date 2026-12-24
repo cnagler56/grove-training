@@ -172,14 +172,14 @@ class NotificationChoiceTests {
 		mvc.perform(get("/api/notifications/choices").cookie(ava))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$[*].kind").value(org.hamcrest.Matchers.contains(
-				"MY_REQUESTS", "SCHEDULE", "VIDEOS", "CONTESTS", "TEAM_BOARD", "MEETINGS")))
+				"MY_REQUESTS", "SCHEDULE", "VIDEOS", "CONTESTS", "TEAM_BOARD", "MEETINGS", "EMPLOYEE_INFO")))
 			.andExpect(jsonPath("$[*].on").value(org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is(true))))
 			.andExpect(jsonPath("$[0].label").value("Answers to your requests"));
 		// Owners can't ask for time off themselves, so they don't get answers.
 		mvc.perform(get("/api/notifications/choices").cookie(owner))
 			.andExpect(jsonPath("$[*].kind").value(org.hamcrest.Matchers.contains(
 				"TIME_OFF_REQUESTS", "PTO_REQUESTS", "SCHEDULE", "PAYROLL_NOTES", "VIDEOS", "CONTESTS", "TEAM_BOARD",
-				"MEETINGS", "OPEN_TIMECARDS", "DAILY_SALES", "JOB_APPLICATIONS")));
+				"MEETINGS", "EMPLOYEE_INFO", "OPEN_TIMECARDS", "DAILY_SALES", "JOB_APPLICATIONS")));
 		mvc.perform(get("/api/notifications/choices")).andExpect(status().isUnauthorized());
 		mvc.perform(put("/api/notifications/choices").cookie(ava).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"on\":false}"))

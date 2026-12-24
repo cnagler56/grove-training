@@ -19,6 +19,7 @@ import CelebrationMoment from '@/src/components/CelebrationMoment';
 import OwnerBusinessCard from '@/src/components/OwnerBusinessCard';
 import GoalsCard from '@/src/components/GoalsCard';
 import ReviewsDueCard from '@/src/components/ReviewsDueCard';
+import OnboardingHomeCard from '@/src/components/OnboardingHomeCard';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -122,6 +123,7 @@ export default function StaffHomePage() {
 
       {/* Everything below "Celebrating today" is half width, two to a row. */}
       <div className="grid items-start gap-4 md:grid-cols-2">
+      {isStaff && <OnboardingHomeCard />}
       {isManager && <ReviewsDueCard />}
       {!isOwner && perms.viewGoals && <GoalsCard isOwner={false} />}
       {toApprove.length > 0 && (

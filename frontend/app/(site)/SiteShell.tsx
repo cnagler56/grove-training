@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '@/src/lib/api';
 import { UserProvider, useUser } from '@/src/lib/UserContext';
-import { assignsMeetings, canManageSite, hasTodos, onSchedule } from '@/src/lib/roles';
+import { assignsMeetings, canManageSite, hasTodos, onSchedule, seesEmployeeInfo } from '@/src/lib/roles';
 import { clearDelivered } from '@/src/lib/push';
 import TodoPopup from '@/src/components/TodoPopup';
 
@@ -119,6 +119,8 @@ function Header() {
     ] },
     { label: 'People', items: [
       ...page(manages, '/admin/team', 'Team'),
+      ...page(seesEmployeeInfo(perms), '/employee-info', 'Employee info'),
+      ...page(manages, '/admin/checklists', 'New hire checklists'),
       ...page(isOwner, '/admin/applicants', 'Applicants', newApplicants),
       ...page(manages, '/admin/models', 'Models'),
       ...page(manages, '/admin/contacts', 'Contacts'),
@@ -274,7 +276,8 @@ function Gate({ children }: { children: React.ReactNode }) {
     || pathname.startsWith('/admin/settings') || pathname.startsWith('/my-visits')
     || pathname.startsWith('/best-days') || pathname.startsWith('/payroll-cost');
   const needsStaff = pathname.startsWith('/videos') || pathname.startsWith('/account') || pathname.startsWith('/contests')
-    || pathname.startsWith('/notifications') || pathname.startsWith('/meetings');
+    || pathname.startsWith('/notifications') || pathname.startsWith('/meetings') || pathname.startsWith('/onboarding');
+  const needsEmployeeInfo = pathname.startsWith('/employee-info');
   const needsMeetingRecord = pathname.startsWith('/meetings/record');
   const needsMyWeek = pathname.startsWith('/my-week');
   const needsTimeOffCalendar = pathname.startsWith('/time-off/calendar');
@@ -304,6 +307,7 @@ function Gate({ children }: { children: React.ReactNode }) {
     || (needsCallIns && !perms.callIns)
     || (needsLoyalty && !perms.viewLoyalty)
     || (needsMissed && !perms.viewMissed)
+    || (needsEmployeeInfo && !seesEmployeeInfo(perms))
     || (needsScheduleView && !seesSchedule(perms))
     || (needsScheduleEdit && !perms.editSchedule && !perms.approveSchedule));
 

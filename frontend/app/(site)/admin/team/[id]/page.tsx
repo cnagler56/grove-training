@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { api, type EmployeeDetails, type SalonUltimateName, type TeamMember, type UserRole } from '@/src/lib/api';
-import { canManage, canManageSite, roleOptions, roleBadgeClass, roleLabel } from '@/src/lib/roles';
+import { canManage, canManageSite, roleOptions, roleBadgeClass, roleLabel, seesEmployeeInfo } from '@/src/lib/roles';
 import { displayPhone, employeeName, formatDate, formatPhone, tenure } from '@/src/lib/format';
 import { useUser } from '@/src/lib/UserContext';
 import DateField from '@/src/components/DateField';
@@ -138,6 +138,12 @@ export default function EmployeePage() {
 
       {error && <p className="mt-3 text-sm text-[var(--danger)]">{error}</p>}
       {notice && <p className="mt-3 text-sm font-semibold text-[var(--success)]">{notice}</p>}
+      {user && member.role !== 'CUSTOMER' && seesEmployeeInfo(perms) && (user.roles === 'OWNER' || (!self && editable)) && (
+        <Link href={`/employee-info/${userId}`} className="btn-ghost mr-2 mt-3 inline-block">Employee info</Link>
+      )}
+      {(member.role === 'STYLIST' || member.role === 'LEAD') && (
+        <Link href={`/admin/checklists/${userId}`} className="btn-ghost mr-2 mt-3 inline-block">New hire checklist</Link>
+      )}
       {!editable && (
         <p className="mt-3 text-sm opacity-70">
           Only someone ranked above {article(roleLabel(member.role))} {roleLabel(member.role).toLowerCase()} can change this account.

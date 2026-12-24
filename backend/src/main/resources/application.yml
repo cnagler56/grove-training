@@ -83,6 +83,9 @@ app:
     private-key: ${VAPID_PRIVATE_KEY:}
     # Who push services contact about these messages. Apple requires https: or mailto:.
     subject: ${VAPID_SUBJECT:${APP_FRONTEND_URL:https://grove-training.vercel.app}}
+  # Encrypts employees' SSN, passport, and license numbers: 32 random bytes, base64.
+  # Blank = those numbers aren't collected. If it's lost or changed, saved numbers can't be read.
+  employee-info-key: ${EMPLOYEE_INFO_KEY:}
   bunny:
     # Bunny Stream → your video library → API. All blank = uploads disabled.
     library-id: ${BUNNY_LIBRARY_ID:}

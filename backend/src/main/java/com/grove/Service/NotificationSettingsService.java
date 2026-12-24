@@ -99,7 +99,7 @@ public class NotificationSettingsService {
 			case SCHEDULE -> perms.has(u, Permission.VIEW_SCHEDULE) || perms.has(u, Permission.EDIT_SCHEDULE)
 				|| perms.has(u, Permission.APPROVE_SCHEDULE);
 			case PAYROLL_NOTES -> perms.has(u, Permission.PAYROLL_NOTES) || perms.has(u, Permission.VIEW_PAYROLL);
-			case VIDEOS, TEAM_BOARD, MEETINGS -> role.isStaff();
+			case VIDEOS, TEAM_BOARD, MEETINGS, EMPLOYEE_INFO -> role.isStaff();
 			case CONTESTS -> role.isStaff() && role != Role.RECEPTIONIST;
 			case OPEN_TIMECARDS -> perms.has(u, Permission.TIMECARD_ALERTS);
 		};

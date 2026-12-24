@@ -1,5 +1,7 @@
 import type { UserRole } from './roles';
 import { withDefaults, type HomeContent } from './homeContent';
+import type { Checklist, Checklists } from './checklists';
+import type { EmployeeInfo, EmployeeInfoPeople, InfoSection, InfoValues, Invite } from './employeeInfo';
 
 export type { UserRole };
 
@@ -116,10 +118,9 @@ export interface EmployeeDetails {
   birthday: string | null;
 }
 
-/** An owner adding someone directly. `password` is temporary; hand it to them. */
+/** An owner adding someone directly. They pick their own password from a private link. */
 export interface NewEmployee extends EmployeeDetails {
   role: UserRole;
-  password: string;
 }
 
 /** One shift. Dates are "YYYY-MM-DD"; times are "HH:MM" or "HH:MM:SS". */
@@ -226,6 +227,11 @@ export interface MyPermissions {
   viewLoyalty: boolean;
   /** The Missed appointments page (no-shows and late cancellations). */
   viewMissed: boolean;
+  /** The Employee info pages, and which parts of them. */
+  viewFavorites: boolean;
+  viewPersonalInfo: boolean;
+  viewHiringTerms: boolean;
+  viewIdNumbers: boolean;
 }
 
 /** Strip colors for ads on the calendar (MarketingService.COLORS). */
@@ -407,7 +413,7 @@ export interface VacationPayQueue {
 
 export type PermissionKey = 'VIEW_SCHEDULE' | 'EDIT_SCHEDULE' | 'APPROVE_SCHEDULE' | 'APPROVE_TIME_OFF' | 'CALL_INS' | 'POST_UPDATES'
   | 'PAYROLL_NOTES' | 'VIEW_PAYROLL' | 'TIMECARD_ALERTS' | 'VIEW_GOALS' | 'VIEW_MARKETING' | 'MANAGE_MARKETING'
-  | 'VIEW_LOYALTY' | 'VIEW_MISSED';
+  | 'VIEW_LOYALTY' | 'VIEW_MISSED' | 'VIEW_FAVORITES' | 'VIEW_PERSONAL_INFO' | 'VIEW_HIRING_TERMS' | 'VIEW_ID_NUMBERS';
 
 /** A month's goals; null = no goal for that one. */
 export interface MonthlyGoals {
@@ -1251,6 +1257,7 @@ export type NotificationKind =
   | 'CONTESTS'
   | 'TEAM_BOARD'
   | 'MEETINGS'
+  | 'EMPLOYEE_INFO'
   | 'OPEN_TIMECARDS'
   | 'DAILY_SALES'
   | 'JOB_APPLICATIONS';
@@ -1730,7 +1737,42 @@ export const api = {
 
   team: () => send<TeamMember[]>('/api/admin/team'),
   member: (userId: number) => send<TeamMember>(`/api/admin/team/${userId}`),
-  createMember: (n: NewEmployee) => send<TeamMember>('/api/admin/team', 'POST', n),
+  /** Owner adds a new hire with their hiring terms; answers with their private link. */
+  hire: (employee: NewEmployee, hiring: InfoValues) =>
+    send<{ member: TeamMember; invite: Invite }>('/api/employee-info/hire', 'POST', { employee, hiring }),
+  newInvite: (userId: number, email: boolean) => send<Invite>(`/api/employee-info/people/${userId}/invite`, 'POST', { email }),
+  checkInvite: (token: string) => send<{ firstName: string | null; email: string }>('/api/employee-info/invite/check', 'POST', { token }),
+  acceptInvite: (token: string, password: string) => send<void>('/api/employee-info/invite/accept', 'POST', { token, password }),
+
+  /** Your own information. */
+  myInfo: () => send<EmployeeInfo>('/api/employee-info/me'),
+  saveMyInfo: (section: InfoSection, values: InfoValues, done: boolean) =>
+    send<EmployeeInfo>(`/api/employee-info/me/${section}`, 'PUT', { values, done }),
+  signTerms: (name: string, version: string) => send<EmployeeInfo>('/api/employee-info/me/sign', 'POST', { name, version }),
+
+  /** Everyone else's, as far as the owner's Settings allow. */
+  employeeInfoPeople: () => send<EmployeeInfoPeople>('/api/employee-info/people'),
+  employeeInfo: (userId: number) => send<EmployeeInfo>(`/api/employee-info/people/${userId}`),
+  saveEmployeeInfo: (userId: number, section: InfoSection, values: InfoValues) =>
+    send<EmployeeInfo>(`/api/employee-info/people/${userId}/${section}`, 'PUT', { values, done: false }),
+  askForInfo: (userId: number) => send<EmployeeInfo>(`/api/employee-info/people/${userId}/ask`, 'POST'),
+  askEveryoneForInfo: () => send<{ asked: number }>('/api/employee-info/ask-everyone', 'POST'),
+  sendTerms: (userId: number) => send<EmployeeInfo>(`/api/employee-info/people/${userId}/send-terms`, 'POST'),
+  /** One full ID number. The server records who looked. */
+  revealIdNumber: (userId: number, field: string) =>
+    send<{ value: string }>(`/api/employee-info/people/${userId}/reveal`, 'POST', { field }),
+  enteredInAdp: (userId: number) => send<EmployeeInfo>(`/api/employee-info/people/${userId}/entered-in-adp`, 'POST'),
+
+  /** Stylist new hire checklists (managers and up). */
+  checklists: () => send<Checklists>('/api/admin/checklists'),
+  checklist: (userId: number) => send<Checklist>(`/api/admin/checklists/${userId}`),
+  startChecklist: (userId: number) => send<Checklist>(`/api/admin/checklists/${userId}`, 'POST'),
+  removeChecklist: (userId: number) => send<void>(`/api/admin/checklists/${userId}`, 'DELETE'),
+  markChecklist: (userId: number, key: string, done: boolean) =>
+    send<Checklist>(`/api/admin/checklists/${userId}/mark`, 'PUT', { key, done }),
+  saveChecklistNotes: (userId: number, classes: string, notes: string) =>
+    send<Checklist>(`/api/admin/checklists/${userId}/notes`, 'PUT', { classes, notes }),
+
   deleteMember: (userId: number) => send<void>(`/api/admin/team/${userId}`, 'DELETE'),
   updateDetails: (userId: number, d: EmployeeDetails) =>
     send<TeamMember>(`/api/admin/team/${userId}/details`, 'PUT', d),

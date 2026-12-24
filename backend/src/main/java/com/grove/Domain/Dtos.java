@@ -194,7 +194,8 @@ public final class Dtos {
 	/** What the signed-in person can do with the schedule (drives tabs and buttons). */
 	public record MyPermissions(boolean viewSchedule, boolean editSchedule, boolean approveSchedule, boolean approveTimeOff, boolean postUpdates,
 		boolean payrollNotes, boolean viewPayroll, boolean viewGoals, boolean callIns, boolean viewMarketing, boolean manageMarketing,
-		boolean viewLoyalty, boolean viewMissed) {}
+		boolean viewLoyalty, boolean viewMissed,
+		boolean viewFavorites, boolean viewPersonalInfo, boolean viewHiringTerms, boolean viewIdNumbers) {}
 
 	/** Starting a Team board post. {@code withPhotos}: photos follow, so the text may be blank. */
 	public record TeamPostInput(String body, boolean withPhotos) {}

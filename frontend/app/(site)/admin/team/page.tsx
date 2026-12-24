@@ -3,12 +3,20 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api, type AdminStatus, type TeamMember, type UserRole } from '@/src/lib/api';
-import { canManage, roleOptions, roleBadgeClass, roleLabel } from '@/src/lib/roles';
+import { canManage, roleOptions, roleBadgeClass, roleLabel, seesEmployeeInfo } from '@/src/lib/roles';
+import { STATUS_LABEL, type InfoStatus } from '@/src/lib/employeeInfo';
 import { displayPhone, employeeName, formatBirthday, formatDate, tenure } from '@/src/lib/format';
 import { useUser } from '@/src/lib/UserContext';
 
 export default function TeamPage() {
-  const { user } = useUser();
+  const { user, perms } = useUser();
+  // Onboarding status by person, for people allowed to open Employee info.
+  const [infoStatus, setInfoStatus] = useState<Record<number, InfoStatus>>({});
+  const seesInfo = seesEmployeeInfo(perms);
+  useEffect(() => {
+    if (!seesInfo) return;
+    api.employeeInfoPeople().then((d) => setInfoStatus(Object.fromEntries(d.people.map((p) => [p.userId, p.status])))).catch(() => {});
+  }, [seesInfo]);
   const [team, setTeam] = useState<TeamMember[] | null>(null);
   const [status, setStatus] = useState<AdminStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -42,7 +50,7 @@ export default function TeamPage() {
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-extrabold tracking-tight">Team</h1>
-        {user?.roles === 'OWNER' && <Link href="/admin/team/new" className="btn">+ Add employee</Link>}
+        {user?.roles === 'OWNER' && <Link href="/admin/team/new" className="btn">Add employee</Link>}
       </div>
       <p className="mt-1 text-sm opacity-70">
         {current.length} current employee{current.length === 1 ? '' : 's'}.{' '}
@@ -63,6 +71,7 @@ export default function TeamPage() {
               <th className="px-4 py-3 font-semibold">Phone</th>
               <th className="px-4 py-3 font-semibold">Hired</th>
               <th className="px-4 py-3 font-semibold">Birthday</th>
+              {seesInfo && <th className="px-4 py-3 font-semibold">Information</th>}
               <th className="px-4 py-3 font-semibold">Videos</th>
               <th className="px-4 py-3 font-semibold" />
             </tr>
@@ -113,6 +122,12 @@ export default function TeamPage() {
                   ) : <Missing />}
                 </td>
                 <td className="whitespace-nowrap px-4 py-3">{formatBirthday(m.birthday) || <Missing />}</td>
+                {seesInfo && (
+                  <td className="whitespace-nowrap px-4 py-3">
+                    {infoStatus[m.userId]
+                      ? <Link href={`/employee-info/${m.userId}`} className="hover:underline">{STATUS_LABEL[infoStatus[m.userId]]}</Link> : null}
+                  </td>
+                )}
                 <td className="px-4 py-3">{m.videosCompleted}</td>
                 <td className="px-4 py-3 text-right">
                   {user && (m.userId === user.userId || canManage(user.roles, m.role)) && (

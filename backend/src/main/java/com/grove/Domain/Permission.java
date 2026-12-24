@@ -49,7 +49,19 @@ public enum Permission {
 		EnumSet.of(Role.GENERAL_MANAGER, Role.MANAGER)),
 	VIEW_MISSED("See missed appointments",
 		"The Missed appointments page: clients who don't show up or cancel less than 4 hours before, with their names and visit history.",
-		EnumSet.of(Role.GENERAL_MANAGER, Role.MANAGER));
+		EnumSet.of(Role.GENERAL_MANAGER, Role.MANAGER)),
+	VIEW_FAVORITES("See employees' favorite things",
+		"Shirt size, favorites, and allergies, for people ranked below them.",
+		EnumSet.of(Role.GENERAL_MANAGER, Role.MANAGER)),
+	VIEW_PERSONAL_INFO("See personal information and emergency contacts",
+		"Address, license, and emergency contact, for people ranked below them.",
+		EnumSet.of(Role.GENERAL_MANAGER)),
+	VIEW_HIRING_TERMS("See pay and hiring terms",
+		"Pay rate and the terms each employee signed, for people ranked below them.",
+		EnumSet.noneOf(Role.class)),
+	VIEW_ID_NUMBERS("See SSN, passport, and license numbers",
+		"Full numbers until the person is entered in ADP, for people ranked below them. Every look is recorded.",
+		EnumSet.noneOf(Role.class));
 
 	private final String label;
 	private final String description;

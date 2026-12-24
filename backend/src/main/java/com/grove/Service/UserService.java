@@ -54,7 +54,7 @@ import com.grove.Repository.VideoCompletionRepository;
 @Service
 public class UserService {
 
-	private static final int MIN_PASSWORD_LENGTH = 8;
+	static final int MIN_PASSWORD_LENGTH = 8;
 
 	private final UserRepository userRepo;
 	private final VideoCompletionRepository completionRepo;
@@ -76,6 +76,10 @@ public class UserService {
 	private final com.grove.Repository.MeetingTopicRepository meetingTopicRepo;
 	private final com.grove.Repository.MeetingTopicDoneRepository meetingTopicDoneRepo;
 	private final EmployeeMeetingRepository meetingRepo;
+	private final com.grove.Repository.EmployeeInfoRepository employeeInfoRepo;
+	private final com.grove.Repository.EmployeeIdViewRepository employeeIdViewRepo;
+	private final com.grove.Repository.NewHireChecklistRepository checklistRepo;
+	private final com.grove.Repository.ChecklistMarkRepository checklistMarkRepo;
 	private final PasswordEncoder passwordEncoder;
 	private final String signupCode;
 	private final Set<String> adminEmails;
@@ -89,6 +93,8 @@ public class UserService {
 			UserNotificationRepository notificationRepo, ManagerOnDutyRepository modRepo, CallInRepository callInRepo,
 			MeetingAssignmentRepository meetingAssignmentRepo, EmployeeMeetingRepository meetingRepo,
 			com.grove.Repository.MeetingTopicRepository meetingTopicRepo, com.grove.Repository.MeetingTopicDoneRepository meetingTopicDoneRepo,
+			com.grove.Repository.EmployeeInfoRepository employeeInfoRepo, com.grove.Repository.EmployeeIdViewRepository employeeIdViewRepo,
+			com.grove.Repository.NewHireChecklistRepository checklistRepo, com.grove.Repository.ChecklistMarkRepository checklistMarkRepo,
 			PasswordEncoder passwordEncoder,
 			@Value("${app.signup-code:}") String signupCode,
 			@Value("${app.admin-emails:}") String adminEmails) {
@@ -112,6 +118,10 @@ public class UserService {
 		this.meetingTopicRepo = meetingTopicRepo;
 		this.meetingTopicDoneRepo = meetingTopicDoneRepo;
 		this.meetingRepo = meetingRepo;
+		this.employeeInfoRepo = employeeInfoRepo;
+		this.employeeIdViewRepo = employeeIdViewRepo;
+		this.checklistRepo = checklistRepo;
+		this.checklistMarkRepo = checklistMarkRepo;
 		this.passwordEncoder = passwordEncoder;
 		this.signupCode = signupCode.trim();
 		this.adminEmails = Arrays.stream(adminEmails.split(","))
@@ -290,6 +300,11 @@ public class UserService {
 		meetingAssignmentRepo.deleteByEmployeeId(user.getUserId());
 		meetingTopicRepo.deleteByEmployeeId(user.getUserId());
 		meetingTopicDoneRepo.deleteByEmployeeId(user.getUserId());
+		employeeInfoRepo.deleteByUserId(user.getUserId());
+		employeeIdViewRepo.deleteByUserId(user.getUserId());
+		// Their own checklist goes. Boxes they checked for others stay, shown as by a former employee.
+		checklistRepo.deleteByUserId(user.getUserId());
+		checklistMarkRepo.deleteByUserId(user.getUserId());
 		userRepo.delete(user);
 	}
 

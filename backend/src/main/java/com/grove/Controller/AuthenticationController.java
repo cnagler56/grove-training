@@ -82,6 +82,11 @@ public class AuthenticationController {
 		return ResponseEntity.noContent().build();
 	}
 
+	/** Starts a session and returns its Set-Cookie header, for a new hire who just set their password. */
+	String sessionCookie(Long userId) {
+		return cookie(sessionService.createSession(userId), Duration.ofDays(30)).toString();
+	}
+
 	private ResponseCookie cookie(String value, Duration maxAge) {
 		return ResponseCookie.from(SessionService.COOKIE_NAME, value)
 			.httpOnly(true)

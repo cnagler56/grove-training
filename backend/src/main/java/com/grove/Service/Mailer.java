@@ -32,6 +32,11 @@ public class Mailer {
 		this.frontendUrl = frontendUrl.replaceAll("/+$", "");
 	}
 
+	/** Whether emails really go out. */
+	public boolean isOn() {
+		return !mailHost.isEmpty() && mailSender.getIfAvailable() != null;
+	}
+
 	/** Full link to a page on the site, for email bodies. */
 	public String link(String path) {
 		return frontendUrl + path;
