@@ -41,8 +41,8 @@ public class HaircutTimesService {
 	 */
 	public record HaircutTimes(boolean linked, LocalDate from, LocalDate to, String problem, List<Cut> cuts, String setProblem) {}
 
-	/** Long enough for a stylist to have done a fair number of each cut. */
-	static final int WEEKS = 12;
+	/** The last 30 days, through yesterday (the owner's choice). */
+	static final int DAYS = 30;
 	/** The label shown, then the service's name in Salon Ultimate. */
 	private static final String[][] CUTS = { { "Men's cut", "Men's Cut" }, { "Women's cut", "Women's Cut" } };
 	/** The report covers everyone at once and takes a while, so one pull serves every review for a few hours. */
@@ -75,7 +75,7 @@ public class HaircutTimesService {
 
 	HaircutTimes forStylist(User employee, LocalDate today) {
 		LocalDate to = today.minusDays(1);
-		LocalDate from = to.minusDays(WEEKS * 7L - 1);
+		LocalDate from = to.minusDays(DAYS - 1L);
 		String name = employee.getSalonUltimateName();
 		if (name == null || name.isBlank()) return new HaircutTimes(false, from, to, null, List.of(), null);
 		if (!salonUltimate.isConfigured()) return new HaircutTimes(true, from, to, "Salon Ultimate isn't connected.", List.of(), null);

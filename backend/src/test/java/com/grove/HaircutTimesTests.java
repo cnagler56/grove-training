@@ -127,7 +127,7 @@ class HaircutTimesTests {
 			.andExpect(jsonPath("$.linked").value(true))
 			.andExpect(jsonPath("$.problem").value(nullValue()))
 			.andExpect(jsonPath("$.to").value(today.minusDays(1).toString()))
-			.andExpect(jsonPath("$.from").value(today.minusDays(84).toString()))
+			.andExpect(jsonPath("$.from").value(today.minusDays(30).toString()))
 			.andExpect(jsonPath("$.cuts[*].label").value(contains("Men's cut", "Women's cut")))
 			.andExpect(jsonPath("$.cuts[*].actual").value(contains(22, 31)))
 			// Her own women's cut time wins over the salon's.
