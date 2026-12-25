@@ -8,6 +8,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Lob;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
@@ -45,6 +46,10 @@ public class EmployeeMeeting {
 	@Column(name = "edited_at")
 	private LocalDateTime editedAt;
 
+	/** The numbers that were on screen when it was saved, as JSON. Null for meetings from before this was kept. */
+	@Lob @Column(name = "numbers_json", length = 1_000_000)
+	private String numbers;
+
 	public Long getId() { return id; }
 
 	public Long getAssignmentId() { return assignmentId; }
@@ -61,6 +66,9 @@ public class EmployeeMeeting {
 
 	public String getNotes() { return notes; }
 	public void setNotes(String notes) { this.notes = notes; }
+
+	public String getNumbers() { return numbers; }
+	public void setNumbers(String numbers) { this.numbers = numbers; }
 
 	public LocalDateTime getCreatedAt() { return createdAt; }
 	public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }

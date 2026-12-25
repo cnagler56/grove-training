@@ -16,11 +16,15 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.grove.Domain.User;
 import com.grove.Service.HaircutTimesService.HaircutTimes;
+import com.grove.Service.MeetingGoalService;
+import com.grove.Service.MeetingGoalService.GoalInput;
+import com.grove.Service.MeetingGoalService.GoalList;
 import com.grove.Service.MeetingService;
 import com.grove.Service.MeetingService.AssignInput;
 import com.grove.Service.MeetingService.AssignmentView;
 import com.grove.Service.MeetingService.ChangeInput;
 import com.grove.Service.MeetingService.MeetingInput;
+import com.grove.Service.MeetingService.MeetingNumbers;
 import com.grove.Service.MeetingService.MeetingRecord;
 import com.grove.Service.MeetingService.MeetingView;
 import com.grove.Service.MeetingService.MyMeetings;
@@ -37,10 +41,12 @@ import com.grove.Service.SessionService;
 public class MeetingController {
 
 	private final MeetingService meetings;
+	private final MeetingGoalService goals;
 	private final SessionService sessions;
 
-	public MeetingController(MeetingService meetings, SessionService sessions) {
+	public MeetingController(MeetingService meetings, MeetingGoalService goals, SessionService sessions) {
 		this.meetings = meetings;
+		this.goals = goals;
 		this.sessions = sessions;
 	}
 
@@ -60,7 +66,54 @@ public class MeetingController {
 		return meetings.forEmployee(sessions.requireUser(token), employeeId);
 	}
 
-	/** How someone you meet with has done since their last meeting. */
+	/** Start a meeting with someone you meet with, so they see their numbers too. */
+	@PostMapping("/employees/{employeeId}/open")
+	public AssignmentView start(@PathVariable Long employeeId,
+			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
+		return meetings.start(sessions.requireUser(token), employeeId);
+	}
+
+	/** Close a started meeting without saving it. */
+	@DeleteMapping("/employees/{employeeId}/open")
+	public ResponseEntity<Void> close(@PathVariable Long employeeId,
+			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
+		meetings.close(sessions.requireUser(token), employeeId);
+		return ResponseEntity.noContent().build();
+	}
+
+	/** The numbers from a meeting already held. */
+	@GetMapping("/{id}/numbers")
+	public MeetingNumbers savedNumbers(@PathVariable Long id,
+			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
+		return meetings.savedNumbers(sessions.requireUser(token), id);
+	}
+
+	/** Someone's goals and where they are against them: your own, or someone you meet with. */
+	@GetMapping("/employees/{employeeId}/goals")
+	public GoalList goals(@PathVariable Long employeeId,
+			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
+		return goals.list(sessions.requireUser(token), employeeId);
+	}
+
+	@PostMapping("/employees/{employeeId}/goals")
+	public ResponseEntity<GoalList> addGoal(@PathVariable Long employeeId, @RequestBody GoalInput body,
+			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
+		return ResponseEntity.status(HttpStatus.CREATED).body(goals.add(sessions.requireUser(token), employeeId, body));
+	}
+
+	@PutMapping("/goals/{id}")
+	public GoalList changeGoal(@PathVariable Long id, @RequestBody GoalInput body,
+			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
+		return goals.change(sessions.requireUser(token), id, body);
+	}
+
+	@DeleteMapping("/goals/{id}")
+	public GoalList stopGoal(@PathVariable Long id,
+			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
+		return goals.stop(sessions.requireUser(token), id);
+	}
+
+	/** How someone you meet with has done since their last meeting; your own once your meeting starts. */
 	@GetMapping("/employees/{employeeId}/numbers")
 	public ReviewNumbers numbers(@PathVariable Long employeeId,
 			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {

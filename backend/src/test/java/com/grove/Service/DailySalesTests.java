@@ -48,6 +48,8 @@ class DailySalesTests {
 	@Autowired DailySalesRepository days;
 	@Autowired DailySalesService service;
 	@Autowired StatsService weeks;
+	@Autowired DailyStatsService people;
+	@Autowired com.grove.Repository.DailyStatRepository personDays;
 	@Autowired com.grove.Repository.StatsImportRepository imports;
 	@Autowired com.grove.Repository.AppSettingRepository settings;
 	@MockBean SalonUltimateClient salonUltimate;
@@ -62,6 +64,7 @@ class DailySalesTests {
 	@BeforeEach
 	void setUp() throws Exception {
 		days.deleteAll();
+		personDays.deleteAll();
 		settings.findById(com.grove.Domain.Permission.TIMECARD_ALERTS.key()).ifPresent(settings::delete);
 		settings.findById("dailySales.summaryOff").ifPresent(settings::delete);
 		inbox.deleteAll();
@@ -178,6 +181,33 @@ class DailySalesTests {
 		// Pulling again (catching up) doesn't send it twice.
 		service.pull(day, true);
 		assertThat(inbox.findAll()).hasSize(1);
+	}
+
+	@Test
+	void eachPersonsDayIsKeptForTheWeekSoFar() throws Exception {
+		LocalDate today = LocalDate.now(java.time.ZoneId.of("America/Chicago"));
+		LocalDate start = GoalsService.weekStart(today);
+		when(salonUltimate.detailedServiceByEmployee(any(), any())).thenReturn(SalonUltimateReportTest.DETAILED_SERVICE);
+		service.pull(start, false);
+		var week = people.weekSoFar("Ava Stone", today);
+		assertThat(week.through()).isEqualTo(start);
+		assertThat(week.missing()).isEmpty();
+		assertThat(week.totals().getRetailSales()).isEqualByComparingTo("80");
+		assertThat(week.totals().getClients()).isEqualTo(31);
+		assertThat(week.totals().getColors()).isEqualTo(5);
+		assertThat(week.totals().getWaxes()).isEqualTo(4);
+		// Someone who hasn't worked yet this week has zeros, not blanks.
+		assertThat(people.weekSoFar("Not Here", today).totals().getRetailSales()).isZero();
+
+		// Pulling the day again replaces it, and a report that didn't come back leaves a blank, not a zero.
+		when(salonUltimate.detailedServiceByEmployee(any(), any())).thenReturn(null);
+		service.pull(start, false);
+		week = people.weekSoFar("Ava Stone", today);
+		assertThat(week.totals().getRetailSales()).isEqualByComparingTo("80");
+		assertThat(week.totals().getColors()).isNull();
+		// A year-ago day is only for the owner's chart.
+		service.pull(DailySalesService.yearAgo(start), false);
+		assertThat(people.has(DailySalesService.yearAgo(start))).isFalse();
 	}
 
 	@Test

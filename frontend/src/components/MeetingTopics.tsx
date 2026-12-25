@@ -121,23 +121,27 @@ export default function OwnerMeetingTopics() {
 /**
  * On the manager's meeting form: what the owner wants brought up with this person. Checking one
  * takes it off the list and adds it to the notes; it's marked covered when the meeting is saved.
- * Nothing shows when there's nothing left.
+ * Nothing shows when there's nothing left. Without `onCheck` (the meeting hasn't started) it's just the list.
  */
-export function TopicsToDiscuss({ topics, onCheck }: { topics: PendingTopic[]; onCheck: (t: PendingTopic) => void }) {
+export function TopicsToDiscuss({ topics, onCheck }: { topics: PendingTopic[]; onCheck?: (t: PendingTopic) => void }) {
   if (topics.length === 0) return null;
   return (
     <section className="rounded-xl border-2 border-[var(--accent)] p-4 text-sm">
       <h3 className="font-extrabold">Topics to discuss</h3>
       <p className="mt-1 text-xs opacity-60">
-        From the owner. Check one off once you&apos;ve talked about it: it goes into your notes. Ones you don&apos;t check stay for the next meeting.
+        From the owner, only for you to see.{' '}
+        {onCheck ? <>Check one off once you&apos;ve talked about it: it goes into your notes. Ones you don&apos;t check stay for the next meeting.</>
+          : 'You can check them off once the meeting starts.'}
       </p>
       <ul className="mt-2 space-y-1">
         {topics.map((t) => (
           <li key={t.id}>
-            <label className="flex cursor-pointer items-start gap-2 py-1">
-              <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--accent)]" checked={false} onChange={() => onCheck(t)} />
-              <span className="min-w-0 break-words font-semibold">{t.text}</span>
-            </label>
+            {onCheck ? (
+              <label className="flex cursor-pointer items-start gap-2 py-1">
+                <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--accent)]" checked={false} onChange={() => onCheck(t)} />
+                <span className="min-w-0 break-words font-semibold">{t.text}</span>
+              </label>
+            ) : <span className="block break-words py-1 font-semibold">{t.text}</span>}
           </li>
         ))}
       </ul>

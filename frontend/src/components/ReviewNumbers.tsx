@@ -28,30 +28,45 @@ function Change({ line }: { line: ReviewLine }) {
 const range = (from: string, to: string) =>
   (from === to ? formatDate(from, false) : `${formatDate(from, false)} to ${formatDate(to, false)}`);
 
-/** How an employee has done since their last meeting, next to the period before. For the manager about to meet with them. */
-export default function ReviewNumbers({ employeeId, employeeName }: { employeeId: number; employeeName: string }) {
+/**
+ * How an employee has done since their last meeting, next to the period before. For the manager who meets
+ * with them, and with `mine` for the employee while their meeting is going on.
+ */
+export default function ReviewNumbers({ employeeId, employeeName, mine = false }: { employeeId: number; employeeName: string; mine?: boolean }) {
   const [data, setData] = useState<Numbers | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     api.reviewNumbers(employeeId).then(setData)
-      .catch((e) => setError(e instanceof Error ? e.message : 'Could not load their numbers'));
+      .catch((e) => setError(e instanceof Error ? e.message : 'Could not load the numbers'));
   }, [employeeId]);
 
   if (error) return <p className="text-sm text-[var(--danger)]">{error}</p>;
-  if (!data) return <p className="text-sm opacity-60">Loading their numbers…</p>;
+  if (!data) return <p className="text-sm opacity-60">Loading the numbers…</p>;
+  return <ReviewNumbersTable data={data} employeeName={employeeName} mine={mine} />;
+}
+
+/** The table and trend themselves, also shown with a meeting already held (`past`). */
+export function ReviewNumbersTable({ data, employeeName, mine = false, past = false }: {
+  data: Numbers;
+  employeeName: string;
+  mine?: boolean;
+  past?: boolean;
+}) {
   // Numbers with nothing in either period are only here for the trend.
   const compared = data.lines.filter((l) => l.unit === 'COUNT' || l.since || l.before);
+  const who = mine ? 'You' : employeeName;
   const metToday = data.since.from > data.since.to;
 
   return (
     <section className="rounded-xl border border-[var(--border)] p-4 text-sm">
       <h3 className="font-extrabold">
-        {data.lastMeeting ? `${employeeName} since the last review on ${formatDate(data.lastMeeting, false)}` : `${employeeName} lately`}
+        {data.lastMeeting ? `${who} since the ${past ? 'review before, on' : 'last review on'} ${formatDate(data.lastMeeting, false)}` : `${who} lately`}
       </h3>
       {!data.linked ? (
         <p className="mt-1 opacity-70">
-          Sales numbers aren&apos;t showing because this account isn&apos;t matched to a Salon Ultimate name. Set it on their Team profile.
+          Sales numbers aren&apos;t showing because this account isn&apos;t matched to a Salon Ultimate name.{' '}
+          {mine ? 'Ask a manager to set it.' : 'Set it on their Team profile.'}
         </p>
       ) : data.since.weeks === 0 && (
         <p className="mt-1 opacity-70">
@@ -85,7 +100,8 @@ export default function ReviewNumbers({ employeeId, employeeName }: { employeeId
         </tbody>
       </table>
       <p className="mt-2 text-xs opacity-60">
-        Sales numbers are weekly averages, from the full Saturday to Friday weeks that ended in each period. {employeeName} won&apos;t see these numbers.
+        Sales numbers are weekly averages, from the full Saturday to Friday weeks that ended in each period.
+        {!mine && !past && ` ${employeeName} sees these too once you start the meeting${data.lines.some((l) => l.label === 'Call ins') ? ', except call ins' : ''}.`}
       </p>
       <ReviewTrend data={data} />
     </section>

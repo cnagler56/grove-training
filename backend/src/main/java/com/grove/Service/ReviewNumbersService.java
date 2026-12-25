@@ -11,8 +11,8 @@ import java.util.stream.IntStream;
 
 import org.springframework.stereotype.Service;
 
+import com.grove.Domain.GoalMeasure;
 import com.grove.Domain.MeetingFrequency;
-import com.grove.Domain.Role;
 import com.grove.Domain.User;
 import com.grove.Domain.WeeklyStat;
 import com.grove.Repository.CallInRepository;
@@ -21,7 +21,7 @@ import com.grove.Repository.WeeklyStatRepository;
 
 /**
  * How an employee has done since their last meeting, next to the period before it, for the
- * manager about to meet with them. The same numbers managers see on the leaderboards: no
+ * manager meeting with them, and for the employee once the meeting starts. The same numbers managers see on the leaderboards: no
  * pay or tips. A Saturday-to-Friday week belongs to the period its Friday falls in, and
  * figures are averages per week worked, so periods of different lengths compare fairly.
  */
@@ -54,6 +54,8 @@ public class ReviewNumbersService {
 
 	/** About two months. */
 	private static final int TREND_WEEKS = 8;
+	/** Managers only, and only the ones who can track call ins. */
+	static final String CALL_INS = "Call ins";
 
 	private final WeeklyStatRepository weeks;
 	private final CallInRepository callIns;
@@ -82,30 +84,33 @@ public class ReviewNumbersService {
 		List<WeeklyStat> since = between(all, start, today);
 		List<WeeklyStat> before = between(all, beforeStart, start.minusDays(1));
 
-		LocalDate latest = stats.latestCompleteWeek();
-		List<LocalDate> trendWeeks = IntStream.range(0, TREND_WEEKS).mapToObj(i -> latest.minusWeeks(TREND_WEEKS - 1L - i)).toList();
+		// An old meeting looks back from its own day.
+		LocalDate latest = GoalsService.weekStart(today.minusDays(6));
+		if (latest.isAfter(stats.latestCompleteWeek())) latest = stats.latestCompleteWeek();
+		LocalDate newest = latest;
+		List<LocalDate> trendWeeks = IntStream.range(0, TREND_WEEKS).mapToObj(i -> newest.minusWeeks(TREND_WEEKS - 1L - i)).toList();
 		List<WeeklyStat> trend = trendWeeks.stream()
 			.map(w -> all.stream().filter(s -> s.getWeekStart().equals(w) && worked(s)).findFirst().orElse(null)).toList();
 
 		List<Line> lines = new ArrayList<>();
-		add(lines, "Service sales", Unit.MONEY, since, before, trend, WeeklyStat::serviceSalesWithCredit);
-		add(lines, "PPH", Unit.CENTS, since, before, trend, s -> positive(s.getFloorHours()) ? PayService.exactPph(s) : null);
-		add(lines, "Clients", Unit.NUMBER, since, before, trend, s -> number(s.getClients()));
-		add(lines, "Retail", Unit.MONEY, since, before, trend, WeeklyStat::getRetailSales);
-		add(lines, "Retail per guest", Unit.CENTS, since, before, trend, WeeklyStat::getProductPerGuest);
-		// Receptionists don't count toward these anywhere on the site.
-		if (employee.getRoles() != Role.RECEPTIONIST) {
-			add(lines, "Colors", Unit.NUMBER, since, before, trend, s -> number(s.getColors()));
-			add(lines, "Treatments", Unit.NUMBER, since, before, trend, s -> number(s.getTreatments()));
-			add(lines, "Waxes", Unit.NUMBER, since, before, trend, s -> number(s.getWaxes()));
+		for (GoalMeasure m : GoalMeasure.values()) {
+			if (m.appliesTo(employee.getRoles())) {
+				add(lines, m.label(), Unit.valueOf(m.unit().name()), since, before, trend, s -> m.of(s, PayService::exactPph));
+			}
 		}
 		if (withCallIns) {
-			lines.add(new Line("Call ins", Unit.COUNT, callIns(employee, start, today), callIns(employee, beforeStart, start.minusDays(1)), null));
+			lines.add(new Line(CALL_INS, Unit.COUNT, callIns(employee, start, today), callIns(employee, beforeStart, start.minusDays(1)), null));
 		}
 		lines.add(new Line("Training videos watched", Unit.COUNT, videos(employee, start, today),
 			videos(employee, beforeStart, start.minusDays(1)), null));
 		return new ReviewNumbers(linked, last, new Period(start, today, since.size()),
 			new Period(beforeStart, start.minusDays(1), before.size()), previous != null, trendWeeks, lines);
+	}
+
+	/** The same numbers without call ins, for someone who can't see those. */
+	static ReviewNumbers withoutCallIns(ReviewNumbers n) {
+		return new ReviewNumbers(n.linked(), n.lastMeeting(), n.since(), n.before(), n.beforeIsReview(), n.weeks(),
+			n.lines().stream().filter(l -> !l.label().equals(CALL_INS)).toList());
 	}
 
 	/** Weeks they worked whose Friday is in these days. */
@@ -116,7 +121,7 @@ public class ReviewNumbersService {
 			.toList();
 	}
 
-	private static boolean worked(WeeklyStat s) {
+	static boolean worked(WeeklyStat s) {
 		return positive(s.getFloorHours()) || positive(s.getOffFloorHours());
 	}
 
@@ -145,10 +150,6 @@ public class ReviewNumbersService {
 	private BigDecimal videos(User u, LocalDate from, LocalDate to) {
 		return BigDecimal.valueOf(videos.countByUserIdAndCompletedAtGreaterThanEqualAndCompletedAtLessThan(
 			u.getUserId(), from.atStartOfDay(), to.plusDays(1).atStartOfDay()));
-	}
-
-	private static BigDecimal number(Integer n) {
-		return n == null ? null : BigDecimal.valueOf(n);
 	}
 
 	private static boolean zero(BigDecimal n) {

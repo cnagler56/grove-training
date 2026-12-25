@@ -172,7 +172,7 @@ class NotificationChoiceTests {
 		mvc.perform(get("/api/notifications/choices").cookie(ava))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$[*].kind").value(org.hamcrest.Matchers.contains(
-				"MY_REQUESTS", "SCHEDULE", "VIDEOS", "CONTESTS", "TEAM_BOARD", "MEETINGS", "EMPLOYEE_INFO")))
+				"MY_REQUESTS", "SCHEDULE", "VIDEOS", "CONTESTS", "TEAM_BOARD", "MEETINGS", "GOAL_REMINDERS", "EMPLOYEE_INFO")))
 			.andExpect(jsonPath("$[*].on").value(org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is(true))))
 			.andExpect(jsonPath("$[0].label").value("Answers to your requests"));
 		// Owners can't ask for time off themselves, so they don't get answers.

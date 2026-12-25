@@ -16,7 +16,7 @@ export default function MeetingTodos({ meetings, onOpen }: { meetings: MeetingAs
             <span className="block break-words font-semibold">Meet with {m.employeeName}</span>
             <MeetingDue item={m} />
           </span>
-          <Link href={`/meetings?employee=${m.employeeId}`} className="btn-ghost shrink-0" onClick={onOpen}>Record meeting</Link>
+          <Link href={`/meetings?employee=${m.employeeId}`} className="btn-ghost shrink-0" onClick={onOpen}>Open meeting</Link>
         </li>
       ))}
     </ul>

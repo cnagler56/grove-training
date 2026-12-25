@@ -1098,6 +1098,8 @@ export interface MeetingAssignment {
   /** At least one meeting has been held under it, so its first due date no longer matters. */
   started: boolean;
   canChange: boolean;
+  /** When the manager started a meeting they haven't saved yet. The employee sees the numbers meanwhile. */
+  openSince: string | null;
 }
 
 /** A meeting that was held, and what was discussed. */
@@ -1156,6 +1158,59 @@ export interface HaircutTimes {
   cuts: HaircutCut[];
   /** Why the set times are missing when the averages came through. */
   setProblem: string | null;
+}
+
+/** The numbers from one meeting. No haircut times when there weren't any on screen. */
+export interface MeetingNumbers {
+  numbers: ReviewNumbers;
+  haircuts: HaircutTimes | null;
+}
+
+export type GoalMeasure = 'SERVICE_SALES' | 'PPH' | 'CLIENTS' | 'RETAIL' | 'RETAIL_PER_GUEST' | 'COLORS' | 'TREATMENTS' | 'WAXES';
+
+/** One Saturday to Friday week's number. */
+export interface WeekValue {
+  weekStart: string;
+  value: number;
+}
+
+/** A weekly number to reach by a date, set in a meeting. */
+export interface MeetingGoal {
+  id: number;
+  measure: GoalMeasure;
+  label: string;
+  unit: 'MONEY' | 'CENTS' | 'NUMBER';
+  /** An average like PPH, so nothing is "to go". */
+  rate: boolean;
+  target: number;
+  setOn: string;
+  reachBy: string;
+  stoppedOn: string | null;
+  setByName: string;
+  /** The last full week when it was set. */
+  startedAt: WeekValue | null;
+  /** The last full week they worked. */
+  latest: WeekValue | null;
+  /** This week, through the list's `through` day. Null when it isn't known yet. */
+  soFar: number | null;
+  weeksReached: number;
+  weeksCounted: number;
+  reached: boolean;
+  /** False once its date has passed or it was stopped. */
+  current: boolean;
+}
+
+export interface GoalList {
+  linked: boolean;
+  canSet: boolean;
+  /** The last day in this week's numbers; null when none are in. */
+  through: string | null;
+  /** Earlier days this week that aren't in them. */
+  missing: string[];
+  /** Current ones first, then past ones, newest first. */
+  goals: MeetingGoal[];
+  /** What a goal can be set on; empty for anyone who can't set them. */
+  measures: { measure: GoalMeasure; label: string; unit: MeetingGoal['unit']; latest: WeekValue | null }[];
 }
 
 /** The Meetings page: the people you meet with, who meets with you, and your own meetings. */
@@ -1256,6 +1311,7 @@ export type NotificationKind =
   | 'CONTESTS'
   | 'TEAM_BOARD'
   | 'MEETINGS'
+  | 'GOAL_REMINDERS'
   | 'EMPLOYEE_INFO'
   | 'OPEN_TIMECARDS'
   | 'DAILY_SALES'
@@ -1691,6 +1747,17 @@ export const api = {
   employeeMeetings: (employeeId: number) => send<Meeting[]>(`/api/meetings/employees/${employeeId}`),
   reviewNumbers: (employeeId: number) => send<ReviewNumbers>(`/api/meetings/employees/${employeeId}/numbers`),
   haircutTimes: (employeeId: number) => send<HaircutTimes>(`/api/meetings/employees/${employeeId}/haircut-times`),
+  /** Start a meeting: the employee is told and sees the same numbers until it's saved or closed. */
+  startMeeting: (employeeId: number) => send<MeetingAssignment>(`/api/meetings/employees/${employeeId}/open`, 'POST'),
+  closeMeeting: (employeeId: number) => send<void>(`/api/meetings/employees/${employeeId}/open`, 'DELETE'),
+  /** The numbers from a meeting already held. */
+  meetingNumbers: (id: number) => send<MeetingNumbers>(`/api/meetings/${id}/numbers`),
+  meetingGoals: (employeeId: number) => send<GoalList>(`/api/meetings/employees/${employeeId}/goals`),
+  addMeetingGoal: (employeeId: number, measure: GoalMeasure, target: number, reachBy: string) =>
+    send<GoalList>(`/api/meetings/employees/${employeeId}/goals`, 'POST', { measure, target, reachBy }),
+  changeMeetingGoal: (id: number, target: number, reachBy: string) =>
+    send<GoalList>(`/api/meetings/goals/${id}`, 'PUT', { target, reachBy }),
+  stopMeetingGoal: (id: number) => send<GoalList>(`/api/meetings/goals/${id}`, 'DELETE'),
   /** topicIds: the owner's topics checked off in this meeting. */
   addMeeting: (employeeId: number, date: string, notes: string, topicIds: number[] = []) =>
     send<Meeting>('/api/meetings', 'POST', { employeeId, date, notes, topicIds }),

@@ -60,9 +60,17 @@ public class HaircutTimesService {
 	private Map<String, Column> report;
 	private LocalDate reportTo;
 	private Instant reportAt;
+	/** Each person's last good answer, so saving a meeting keeps what was on screen without asking Salon Ultimate again. */
+	private final Map<Long, HaircutTimes> latest = new java.util.concurrent.ConcurrentHashMap<>();
 
 	public HaircutTimesService(SalonUltimateClient salonUltimate) {
 		this.salonUltimate = salonUltimate;
+	}
+
+	/** What was last shown for them, if it's from today; otherwise null. */
+	HaircutTimes shownToday(User employee, LocalDate today) {
+		HaircutTimes t = latest.get(employee.getUserId());
+		return t != null && t.to().equals(today.minusDays(1)) ? t : null;
 	}
 
 	HaircutTimes forStylist(User employee, LocalDate today) {
@@ -100,7 +108,9 @@ public class HaircutTimesService {
 		for (String[] cut : CUTS) {
 			cuts.add(new Cut(cut[0], column == null ? null : column.minutes().get(key(cut[1])), set.get(key(cut[1]))));
 		}
-		return new HaircutTimes(true, from, to, null, cuts, setProblem);
+		HaircutTimes out = new HaircutTimes(true, from, to, null, cuts, setProblem);
+		if (employee.getUserId() != null) latest.put(employee.getUserId(), out);
+		return out;
 	}
 
 	/** A short reason to show: Salon Ultimate's answer, or what went wrong reaching it. */

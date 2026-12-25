@@ -1,15 +1,18 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { api, type Meeting } from '@/src/lib/api';
+import { api, type Meeting, type MeetingNumbers } from '@/src/lib/api';
 import { formatDate } from '@/src/lib/format';
 import { useUnsavedChangesGuard } from '@/src/lib/leaveGuard';
 import { useDialogs } from './Dialogs';
+import { HaircutTimesTable } from './HaircutTimes';
 import MeetingFields from './MeetingFields';
+import GoalsView, { useGoals } from './MeetingGoals';
+import { ReviewNumbersTable } from './ReviewNumbers';
 
 const FIRST_SHOWN = 5;
 
-/** Fetches and shows one employee's meetings, for the manager who meets with them and for owners. */
+/** Fetches and shows one employee's goals and meetings, for the manager who meets with them and for owners. */
 export function EmployeeMeetings({ employeeId, onChanged }: { employeeId: number; onChanged: () => void }) {
   const [meetings, setMeetings] = useState<Meeting[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -20,20 +23,32 @@ export function EmployeeMeetings({ employeeId, onChanged }: { employeeId: number
   }, [employeeId]);
   useEffect(load, [load]);
 
+  const { goals } = useGoals(employeeId);
+
   if (error) return <p className="text-sm text-[var(--danger)]">{error}</p>;
   if (!meetings) return <p className="text-sm opacity-60">Loading…</p>;
-  return <MeetingList meetings={meetings} onChanged={() => { load(); onChanged(); }} />;
+  return (
+    <>
+      {goals && goals.goals.length > 0 && (
+        <div className="border-b border-[var(--border)] py-2">
+          <h3 className="text-sm font-extrabold">Goals</h3>
+          <GoalsView list={goals} empty="No current goals." />
+        </div>
+      )}
+      <MeetingList meetings={meetings} onChanged={() => { load(); onChanged(); }} />
+    </>
+  );
 }
 
 /** Meetings with their notes, newest first. Only the latest few until you ask for the rest. */
-export default function MeetingList({ meetings, onChanged }: { meetings: Meeting[]; onChanged?: () => void }) {
+export default function MeetingList({ meetings, onChanged, mine = false }: { meetings: Meeting[]; onChanged?: () => void; mine?: boolean }) {
   const [all, setAll] = useState(false);
   if (meetings.length === 0) return <p className="text-sm opacity-60">No meetings yet.</p>;
   const shown = all ? meetings : meetings.slice(0, FIRST_SHOWN);
   return (
     <>
       <ul className="divide-y divide-[var(--border)]">
-        {shown.map((m) => <MeetingItem key={m.id} meeting={m} onChanged={onChanged} />)}
+        {shown.map((m) => <MeetingItem key={m.id} meeting={m} onChanged={onChanged} mine={mine} />)}
       </ul>
       {shown.length < meetings.length && (
         <button type="button" className="mt-2 text-sm font-bold text-[var(--accent-strong)] hover:underline" onClick={() => setAll(true)}>
@@ -44,9 +59,27 @@ export default function MeetingList({ meetings, onChanged }: { meetings: Meeting
   );
 }
 
-function MeetingItem({ meeting: m, onChanged }: { meeting: Meeting; onChanged?: () => void }) {
+/** The numbers they went over in a meeting, fetched when opened. */
+function PastNumbers({ meeting: m, mine }: { meeting: Meeting; mine: boolean }) {
+  const [data, setData] = useState<MeetingNumbers | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api.meetingNumbers(m.id).then(setData).catch((e) => setError(e instanceof Error ? e.message : 'Could not load the numbers'));
+  }, [m.id]);
+  if (error) return <p className="mt-2 text-[var(--danger)]">{error}</p>;
+  if (!data) return <p className="mt-2 opacity-60">Loading…</p>;
+  return (
+    <div className="mt-3 space-y-3">
+      <ReviewNumbersTable data={data.numbers} employeeName={m.employeeName} mine={mine} past />
+      {data.haircuts && <HaircutTimesTable data={data.haircuts} employeeName={m.employeeName} mine={mine} />}
+    </div>
+  );
+}
+
+function MeetingItem({ meeting: m, onChanged, mine }: { meeting: Meeting; onChanged?: () => void; mine: boolean }) {
   const dialogs = useDialogs();
   const [editing, setEditing] = useState(false);
+  const [numbers, setNumbers] = useState(false);
   const [date, setDate] = useState<string | null>(m.date);
   const [notes, setNotes] = useState(m.notes);
   const [busy, setBusy] = useState(false);
@@ -122,6 +155,11 @@ function MeetingItem({ meeting: m, onChanged }: { meeting: Meeting; onChanged?: 
         </div>
       </div>
       <p className="mt-1.5 whitespace-pre-wrap break-words">{m.notes}</p>
+      <button type="button" className="mt-1.5 py-1 text-xs font-bold text-[var(--accent-strong)] hover:underline" aria-expanded={numbers}
+        onClick={() => setNumbers(!numbers)}>
+        {numbers ? 'Hide the numbers' : 'Numbers from this meeting'}
+      </button>
+      {numbers && <PastNumbers meeting={m} mine={mine} />}
       {error && <p className="mt-1 text-[var(--danger)]">{error}</p>}
     </li>
   );

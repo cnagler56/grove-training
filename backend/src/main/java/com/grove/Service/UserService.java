@@ -76,6 +76,8 @@ public class UserService {
 	private final com.grove.Repository.MeetingTopicRepository meetingTopicRepo;
 	private final com.grove.Repository.MeetingTopicDoneRepository meetingTopicDoneRepo;
 	private final EmployeeMeetingRepository meetingRepo;
+	private final com.grove.Repository.OpenMeetingRepository openMeetingRepo;
+	private final com.grove.Repository.MeetingGoalRepository meetingGoalRepo;
 	private final com.grove.Repository.EmployeeInfoRepository employeeInfoRepo;
 	private final com.grove.Repository.NewHireChecklistRepository checklistRepo;
 	private final com.grove.Repository.ChecklistMarkRepository checklistMarkRepo;
@@ -92,6 +94,7 @@ public class UserService {
 			UserNotificationRepository notificationRepo, ManagerOnDutyRepository modRepo, CallInRepository callInRepo,
 			MeetingAssignmentRepository meetingAssignmentRepo, EmployeeMeetingRepository meetingRepo,
 			com.grove.Repository.MeetingTopicRepository meetingTopicRepo, com.grove.Repository.MeetingTopicDoneRepository meetingTopicDoneRepo,
+			com.grove.Repository.OpenMeetingRepository openMeetingRepo, com.grove.Repository.MeetingGoalRepository meetingGoalRepo,
 			com.grove.Repository.EmployeeInfoRepository employeeInfoRepo,
 			com.grove.Repository.NewHireChecklistRepository checklistRepo, com.grove.Repository.ChecklistMarkRepository checklistMarkRepo,
 			PasswordEncoder passwordEncoder,
@@ -117,6 +120,8 @@ public class UserService {
 		this.meetingTopicRepo = meetingTopicRepo;
 		this.meetingTopicDoneRepo = meetingTopicDoneRepo;
 		this.meetingRepo = meetingRepo;
+		this.openMeetingRepo = openMeetingRepo;
+		this.meetingGoalRepo = meetingGoalRepo;
 		this.employeeInfoRepo = employeeInfoRepo;
 		this.checklistRepo = checklistRepo;
 		this.checklistMarkRepo = checklistMarkRepo;
@@ -298,6 +303,8 @@ public class UserService {
 		meetingAssignmentRepo.deleteByEmployeeId(user.getUserId());
 		meetingTopicRepo.deleteByEmployeeId(user.getUserId());
 		meetingTopicDoneRepo.deleteByEmployeeId(user.getUserId());
+		openMeetingRepo.deleteByEmployeeId(user.getUserId());
+		meetingGoalRepo.deleteByEmployeeId(user.getUserId());
 		employeeInfoRepo.deleteByUserId(user.getUserId());
 		// Their own checklist goes. Boxes they checked for others stay, shown as by a former employee.
 		checklistRepo.deleteByUserId(user.getUserId());

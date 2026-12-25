@@ -12,6 +12,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
@@ -72,11 +73,12 @@ public class DailySalesService {
 	private final NotificationSettingsService choices;
 	private final ClosedDayService closedDays;
 	private final StatsService weeks;
+	private final DailyStatsService people;
 	private final ZoneId zone;
 
 	public DailySalesService(DailySalesRepository days, UserRepository users, SalonUltimateClient salonUltimate,
 			PushService push, PermissionService perms, NotificationSettingsService choices, ClosedDayService closedDays,
-			StatsService weeks, @Value("${app.time-zone:America/Chicago}") String zone) {
+			StatsService weeks, DailyStatsService people, @Value("${app.time-zone:America/Chicago}") String zone) {
 		this.days = days;
 		this.users = users;
 		this.salonUltimate = salonUltimate;
@@ -85,6 +87,7 @@ public class DailySalesService {
 		this.choices = choices;
 		this.closedDays = closedDays;
 		this.weeks = weeks;
+		this.people = people;
 		this.zone = ZoneId.of(zone);
 	}
 
@@ -142,9 +145,13 @@ public class DailySalesService {
 	/** Older days that are missing, or didn't save and are due another try. Quiet: no notifications. */
 	private void backfill(LocalDate today, LocalDateTime now) {
 		int pulled = 0;
+		LocalDate thisWeek = GoalsService.weekStart(today);
 		for (int i = 1; i <= DAYS_SHOWN && pulled < BACKFILL_PER_RUN; i++) {
 			LocalDate d = today.minusDays(i);
-			if (!due(days.findById(d).orElse(null), d, now)) continue;
+			DailySales saved = days.findById(d).orElse(null);
+			// A day this week saved without each person's numbers: goals need them for the week so far.
+			boolean noPeople = saved != null && saved.wasOpen() && !d.isBefore(thisWeek) && !people.has(d);
+			if (!due(saved, d, now) && !noPeople) continue;
 			pull(d, false);
 			pulled++;
 		}
@@ -237,7 +244,11 @@ public class DailySalesService {
 		d.setRetailSales(sum(rows, SalonUltimateReport.Row::retailSales));
 		d.setTips(sum(rows, SalonUltimateReport.Row::tips));
 		d.setFloorHours(sum(rows, SalonUltimateReport.Row::floorHours));
-		if (!rows.isEmpty()) counts(date, d);
+		Map<String, SalonUltimateReport.Counts> counts = rows.isEmpty() ? null : counts(date, d);
+		// Not for the year-ago days, which are only for the owner's chart.
+		if (!rows.isEmpty() && !date.isBefore(LocalDate.now(zone).minusDays(DAYS_SHOWN))) {
+			people.save(date, rows, counts, serviceTypes(date));
+		}
 		DailySales saved = days.save(d);
 		if (live && !saved.isSummarySent() && saved.wasOpen()) {
 			sendSummary(saved);
@@ -247,19 +258,36 @@ public class DailySalesService {
 		return saved;
 	}
 
-	/** Clients and services from the Stylist Comparison report. A problem here still saves the sales. */
-	private void counts(LocalDate date, DailySales d) {
+	/** Clients and services from the Stylist Comparison report, by person; null if it couldn't be read. A problem here still saves the sales. */
+	private Map<String, SalonUltimateReport.Counts> counts(LocalDate date, DailySales d) {
 		try {
 			String html = salonUltimate.stylistComparison(date, date);
-			if (html == null) return;
-			var counts = SalonUltimateReport.parseStylistComparison(html).values();
+			if (html == null) return null;
+			var byName = SalonUltimateReport.parseStylistComparison(html);
+			var counts = byName.values();
 			d.setClients(counts.stream().mapToInt(SalonUltimateReport.Counts::clients).sum());
 			d.setServices(counts.stream().mapToInt(SalonUltimateReport.Counts::services).sum());
+			return byName.isEmpty() ? null : byName;
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
 		} catch (Exception e) {
 			log.warn("Stylist Comparison for {} failed; saving the day without clients and services", date, e);
 		}
+		return null;
+	}
+
+	/** Each person's colors, treatments, and waxes for the day; null if that report couldn't be read. */
+	private Map<String, SalonUltimateReport.ServiceTypes> serviceTypes(LocalDate date) {
+		try {
+			String html = salonUltimate.detailedServiceByEmployee(date, date);
+			var types = html == null ? null : SalonUltimateReport.parseDetailedService(html);
+			return types == null || types.isEmpty() ? null : types;
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		} catch (Exception e) {
+			log.warn("Detailed Service for {} failed; saving the day without colors, treatments, and waxes", date, e);
+		}
+		return null;
 	}
 
 	private DailySales fail(DailySales d, String message) {

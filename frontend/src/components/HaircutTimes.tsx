@@ -18,7 +18,7 @@ function Gap({ actual, set }: { actual: number | null; set: number | null }) {
  * How long a stylist's men's and women's cuts really take next to the time Salon Ultimate books
  * for them, so the manager can decide whether that time should change.
  */
-export default function HaircutTimes({ employeeId, employeeName }: { employeeId: number; employeeName: string }) {
+export default function HaircutTimes({ employeeId, employeeName, mine = false }: { employeeId: number; employeeName: string; mine?: boolean }) {
   const [data, setData] = useState<Times | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -29,6 +29,11 @@ export default function HaircutTimes({ employeeId, employeeName }: { employeeId:
 
   if (error) return <p className="text-sm text-[var(--danger)]">{error}</p>;
   if (!data) return <p className="text-sm opacity-60">Loading haircut times…</p>;
+  return <HaircutTimesTable data={data} employeeName={employeeName} mine={mine} />;
+}
+
+/** The table itself, also shown with a meeting already held. `mine`: the employee is looking at their own. */
+export function HaircutTimesTable({ data, employeeName, mine = false }: { data: Times; employeeName: string; mine?: boolean }) {
   // Not matched to Salon Ultimate (the numbers above already say so), or someone who doesn't cut hair.
   if (!data.linked || (!data.problem && data.cuts.every((c) => c.actual === null && c.set === null))) return null;
 
@@ -65,7 +70,7 @@ export default function HaircutTimes({ employeeId, employeeName }: { employeeId:
           {data.setProblem && <p className="mt-2 text-xs text-[var(--danger)]">{data.setProblem}</p>}
           <p className="mt-2 text-xs opacity-60">
             Average time comes from Salon Ultimate&apos;s Employee Service Efficiency report. Set time is what Salon Ultimate
-            books for {employeeName}, from the Services tab of their employee record, where you can change it.
+            books for {mine ? 'you' : `${employeeName}, from the Services tab of their employee record, where you can change it`}.
           </p>
         </>
       )}

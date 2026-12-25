@@ -95,7 +95,7 @@ public class NotificationSettingsService {
 		return switch (kind) {
 			case TIME_OFF_REQUESTS -> perms.has(u, Permission.APPROVE_TIME_OFF);
 			case PTO_REQUESTS, DAILY_SALES, JOB_APPLICATIONS -> role == Role.OWNER;
-			case MY_REQUESTS -> role.isScheduled();
+			case MY_REQUESTS, GOAL_REMINDERS -> role.isScheduled();
 			case SCHEDULE -> perms.has(u, Permission.VIEW_SCHEDULE) || perms.has(u, Permission.EDIT_SCHEDULE)
 				|| perms.has(u, Permission.APPROVE_SCHEDULE);
 			case PAYROLL_NOTES -> perms.has(u, Permission.PAYROLL_NOTES) || perms.has(u, Permission.VIEW_PAYROLL);

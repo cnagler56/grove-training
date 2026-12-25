@@ -17,12 +17,16 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.grove.Domain.Dtos.Person;
 import com.grove.Domain.EmployeeMeeting;
 import com.grove.Domain.MeetingAssignment;
@@ -30,6 +34,7 @@ import com.grove.Domain.MeetingFrequency;
 import com.grove.Domain.MeetingTopic;
 import com.grove.Domain.MeetingTopicDone;
 import com.grove.Domain.NotificationKind;
+import com.grove.Domain.OpenMeeting;
 import com.grove.Domain.Permission;
 import com.grove.Domain.Role;
 import com.grove.Domain.User;
@@ -38,6 +43,7 @@ import com.grove.Repository.EmployeeMeetingRepository.Latest;
 import com.grove.Repository.MeetingAssignmentRepository;
 import com.grove.Repository.MeetingTopicRepository;
 import com.grove.Repository.MeetingTopicDoneRepository;
+import com.grove.Repository.OpenMeetingRepository;
 import com.grove.Repository.UserRepository;
 import com.grove.Service.ReviewNumbersService.ReviewNumbers;
 
@@ -48,9 +54,14 @@ import com.grove.Service.ReviewNumbersService.ReviewNumbers;
  * Notes are read by the employee, the manager assigned to them now, and owners, no one
  * else. General managers see who is meeting with whom and what's due, but only read the
  * notes of people they meet with themselves.
+ *
+ * Once the manager starts a meeting, the employee sees the same numbers on their own Meetings
+ * page. Not call ins, and not the owner's topics for the manager: those stay with managers.
  */
 @Service
 public class MeetingService {
+
+	private static final Logger log = LoggerFactory.getLogger(MeetingService.class);
 
 	static final int MAX_NOTES = 4000;
 	/** A meeting this many days away or closer is on the manager's to-do list. */
@@ -66,12 +77,19 @@ public class MeetingService {
 		NEEDS_MANAGER
 	}
 
-	/** Who meets with whom, how often, and where it stands. {@code started}: at least one meeting held under it. */
+	/**
+	 * Who meets with whom, how often, and where it stands. {@code started}: at least one meeting held under it.
+	 * {@code openSince}: when the manager started a meeting they haven't saved yet, or null.
+	 */
 	public record AssignmentView(Long id, Long employeeId, String employeeName, Long managerId, String managerName,
-		MeetingFrequency frequency, LocalDate lastMeeting, LocalDate nextDue, DueStatus status, boolean started, boolean canChange) {}
+		MeetingFrequency frequency, LocalDate lastMeeting, LocalDate nextDue, DueStatus status, boolean started, boolean canChange,
+		LocalDateTime openSince) {}
 
 	public record MeetingView(Long id, Long employeeId, String employeeName, String managerName, LocalDate date, String notes,
 		LocalDateTime editedAt, boolean canEdit, boolean canDelete) {}
+
+	/** The numbers from one meeting. {@code haircuts} is null when there weren't any on screen. */
+	public record MeetingNumbers(ReviewNumbers numbers, HaircutTimesService.HaircutTimes haircuts) {}
 
 	/** The Meetings page: the people you meet with, who meets with you, and your own meetings. */
 	public record MyMeetings(List<AssignmentView> people, AssignmentView withMe, List<MeetingView> meetings) {}
@@ -117,10 +135,13 @@ public class MeetingService {
 	private final PushService push;
 	private final ReviewNumbersService numbers;
 	private final PermissionService perms;
+	private final OpenMeetingRepository open;
+	private final ObjectMapper json;
 	private final ZoneId zone;
 
 	public MeetingService(MeetingAssignmentRepository assignments, EmployeeMeetingRepository meetings, UserRepository users,
-			PushService push, ReviewNumbersService numbers, HaircutTimesService haircuts, MeetingTopicRepository topics, MeetingTopicDoneRepository topicsDone, PermissionService perms, @Value("${app.time-zone:America/Chicago}") String zone) {
+			PushService push, ReviewNumbersService numbers, HaircutTimesService haircuts, MeetingTopicRepository topics, MeetingTopicDoneRepository topicsDone, PermissionService perms,
+			OpenMeetingRepository open, ObjectMapper json, @Value("${app.time-zone:America/Chicago}") String zone) {
 		this.assignments = assignments;
 		this.meetings = meetings;
 		this.users = users;
@@ -130,6 +151,8 @@ public class MeetingService {
 		this.topics = topics;
 		this.topicsDone = topicsDone;
 		this.perms = perms;
+		this.open = open;
+		this.json = json;
 		this.zone = ZoneId.of(zone);
 	}
 
@@ -161,19 +184,109 @@ public class MeetingService {
 		return views(viewer, meetings.findByEmployeeIdOrderByDateDescIdDesc(employeeId));
 	}
 
-	/** How an employee has done since their last meeting, for the manager who meets with them. Call ins only if they can see those. */
-	public ReviewNumbers numbers(User viewer, Long employeeId) {
-		MeetingAssignment a = assignmentHeldBy(viewer, employeeId);
-		if (a == null) throw forbidden("You can only see numbers for people you meet with");
-		List<LocalDate> held = meetings.findByEmployeeIdOrderByDateDescIdDesc(employeeId).stream().map(EmployeeMeeting::getDate).toList();
-		return numbers.compare(users.findById(employeeId).orElseThrow(), held.isEmpty() ? null : held.get(0),
-			held.size() < 2 ? null : held.get(1), a.getFrequency(), today(), perms.has(viewer, Permission.CALL_INS));
+	/** Start a meeting: the employee is told, and sees the same numbers from now until it's saved or closed. */
+	public synchronized AssignmentView start(User viewer, Long employeeId) {
+		if (assignmentHeldBy(viewer, employeeId) == null) throw forbidden("You can only start meetings with people assigned to you");
+		if (openFor(employeeId) == null) {
+			open.save(new OpenMeeting(employeeId, viewer.getUserId(), LocalDateTime.now(zone)));
+			push.notify(NotificationKind.MEETINGS, List.of(employeeId), "Your meeting has started",
+				name(viewer) + " started your meeting. Open Meetings to see your numbers together.", PAGE);
+		}
+		return current(viewer, today()).stream().filter(a -> a.employeeId().equals(employeeId)).findFirst().orElseThrow();
 	}
 
-	/** How long their haircuts take next to the time booked for them, for the manager they meet with. */
+	/** Close a started meeting without saving it. Nothing goes on record. */
+	public void close(User viewer, Long employeeId) {
+		if (assignmentHeldBy(viewer, employeeId) == null) throw forbidden("You can only close meetings with people assigned to you");
+		open.deleteByEmployeeId(employeeId);
+	}
+
+	/** The meeting in progress with this employee, or null. One started by a manager who no longer meets with them doesn't count. */
+	private OpenMeeting openFor(Long employeeId) {
+		return open.findById(employeeId)
+			.filter(o -> users.findById(o.getManagerId()).filter(m -> assignmentHeldBy(m, employeeId) != null).isPresent())
+			.orElse(null);
+	}
+
+	/**
+	 * The current assignment, if {@code viewer} may see this employee's numbers now: the manager who meets
+	 * with them, or the employee themselves while their meeting is in progress.
+	 */
+	private MeetingAssignment inMeeting(User viewer, Long employeeId) {
+		if (viewer.getUserId().equals(employeeId)) {
+			if (openFor(employeeId) == null) throw forbidden("You'll see your numbers here once your meeting starts");
+			return assignments.findFirstByEmployeeIdAndEndedAtIsNull(employeeId).orElseThrow(MeetingService::assignmentGone);
+		}
+		MeetingAssignment a = assignmentHeldBy(viewer, employeeId);
+		if (a == null) throw forbidden("You can only see numbers for people you meet with");
+		return a;
+	}
+
+	/** An employee never sees call ins here, even their own: that's for whoever the owner lets track them. */
+	private boolean seesCallIns(User viewer, Long employeeId) {
+		return !viewer.getUserId().equals(employeeId) && perms.has(viewer, Permission.CALL_INS);
+	}
+
+	/** How an employee has done since their last meeting, for the manager who meets with them, and for them once it starts. */
+	public ReviewNumbers numbers(User viewer, Long employeeId) {
+		MeetingAssignment a = inMeeting(viewer, employeeId);
+		return numbersNow(a, seesCallIns(viewer, employeeId));
+	}
+
+	private ReviewNumbers numbersNow(MeetingAssignment a, boolean withCallIns) {
+		Long employeeId = a.getEmployeeId();
+		List<LocalDate> held = meetings.findByEmployeeIdOrderByDateDescIdDesc(employeeId).stream().map(EmployeeMeeting::getDate).toList();
+		return numbers.compare(users.findById(employeeId).orElseThrow(), held.isEmpty() ? null : held.get(0),
+			held.size() < 2 ? null : held.get(1), a.getFrequency(), today(), withCallIns);
+	}
+
+	/**
+	 * The numbers from a meeting already held, for anyone who can read its notes: what was on screen when it
+	 * was saved. For one from before those were kept, worked out again as of that day, without haircut times.
+	 */
+	public MeetingNumbers savedNumbers(User viewer, Long id) {
+		EmployeeMeeting m = find(id);
+		if (!canRead(viewer, m.getEmployeeId())) throw forbidden("You can only see meetings for people you meet with");
+		MeetingNumbers saved = stored(m);
+		if (saved == null) {
+			List<LocalDate> earlier = meetings.findByEmployeeIdOrderByDateDescIdDesc(m.getEmployeeId()).stream()
+				.map(EmployeeMeeting::getDate).filter(d -> d.isBefore(m.getDate())).toList();
+			MeetingFrequency frequency = assignments.findById(m.getAssignmentId()).map(MeetingAssignment::getFrequency).orElse(MeetingFrequency.WEEKLY);
+			saved = new MeetingNumbers(numbers.compare(users.findById(m.getEmployeeId()).orElseThrow(), earlier.isEmpty() ? null : earlier.get(0),
+				earlier.size() < 2 ? null : earlier.get(1), frequency, m.getDate(), true), null);
+		}
+		return seesCallIns(viewer, m.getEmployeeId()) ? saved
+			: new MeetingNumbers(ReviewNumbersService.withoutCallIns(saved.numbers()), saved.haircuts());
+	}
+
+	private MeetingNumbers stored(EmployeeMeeting m) {
+		if (m.getNumbers() == null) return null;
+		try {
+			return json.readValue(m.getNumbers(), MeetingNumbers.class);
+		} catch (JsonProcessingException e) {
+			log.warn("Couldn't read the numbers saved with meeting {}", m.getId(), e);
+			return null;
+		}
+	}
+
+	/** What's on screen now, to keep with the meeting. Call ins are kept too and left out again for whoever can't see them. */
+	private String snapshot(MeetingAssignment a) {
+		try {
+			return json.writeValueAsString(new MeetingNumbers(numbersNow(a, true),
+				haircuts.shownToday(users.findById(a.getEmployeeId()).orElseThrow(), today())));
+		} catch (JsonProcessingException e) {
+			log.warn("Couldn't keep the numbers with a meeting", e);
+			return null;
+		}
+	}
+
+	/** How long their haircuts take next to the time booked for them. Seen by the same people as {@link #numbers}. */
 	public HaircutTimesService.HaircutTimes haircutTimes(User viewer, Long employeeId) {
-		if (assignmentHeldBy(viewer, employeeId) == null) throw forbidden("You can only see numbers for people you meet with");
-		return haircuts.forStylist(users.findById(employeeId).orElseThrow(), today());
+		inMeeting(viewer, employeeId);
+		User employee = users.findById(employeeId).orElseThrow();
+		// The employee gets what their manager is looking at, without asking Salon Ultimate twice.
+		HaircutTimesService.HaircutTimes shown = viewer.getUserId().equals(employeeId) ? haircuts.shownToday(employee, today()) : null;
+		return shown != null ? shown : haircuts.forStylist(employee, today());
 	}
 
 	public MeetingView add(User viewer, MeetingInput input) {
@@ -186,11 +299,13 @@ public class MeetingService {
 		m.setManagerId(viewer.getUserId());
 		m.setCreatedAt(LocalDateTime.now(zone));
 		fill(m, input);
+		m.setNumbers(snapshot(a));
 		EmployeeMeeting saved = meetings.save(m);
+		open.deleteByEmployeeId(saved.getEmployeeId());
 		checkOff(saved, input.topicIds());
 		// The notes themselves stay off phone lock screens.
 		push.notify(NotificationKind.MEETINGS, List.of(saved.getEmployeeId()), "Meeting notes added",
-			name(viewer) + " added notes from your meeting on " + DAY.format(saved.getDate()) + ".", PAGE);
+			name(viewer) + " added notes from your meeting on " + DAY.format(saved.getDate()) + ". Your numbers are there too.", PAGE);
 		return views(viewer, List.of(saved)).get(0);
 	}
 
@@ -292,7 +407,11 @@ public class MeetingService {
 		a.setManagerId(manager.getUserId());
 		a.setFrequency(input.frequency());
 		assignments.save(a);
-		if (newManager) tellManager(viewer, manager, input.frequency(), List.of(name(employee)));
+		if (newManager) {
+			// A meeting the last manager left open isn't the new one's.
+			open.deleteByEmployeeId(a.getEmployeeId());
+			tellManager(viewer, manager, input.frequency(), List.of(name(employee)));
+		}
 	}
 
 	/** Stop the meetings. Ones already held stay on record. */
@@ -300,6 +419,7 @@ public class MeetingService {
 		MeetingAssignment a = changeable(viewer, id);
 		a.setEndedAt(LocalDateTime.now(zone));
 		assignments.save(a);
+		open.deleteByEmployeeId(a.getEmployeeId());
 	}
 
 	private MeetingAssignment changeable(User viewer, Long id) {
@@ -470,14 +590,14 @@ public class MeetingService {
 	}
 
 	/** The current assignment for this employee, if {@code viewer} is the one who meets with them. */
-	private MeetingAssignment assignmentHeldBy(User viewer, Long employeeId) {
+	MeetingAssignment assignmentHeldBy(User viewer, Long employeeId) {
 		User employee = users.findById(employeeId).filter(MeetingService::isEmployee).orElse(null);
 		if (!stillHolds(viewer, employee)) return null;
 		return assignments.findFirstByEmployeeIdAndEndedAtIsNull(employeeId)
 			.filter(a -> a.getManagerId().equals(viewer.getUserId())).orElse(null);
 	}
 
-	private boolean canRead(User viewer, Long employeeId) {
+	boolean canRead(User viewer, Long employeeId) {
 		return viewer.getRoles() == Role.OWNER
 			|| (viewer.getRoles().isStaff() && viewer.getUserId().equals(employeeId))
 			|| assignmentHeldBy(viewer, employeeId) != null;
@@ -506,6 +626,7 @@ public class MeetingService {
 			lastByAssignment.put(l.getAssignmentId(), l.getLastDate());
 			lastByEmployee.merge(l.getEmployeeId(), l.getLastDate(), (a, b) -> a.isAfter(b) ? a : b);
 		}
+		Map<Long, OpenMeeting> inProgress = open.findAll().stream().collect(Collectors.toMap(OpenMeeting::getEmployeeId, Function.identity()));
 		return assignments.findByEndedAtIsNull().stream()
 			.filter(a -> people.containsKey(a.getEmployeeId()) && isEmployee(people.get(a.getEmployeeId())))
 			.map(a -> {
@@ -513,9 +634,11 @@ public class MeetingService {
 				User manager = people.get(a.getManagerId());
 				LocalDate last = lastByAssignment.get(a.getId());
 				LocalDate due = nextDue(a, last);
+				OpenMeeting o = inProgress.get(a.getEmployeeId());
 				return new AssignmentView(a.getId(), a.getEmployeeId(), name(employee), a.getManagerId(), nameOf(manager),
 					a.getFrequency(), lastByEmployee.get(a.getEmployeeId()), due, status(manager, employee, due, today),
-					last != null, viewer != null && canChange(viewer, employee, manager));
+					last != null, viewer != null && canChange(viewer, employee, manager),
+					o != null && o.getManagerId().equals(a.getManagerId()) && stillHolds(manager, employee) ? o.getStartedAt() : null);
 			})
 			.sorted(Comparator.comparing(AssignmentView::nextDue).thenComparing(a -> a.employeeName().toLowerCase()))
 			.toList();
