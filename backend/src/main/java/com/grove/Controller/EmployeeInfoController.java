@@ -35,6 +35,7 @@ public class EmployeeInfoController {
 	public record InviteToken(String token, String password) {}
 	public record Sign(String name, String version) {}
 	public record AdpDone(boolean done) {}
+	public record AdpLink(String link) {}
 	public record Reinvite(boolean email) {}
 
 	private final EmployeeInfoService info;
@@ -150,6 +151,13 @@ public class EmployeeInfoController {
 	public Info adpSent(@PathVariable Long id, @RequestBody AdpDone body,
 			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
 		return info.adpSent(sessions.requireOwner(token), id, body.done());
+	}
+
+	/** The link ADP gave the owner for this person. Blank removes it. */
+	@PutMapping("/people/{id}/adp-link")
+	public Info adpLink(@PathVariable Long id, @RequestBody AdpLink body,
+			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
+		return info.adpLink(sessions.requireOwner(token), id, body.link());
 	}
 
 	@PutMapping("/people/{id}/adp-done")

@@ -1761,6 +1761,8 @@ export const api = {
   gotAdpEmail: () => send<EmployeeInfo>('/api/employee-info/me/adp-got', 'POST'),
   setMyAdpDone: (done: boolean) => send<EmployeeInfo>('/api/employee-info/me/adp', 'PUT', { done }),
   setEmployeeAdpDone: (userId: number, done: boolean) => send<EmployeeInfo>(`/api/employee-info/people/${userId}/adp-done`, 'PUT', { done }),
+  /** Blank removes it. */
+  setEmployeeAdpLink: (userId: number, link: string) => send<EmployeeInfo>(`/api/employee-info/people/${userId}/adp-link`, 'PUT', { link }),
   setEmployeeAdpSent: (userId: number, done: boolean) => send<EmployeeInfo>(`/api/employee-info/people/${userId}/adp-sent`, 'PUT', { done }),
 
   /** Stylist new hire checklists (managers and up). */

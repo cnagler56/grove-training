@@ -73,7 +73,10 @@ public class EmployeeInfo {
 	/** When an owner sent their invite from ADP, which emails them a link to set up payroll. */
 	@Column(name = "adp_sent_at")
 	private LocalDateTime adpSentAt;
-	/** When they said they found ADP's email. */
+	/** Their own link from ADP, when the owner has it to paste in. */
+	@Column(name = "adp_link", length = 2000)
+	private String adpLink;
+	/** When they said they found ADP's email, or opened the link here. */
 	@Column(name = "adp_got_at")
 	private LocalDateTime adpGotAt;
 	/** When they (or an owner) said their ADP setup is finished, and who said it. */
@@ -120,6 +123,8 @@ public class EmployeeInfo {
 	public void setSignedTerms(String v) { this.signedTerms = v; }
 	public LocalDateTime getAdpSentAt() { return adpSentAt; }
 	public void setAdpSentAt(LocalDateTime v) { this.adpSentAt = v; }
+	public String getAdpLink() { return adpLink; }
+	public void setAdpLink(String v) { this.adpLink = v; }
 	public LocalDateTime getAdpGotAt() { return adpGotAt; }
 	public void setAdpGotAt(LocalDateTime v) { this.adpGotAt = v; }
 	public LocalDateTime getAdpDoneAt() { return adpDoneAt; }

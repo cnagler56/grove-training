@@ -171,22 +171,50 @@ function AdpSetup({ info, run }: { info: EmployeeInfo; run: (a: () => Promise<Em
         </>
       ) : info.adpSentAt ? (
         <>
-          <p className="font-semibold">Invite sent on {formatDate(info.adpSentAt)}. {info.adpGotAt ? `They got the email on ${formatDate(info.adpGotAt)}, and haven't finished yet.` : "They haven't said they got the email yet."}</p>
+          <p className="font-semibold">{info.adpLink ? 'They have their ADP link.' : `Invite sent on ${formatDate(info.adpSentAt)}.`}{' '}
+            {info.adpGotAt ? `They ${info.adpLink ? 'opened it' : 'got the email'} on ${formatDate(info.adpGotAt)}, and haven't finished yet.` : info.adpLink ? "They haven't opened it yet." : "They haven't said they got the email yet."}</p>
           <div className="flex flex-wrap gap-2">
             {!info.adpGotAt && (
-              <TextButton phone={info.personal?.phone} message={`Hi${info.personal?.firstName ? ` ${info.personal.firstName}` : ''}, ADP emailed a link to ${info.email} to set up your payroll. Check your spam folder if you don't see it. When you find it, let us know here: ${window.location.origin}/onboarding`}>Text them to look for it</TextButton>
+              <TextButton phone={info.personal?.phone} message={`Hi${info.personal?.firstName ? ` ${info.personal.firstName}` : ''}, ${info.adpLink ? 'your ADP link is ready so you can set up your payroll. Open it here' : `ADP emailed a link to ${info.email} to set up your payroll. Check your spam folder if you don't see it. When you find it, let us know here`}: ${window.location.origin}/onboarding`}>{info.adpLink ? 'Text them that it’s ready' : 'Text them to look for it'}</TextButton>
             )}
             <button className="btn-ghost" onClick={() => finished(true)}>Mark finished</button>
-            <button className="btn-ghost" onClick={() => sent(false)}>I didn&apos;t send it</button>
+            {!info.adpLink && <button className="btn-ghost" onClick={() => sent(false)}>I didn&apos;t send it</button>}
           </div>
+          <AdpLink key={info.adpLink ?? ''} info={info} run={run} />
         </>
       ) : (
         <>
           <p className="font-semibold">They need their ADP invite.</p>
           <p>In ADP, send the invite to {info.name} at <span className="break-all font-semibold">{info.email}</span>. ADP emails them the link. Then come back and mark it sent.</p>
           <button className="btn" onClick={() => sent(true)}>I sent it from ADP, tell them</button>
+          <AdpLink key={info.adpLink ?? ''} info={info} run={run} />
         </>
       )}
     </section>
+  );
+}
+
+/** Where the owner pastes the link ADP gave them. With one saved, the new hire gets a button to it. */
+function AdpLink({ info, run }: { info: EmployeeInfo; run: (a: () => Promise<EmployeeInfo>, done: string) => Promise<void> }) {
+  const [link, setLink] = useState(info.adpLink ?? '');
+  const [busy, setBusy] = useState(false);
+  const changed = link.trim() !== (info.adpLink ?? '');
+  async function save(next: string) {
+    setBusy(true);
+    await run(() => api.setEmployeeAdpLink(info.userId, next), next ? 'Link saved. They have a notification and a button to open it.' : 'Link removed. Their button is gone.');
+    setBusy(false);
+  }
+  return (
+    <form className="border-t border-[var(--border)] pt-3" onSubmit={(e) => { e.preventDefault(); if (link.trim() && changed) void save(link.trim()); }}>
+      <label className="block">
+        <span className="font-semibold">Their ADP link</span>
+        <input className="input mt-1 w-full" type="url" inputMode="url" autoComplete="off" placeholder="https://" maxLength={2000} value={link} onChange={(e) => setLink(e.target.value)} />
+      </label>
+      <p className="mt-1 text-[var(--muted)]">If ADP lets you copy {info.name}&apos;s link, paste it here. They get a button that opens it. Without a link, there&apos;s no button.</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button className="btn-ghost" disabled={busy || !link.trim() || !changed}>{busy ? 'Saving…' : 'Save link'}</button>
+        {info.adpLink && <button type="button" className="btn-ghost" disabled={busy} onClick={() => void save('')}>Remove link</button>}
+      </div>
+    </form>
   );
 }

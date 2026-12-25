@@ -27,7 +27,9 @@ export interface EmployeeInfo {
   adpStep: boolean;
   /** When an owner sent their invite from ADP. */
   adpSentAt: string | null;
-  /** When they said they found ADP's email. */
+  /** Their own ADP link, if an owner added it. Null for anyone but them and owners. */
+  adpLink: string | null;
+  /** When they said they found ADP's email, or opened the link here. */
   adpGotAt: string | null;
   adpDoneAt: string | null;
   /** They said so themselves, rather than an owner. */

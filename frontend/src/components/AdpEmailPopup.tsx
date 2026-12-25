@@ -9,7 +9,7 @@ import { useUser } from '@/src/lib/UserContext';
 
 const SHOWN_KEY = 'grove_adp_popup_shown_for';
 
-/** New hires, each time they open the site after their ADP invite was sent, until they say they found the email. */
+/** New hires, each time they open the site after their ADP invite was sent, until they open their link or say they found the email. */
 export default function AdpEmailPopup() {
   const { user, loading } = useUser();
   const pathname = usePathname();
@@ -52,9 +52,12 @@ export default function AdpEmailPopup() {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 print:hidden">
       <div role="dialog" aria-modal="true" aria-labelledby="adp-popup-title" className="card w-full max-w-md space-y-4 p-6 text-sm">
         <h2 id="adp-popup-title" className="text-lg font-extrabold">
-          {step === 'got' ? 'Great, open it next' : step === 'missing' ? 'Still looking?' : 'Look for an email from ADP'}
+          {step === 'got' ? 'Great, open it next' : step === 'missing' ? 'Still looking?' : info.adpLink ? 'Set up your payroll with ADP' : 'Look for an email from ADP'}
         </h2>
-        {step === 'ask' && (
+        {step === 'ask' && info.adpLink && (
+          <p>ADP runs our payroll. Open their site to add your tax and direct deposit information. When you&apos;ve finished, come back and mark it finished in your information.</p>
+        )}
+        {step === 'ask' && !info.adpLink && (
           <p>
             ADP runs our payroll. They emailed <span className="break-all font-semibold">{info.email}</span> on {formatDate(info.adpSentAt)} with
             a link to add your tax and direct deposit information. Have you found it?
@@ -64,7 +67,13 @@ export default function AdpEmailPopup() {
         {step === 'missing' && <p>Check your spam or junk folder for anything from ADP. If it isn&apos;t there, tell your manager so it can be sent again. We&apos;ll ask you again next time.</p>}
         {error && <p role="alert" className="text-[var(--danger)]">{error}</p>}
         <div className="flex flex-wrap gap-2">
-          {step === 'ask' ? (
+          {step === 'ask' && info.adpLink ? (
+            <>
+              <a className="btn inline-flex items-center" href={info.adpLink} target="_blank" rel="noopener noreferrer"
+                onClick={() => { api.gotAdpEmail().catch(() => {}); setInfo(null); }}>Open ADP</a>
+              <button className="btn-ghost" onClick={() => setInfo(null)}>Later</button>
+            </>
+          ) : step === 'ask' ? (
             <>
               <button className="btn" autoFocus disabled={busy} onClick={() => void got()}>{busy ? 'Saving…' : 'Yes, I got the email'}</button>
               <button className="btn-ghost" disabled={busy} onClick={() => setStep('missing')}>Not yet</button>

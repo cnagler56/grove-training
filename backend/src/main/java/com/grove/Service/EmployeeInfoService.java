@@ -1,6 +1,8 @@
 package com.grove.Service;
 
 import java.math.BigDecimal;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
@@ -71,6 +73,8 @@ public class EmployeeInfoService {
 		boolean personalDone, boolean emergencyDone, boolean favoritesDone,
 		/** Has ADP setup to do, when an owner sent the invite, and when they said they got it. */
 		boolean adpStep, LocalDateTime adpSentAt, LocalDateTime adpGotAt, LocalDateTime adpDoneAt, boolean adpDoneBySelf,
+		/** Only for the employee themselves and owners. */
+		String adpLink,
 		boolean termsWaiting, boolean termsChanged, String termsVersion, Map<String, String> terms, Signature signature,
 		boolean invitePending, LocalDateTime inviteExpiresAt, boolean canEdit) {}
 
@@ -279,7 +283,7 @@ public class EmployeeInfoService {
 		return mine(user);
 	}
 
-	/** They found ADP's email. Owners are told once. */
+	/** They found ADP's email, or opened their link here. Owners are told once. */
 	@Transactional
 	public Info adpGot(User me) {
 		requireStaff(me);
@@ -289,7 +293,8 @@ public class EmployeeInfoService {
 		if (info.getAdpGotAt() == null) {
 			info.setAdpGotAt(now());
 			infos.save(info);
-			tellOwners(user, "ADP email received", name(user) + " got the email from ADP.");
+			if (info.getAdpLink() != null) tellOwners(user, "ADP link opened", name(user) + " opened their ADP link.");
+			else tellOwners(user, "ADP email received", name(user) + " got the email from ADP.");
 		}
 		return mine(user);
 	}
@@ -420,6 +425,7 @@ public class EmployeeInfoService {
 		if (sent != before) {
 			info.setAdpSentAt(sent ? now() : null);
 			info.setAdpGotAt(null);
+			if (!sent) info.setAdpLink(null);
 			infos.save(info);
 		}
 		if (sent && !before && adpWaiting(info)) {
@@ -427,6 +433,35 @@ public class EmployeeInfoService {
 				"Follow the link in it to set up your payroll, then mark it finished here.", "/onboarding");
 		}
 		return get(owner, userId);
+	}
+
+	/** Their link from ADP, which gives them a button here. Blank takes it away and starts the ADP step over. */
+	@Transactional
+	public Info adpLink(User owner, Long userId, String link) {
+		User user = person(userId);
+		EmployeeInfo info = info(userId);
+		if (!adpStep(info)) throw bad("They don't have payroll setup to do");
+		String next = link == null || link.isBlank() ? null : checkedLink(link.trim());
+		if (Objects.equals(next, info.getAdpLink())) return get(owner, userId);
+		info.setAdpLink(next);
+		info.setAdpGotAt(null);
+		if (next == null) info.setAdpSentAt(null);
+		else if (info.getAdpSentAt() == null) info.setAdpSentAt(now());
+		infos.save(info);
+		if (next != null && adpWaiting(info)) {
+			push.notify(NotificationKind.EMPLOYEE_INFO, List.of(user.getUserId()), "Set up your payroll with ADP",
+				"Your ADP link is ready. Open it from Payroll setup, then mark it finished here.", "/onboarding");
+		}
+		return get(owner, userId);
+	}
+
+	/** Employees press this link, so only a plain https web address will do. */
+	private static String checkedLink(String link) {
+		try {
+			URI uri = new URI(link);
+			if (link.length() <= 2000 && "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null && uri.getUserInfo() == null) return link;
+		} catch (URISyntaxException e) { /* Same message below. */ }
+		throw bad("That doesn't look like a full link. Copy the whole thing from ADP, starting with https://");
 	}
 
 	private void markAdp(EmployeeInfo info, User by, boolean done) {
@@ -457,7 +492,7 @@ public class EmployeeInfoService {
 			seesPersonal ? values(u, i, Section.EMERGENCY) : null, seesFavorites ? values(u, i, Section.FAVORITES) : null, hiring,
 			i.getPersonalDoneAt() != null, i.getEmergencyDoneAt() != null, i.getFavoritesDoneAt() != null,
 			adpStep(i), i.getAdpSentAt(), i.getAdpGotAt(), i.getAdpDoneAt(),
-			u.getUserId().equals(i.getAdpDoneBy()),
+			u.getUserId().equals(i.getAdpDoneBy()), self || canEdit ? i.getAdpLink() : null,
 			termsWaiting(i), showTerms && termsChanged(u, i), terms == null ? null : version(terms), terms,
 			seesHiring && i.getSignedAt() != null ? new Signature(i.getSignedName(), i.getSignedAt(), read(i.getSignedTerms())) : null,
 			invitePending(i), invitePending(i) ? i.getInviteExpiresAt() : null, canEdit);

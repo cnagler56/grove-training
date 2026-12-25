@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 import jakarta.servlet.http.Cookie;
 
@@ -144,6 +145,36 @@ class EmployeeInfoTests {
 		assertThat(infos.findById(avaId).orElseThrow().getPersonal()).doesNotContain("3456").doesNotContain("X12345");
 		mvc.perform(delete("/api/admin/team/" + avaId).cookie(owner)).andExpect(status().isNoContent());
 		assertThat(infos.count()).isZero();
+	}
+
+	@Test
+	void anAdpLinkGivesTheNewHireAButton() throws Exception {
+		String token = hire();
+		long id = users.findByEmail("robin@grove.test").orElseThrow().getUserId();
+		Cookie robin = send(post(API + "/invite/accept"), null, "{\"token\":\"" + token + "\",\"password\":\"password1\"}")
+			.andReturn().getResponse().getCookie(SessionService.COOKIE_NAME);
+		send(put(API + "/people/" + avaId + "/adp-link"), owner, "{\"link\":\"https://example.adp.com/a\"}").andExpect(status().isBadRequest());
+		String path = API + "/people/" + id + "/adp-link";
+		String good = "{\"link\":\" https://example.adp.com/start?code=abc \"}";
+		send(put(path), max, good).andExpect(status().isForbidden());
+		send(put(path), robin, good).andExpect(status().isForbidden());
+		for (String wrong : List.of("javascript:alert(1)", "http://example.adp.com/a", "example.adp.com", "https://adp.com@evil.test/a")) {
+			send(put(path), owner, "{\"link\":\"" + wrong + "\"}").andExpect(status().isBadRequest());
+		}
+		send(get(API + "/me"), robin, null).andExpect(jsonPath("$.adpLink").isEmpty());
+
+		// Saving it counts as sent, and tells them once.
+		send(put(path), owner, good).andExpect(jsonPath("$.adpLink").value("https://example.adp.com/start?code=abc"))
+			.andExpect(jsonPath("$.adpSentAt").isNotEmpty());
+		send(put(path), owner, good);
+		assertThat(titles()).containsOnlyOnce("Set up your payroll with ADP").doesNotContain("Look for an email from ADP");
+		send(get(API + "/me"), robin, null).andExpect(jsonPath("$.adpLink").value("https://example.adp.com/start?code=abc"));
+		send(post(API + "/me/adp-got"), robin, null).andExpect(jsonPath("$.adpGotAt").isNotEmpty());
+		assertThat(titles()).containsOnlyOnce("ADP link opened").doesNotContain("ADP email received");
+
+		// A new link has to be opened again; removing it starts the step over.
+		send(put(path), owner, "{\"link\":\"https://example.adp.com/new\"}").andExpect(jsonPath("$.adpGotAt").isEmpty());
+		send(put(path), owner, "{\"link\":\"\"}").andExpect(jsonPath("$.adpLink").isEmpty()).andExpect(jsonPath("$.adpSentAt").isEmpty());
 	}
 
 	@Test

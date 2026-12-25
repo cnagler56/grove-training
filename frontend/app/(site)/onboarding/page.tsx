@@ -174,12 +174,17 @@ function AdpSetup({ info, onSaved }: { info: EmployeeInfo; onSaved: (i: Employee
       </p>
       {!info.adpDoneAt && (
         <p className="border-2 border-[var(--accent)] p-3 text-sm font-semibold">
-          {info.adpGotAt ? 'You got the email from ADP. Follow the link in it to set up your payroll.'
+          {info.adpLink ? 'Your ADP link is ready. It opens in a new tab.'
+            : info.adpGotAt ? 'You got the email from ADP. Follow the link in it to set up your payroll.'
             : info.adpSentAt ? `ADP sent an email to ${info.email} on ${formatDate(info.adpSentAt)}. Follow the link in it. Check your spam folder if you don't see it.`
             : `ADP will email a link to ${info.email}. We'll let you know when it's sent.`}
         </p>
       )}
-      {info.adpSentAt && !info.adpGotAt && !info.adpDoneAt && (
+      {info.adpLink && !info.adpDoneAt && (
+        <a className="btn inline-block" href={info.adpLink} target="_blank" rel="noopener noreferrer"
+          onClick={() => { if (!info.adpGotAt) void got(); }}>Open ADP</a>
+      )}
+      {info.adpSentAt && !info.adpLink && !info.adpGotAt && !info.adpDoneAt && (
         <button className="btn" disabled={busy} onClick={() => void got()}>{busy ? 'Saving…' : 'I got the email'}</button>
       )}
       {error && <p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
