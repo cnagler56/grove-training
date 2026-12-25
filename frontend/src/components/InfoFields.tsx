@@ -1,8 +1,8 @@
 'use client';
 
 import DateField from '@/src/components/DateField';
-import { ALLERGY_FIELD, ABOUT_FIELDS, EMERGENCY_FIELDS, FAVORITE_FIELDS, HIRING_FIELDS, HIRING_PRIVATE_FIELDS, ID_FIELDS, LIKE_FIELDS,
-  PERSONAL_FIELDS, TERM_LABELS, type EmployeeInfo, type FieldDef, type InfoSection, type InfoValues } from '@/src/lib/employeeInfo';
+import { ALLERGY_FIELD, ABOUT_FIELDS, EMERGENCY_FIELDS, FAVORITE_FIELDS, HIRING_FIELDS, HIRING_PRIVATE_FIELDS, LIKE_FIELDS,
+  PERSONAL_FIELDS, TERM_LABELS, type FieldDef, type InfoSection, type InfoValues } from '@/src/lib/employeeInfo';
 import { displayPhone, formatDate, formatPhone } from '@/src/lib/format';
 
 type Props = {
@@ -14,30 +14,21 @@ type Props = {
 
 const today = () => new Date().toLocaleDateString('en-CA');
 
-/** "123456789" as it's typed: "123-45-6789". Anything with letters is left alone. */
-function formatSsn(v: string): string {
-  const d = v.replace(/\D/g, '').slice(0, 9);
-  if (d.length <= 3) return d;
-  if (d.length <= 5) return `${d.slice(0, 3)}-${d.slice(3)}`;
-  return `${d.slice(0, 3)}-${d.slice(3, 5)}-${d.slice(5)}`;
-}
-
-function Fields({ defs, values, set, strict, info, columns = 'sm:grid-cols-2' }: Props & { defs: FieldDef[]; info?: EmployeeInfo; columns?: string }) {
+function Fields({ defs, values, set, strict, columns = 'sm:grid-cols-2' }: Props & { defs: FieldDef[]; columns?: string }) {
   return (
     <div className={`grid gap-4 ${columns}`}>
       {defs.map((f) => (
         <div key={f.name} className={f.wide ? 'sm:col-span-full' : ''}>
           <InfoField def={f} value={values[f.name] ?? ''} onChange={(v) => set(f.name, v)}
-            required={!!strict && (!!f.required || (f.name === 'ssn' && !!info?.ssnRequired))}
-            onFile={f.kind === 'id' ? info?.idsLast4?.[f.name] : undefined} />
+            required={!!strict && !!f.required} />
         </div>
       ))}
     </div>
   );
 }
 
-function InfoField({ def, value, onChange, required, onFile }: {
-  def: FieldDef; value: string; onChange: (v: string) => void; required: boolean; onFile?: string;
+function InfoField({ def, value, onChange, required }: {
+  def: FieldDef; value: string; onChange: (v: string) => void; required: boolean;
 }) {
   if (def.kind === 'date') {
     return <DateField label={def.label} value={value || null} onChange={(v) => onChange(v ?? '')} hint={def.hint}
@@ -59,8 +50,7 @@ function InfoField({ def, value, onChange, required, onFile }: {
       </div>
     );
   }
-  const type = (v: string) => (def.kind === 'phone' ? formatPhone(v) : def.name === 'ssn' ? formatSsn(v) : v);
-  const saved = onFile === undefined ? null : onFile ? `On file, ending in ${onFile}` : 'On file';
+  const type = (v: string) => (def.kind === 'phone' ? formatPhone(v) : v);
   return (
     <label className="block text-sm">
       <span className="mb-1 block font-semibold opacity-80">{def.label}</span>
@@ -69,36 +59,19 @@ function InfoField({ def, value, onChange, required, onFile }: {
       ) : (
         <input className="input" value={value} required={required} maxLength={200}
           type={def.kind === 'phone' ? 'tel' : 'text'}
-          inputMode={def.kind === 'money' ? 'decimal' : def.name === 'ssn' ? 'numeric' : undefined}
-          placeholder={saved ?? (def.kind === 'money' ? '16.00' : def.kind === 'phone' ? '555-555-0100' : undefined)}
+          inputMode={def.kind === 'money' ? 'decimal' : undefined}
+          placeholder={def.kind === 'money' ? '16.00' : def.kind === 'phone' ? '555-555-0100' : undefined}
           autoComplete={def.autoComplete ?? 'off'}
           onChange={(e) => onChange(type(e.target.value))} />
       )}
-      {(saved || def.hint) && (
-        <span className="mt-1 block text-xs text-[var(--muted)]">{saved ? `${saved}. Leave blank to keep it.` : def.hint}</span>
-      )}
+      {def.hint && <span className="mt-1 block text-xs text-[var(--muted)]">{def.hint}</span>}
     </label>
   );
 }
 
 /** Every question in one section. The same form for employees and for an owner filling it in. */
-export default function SectionFields({ section, info, ...p }: Props & { section: InfoSection; info?: EmployeeInfo }) {
-  if (section === 'PERSONAL') {
-    return (
-      <div className="space-y-6">
-        <Fields defs={PERSONAL_FIELDS} {...p} />
-        {info?.idsReady && info.idsLast4 && (
-          <div>
-            <h3 className="text-base">ID numbers</h3>
-            <p className="mb-3 mt-1 text-sm text-[var(--muted)]">
-              For payroll only. These are encrypted, and erased from this site once payroll is set up. Only the last four digits are kept.
-            </p>
-            <Fields defs={ID_FIELDS} info={info} {...p} />
-          </div>
-        )}
-      </div>
-    );
-  }
+export default function SectionFields({ section, ...p }: Props & { section: InfoSection }) {
+  if (section === 'PERSONAL') return <Fields defs={PERSONAL_FIELDS} {...p} />;
   if (section === 'EMERGENCY') return <Fields defs={EMERGENCY_FIELDS} {...p} />;
   if (section === 'HIRING') {
     return (

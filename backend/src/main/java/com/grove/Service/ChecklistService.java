@@ -44,7 +44,7 @@ public class ChecklistService {
 	/** Stylists with a checklist, and the ones who could be given one. */
 	public record Checklists(List<Row> started, List<Person> notStarted) {}
 
-	/** {@code auto}: done in onboarding, so it can't be unchecked here. */
+	/** {@code auto}: done in onboarding, so it can't be unchecked here; {@code by} then says how instead of who. */
 	public record Mark(String by, LocalDateTime at, boolean auto) {}
 
 	public record Checklist(Long userId, String name, Role role, boolean started, List<NewHireChecklistItems.Section> sections,
@@ -96,7 +96,8 @@ public class ChecklistService {
 			list.forEach(m -> all.put(m.getItemKey(),
 				new Mark(who.containsKey(m.getMarkedBy()) ? name(who.get(m.getMarkedBy())) : "Former employee", m.getMarkedAt(), false)));
 			// Onboarding wins over a manager's own check of the same item.
-			fromOnboarding(infos.findById(userId).orElse(null)).forEach((key, at) -> all.put(key, new Mark(null, at, true)));
+			EmployeeInfo info = infos.findById(userId).orElse(null);
+			fromOnboarding(info).forEach((key, at) -> all.put(key, new Mark(how(key, info), at, true)));
 		}
 		return new Checklist(userId, name(user), user.getRoles(), c != null, NewHireChecklistItems.SECTIONS, all, all.size(),
 			NewHireChecklistItems.KEYS.size(), c == null ? null : c.getClasses(), c == null ? null : c.getNotes());
@@ -154,7 +155,16 @@ public class ChecklistService {
 			out.put(NewHireChecklistItems.PERSONAL_INFO, i.getSignedAt() != null && i.getSignedAt().isAfter(last) ? i.getSignedAt() : last);
 		}
 		if (i.getFavoritesDoneAt() != null) out.put(NewHireChecklistItems.FAVORITES, i.getFavoritesDoneAt());
+		if (i.getAdpDoneAt() != null) {
+			out.put(NewHireChecklistItems.W4, i.getAdpDoneAt());
+			out.put(NewHireChecklistItems.DIRECT_DEPOSIT, i.getAdpDoneAt());
+		}
 		return out;
+	}
+
+	private static String how(String key, EmployeeInfo i) {
+		if (!key.equals(NewHireChecklistItems.W4) && !key.equals(NewHireChecklistItems.DIRECT_DEPOSIT)) return "Finished in onboarding";
+		return i.getUserId().equals(i.getAdpDoneBy()) ? "Employee says finished in ADP" : "Finished in ADP";
 	}
 
 	private static boolean canHaveOne(User u) { return u.getRoles() == Role.STYLIST || u.getRoles() == Role.LEAD; }

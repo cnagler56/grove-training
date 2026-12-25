@@ -16,8 +16,6 @@ export interface EmployeeInfo {
   status: InfoStatus;
   /** Sections the viewer may not see are null. */
   personal: InfoValues | null;
-  /** Last four digits of each ID number on file ('' = on file, too short to show any). */
-  idsLast4: InfoValues | null;
   emergency: InfoValues | null;
   favorites: InfoValues | null;
   /** Owner's side only; employees get `terms`. */
@@ -25,12 +23,15 @@ export interface EmployeeInfo {
   personalDone: boolean;
   emergencyDone: boolean;
   favoritesDone: boolean;
-  ssnRequired: boolean;
-  /** False until EMPLOYEE_INFO_KEY is set on the server. */
-  idsReady: boolean;
-  idsStored: boolean;
-  enteredInAdpAt: string | null;
-  idViews: { field: string; viewedBy: string; viewedAt: string }[] | null;
+  /** They have payroll setup to do on ADP's site. */
+  adpStep: boolean;
+  /** When an owner sent their invite from ADP. */
+  adpSentAt: string | null;
+  /** When they said they found ADP's email. */
+  adpGotAt: string | null;
+  adpDoneAt: string | null;
+  /** They said so themselves, rather than an owner. */
+  adpDoneBySelf: boolean;
   termsWaiting: boolean;
   termsChanged: boolean;
   termsVersion: string | null;
@@ -48,13 +49,13 @@ export interface EmployeeInfoRow {
   status: InfoStatus;
   invitePending: boolean;
   termsWaiting: boolean;
-  /** Full ID numbers are waiting to go into ADP (only for people who may see them). */
-  idsStored: boolean;
+  /** Ready for an owner to send their ADP invite. */
+  adpInviteNeeded: boolean;
+  adpWaiting: boolean;
 }
 
 export interface EmployeeInfoPeople {
   people: EmployeeInfoRow[];
-  idsReady: boolean;
   canEdit: boolean;
 }
 
@@ -66,7 +67,7 @@ export interface Invite {
   canEmail: boolean;
 }
 
-export type FieldKind = 'text' | 'long' | 'yesno' | 'date' | 'phone' | 'money' | 'id';
+export type FieldKind = 'text' | 'long' | 'yesno' | 'date' | 'phone' | 'money';
 export interface FieldDef {
   name: string;
   label: string;
@@ -89,12 +90,6 @@ export const PERSONAL_FIELDS: FieldDef[] = [
   { name: 'gender', label: 'Gender (optional)' },
   { name: 'citizenship', label: 'Citizenship (optional)' },
   { name: 'cosmetologyLicense', label: 'Cosmetology license number', hint: 'If you have one' },
-];
-
-export const ID_FIELDS: FieldDef[] = [
-  { name: 'ssn', label: 'Social Security number', kind: 'id' },
-  { name: 'passport', label: 'Passport number (optional)', kind: 'id' },
-  { name: 'driversLicense', label: "Driver's license or state ID number (optional)", kind: 'id' },
 ];
 
 export const EMERGENCY_FIELDS: FieldDef[] = [

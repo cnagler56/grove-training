@@ -8,15 +8,15 @@ import type { EmployeeInfo, InfoSection, InfoValues } from '@/src/lib/employeeIn
 import { formatDate } from '@/src/lib/format';
 import { confirmLeave, useUnsavedChangesGuard } from '@/src/lib/leaveGuard';
 
-type Step = Exclude<InfoSection, 'HIRING'> | 'TERMS';
+type Step = Exclude<InfoSection, 'HIRING'> | 'TERMS' | 'ADP';
 
 const TITLES: Record<Step, string> = {
-  PERSONAL: 'Personal information', EMERGENCY: 'Emergency contact', FAVORITES: 'My favorite things', TERMS: 'Hiring terms',
+  PERSONAL: 'Personal information', EMERGENCY: 'Emergency contact', FAVORITES: 'My favorite things', TERMS: 'Hiring terms', ADP: 'Payroll setup',
 };
 
 const isDone = (i: EmployeeInfo, s: Step) =>
-  (s === 'PERSONAL' ? i.personalDone : s === 'EMERGENCY' ? i.emergencyDone : s === 'FAVORITES' ? i.favoritesDone : !i.termsWaiting);
-const stepsFor = (i: EmployeeInfo): Step[] => ['PERSONAL', 'EMERGENCY', 'FAVORITES', ...(i.terms ? ['TERMS' as const] : [])];
+  (s === 'PERSONAL' ? i.personalDone : s === 'EMERGENCY' ? i.emergencyDone : s === 'FAVORITES' ? i.favoritesDone : s === 'TERMS' ? !i.termsWaiting : !!i.adpDoneAt);
+const stepsFor = (i: EmployeeInfo): Step[] => ['PERSONAL', 'EMERGENCY', 'FAVORITES', ...(i.terms ? ['TERMS' as const] : []), ...(i.adpStep ? ['ADP' as const] : [])];
 const saved = (i: EmployeeInfo, s: Step): InfoValues =>
   (s === 'PERSONAL' ? i.personal : s === 'EMERGENCY' ? i.emergency : s === 'FAVORITES' ? i.favorites : null) ?? {};
 
@@ -66,6 +66,7 @@ export default function OnboardingPage() {
 
       {step === 'TERMS'
         ? <Terms info={info} onSaved={onSaved} />
+        : step === 'ADP' ? <AdpSetup info={info} onSaved={onSaved} />
         : <SectionForm key={step} section={step} info={info} onSaved={onSaved} />}
       <p className="mt-6 text-sm"><Link href="/home" className="underline underline-offset-4">Back to Home</Link></p>
     </div>
@@ -73,7 +74,7 @@ export default function OnboardingPage() {
 }
 
 function SectionForm({ section, info, onSaved }: {
-  section: Exclude<Step, 'TERMS'>; info: EmployeeInfo; onSaved: (i: EmployeeInfo, moveOn: boolean) => void;
+  section: Exclude<Step, 'TERMS' | 'ADP'>; info: EmployeeInfo; onSaved: (i: EmployeeInfo, moveOn: boolean) => void;
 }) {
   const [values, setValues] = useState<InfoValues>(() => saved(info, section));
   const [dirty, setDirty] = useState(false);
@@ -89,7 +90,7 @@ function SectionForm({ section, info, onSaved }: {
     setNotice(null);
     try {
       const next = await api.saveMyInfo(section, values, finish);
-      setValues(saved(next, section)); // ID numbers come back as the last four only
+      setValues(saved(next, section));
       setDirty(false);
       setNotice(finish || done ? 'Saved.' : 'Saved. Come back any time to finish.');
       onSaved(next, finish && !done);
@@ -109,7 +110,7 @@ function SectionForm({ section, info, onSaved }: {
       {section === 'FAVORITES' && (
         <p className="text-sm text-[var(--muted)]">So we know how to treat you. Skip anything you&apos;d rather not answer.</p>
       )}
-      <SectionFields section={section} info={info} values={values} strict
+      <SectionFields section={section} values={values} strict
         set={(k, v) => { setValues((all) => ({ ...all, [k]: v })); setDirty(true); setNotice(null); }} />
       {error && <p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
       {notice && <p role="status" className="text-sm font-semibold text-[var(--success)]">{notice}</p>}
@@ -118,6 +119,70 @@ function SectionForm({ section, info, onSaved }: {
         {!done && <button type="button" className="btn-ghost" disabled={busy} onClick={() => void save(false)}>Save and finish later</button>}
       </div>
     </form>
+  );
+}
+
+/** Tax and bank details go straight to ADP. It can't tell us when they're done, so they press the button. */
+function AdpSetup({ info, onSaved }: { info: EmployeeInfo; onSaved: (i: EmployeeInfo, moveOn: boolean) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function got() {
+    setBusy(true);
+    setError(null);
+    try {
+      onSaved(await api.gotAdpEmail(), false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function mark(done: boolean) {
+    setBusy(true);
+    setError(null);
+    try {
+      onSaved(await api.setMyAdpDone(done), done);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="card mt-4 space-y-4 p-5">
+      <h2 className="text-lg font-extrabold">{TITLES.ADP}</h2>
+      <p className="text-sm">
+        ADP runs our payroll. Give them your Social Security number, tax forms, and direct deposit on their site. Grove&apos;s site never asks for those.
+      </p>
+      {!info.adpDoneAt && (
+        <p className="border-2 border-[var(--accent)] p-3 text-sm font-semibold">
+          {info.adpGotAt ? 'You got the email from ADP. Follow the link in it to set up your payroll.'
+            : info.adpSentAt ? `ADP sent an email to ${info.email} on ${formatDate(info.adpSentAt)}. Follow the link in it. Check your spam folder if you don't see it.`
+            : info.personalDone ? `We've asked for your invite. ADP will email a link to ${info.email}. We'll let you know when it's sent.`
+              : 'Finish your personal information first. Then we’ll have ADP email you a link.'}
+        </p>
+      )}
+      {info.adpSentAt && !info.adpGotAt && !info.adpDoneAt && (
+        <button className="btn" disabled={busy} onClick={() => void got()}>{busy ? 'Saving…' : 'I got the email'}</button>
+      )}
+      {error && <p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
+      <div className="border-t-2 border-[var(--ink)] pt-4 text-sm">
+        {!info.adpDoneAt && !info.adpSentAt ? <p>Once you&apos;ve done what ADP asks for, you&apos;ll mark it finished here.</p> : info.adpDoneAt ? (
+          <>
+            <p className="font-semibold">Marked finished on {formatDate(info.adpDoneAt)}.</p>
+            {info.adpDoneBySelf && <button className="btn-ghost mt-3" disabled={busy} onClick={() => void mark(false)}>I&apos;m not finished yet</button>}
+          </>
+        ) : (
+          <>
+            <p>When you&apos;ve finished everything ADP asks for, come back here and let us know.</p>
+            <button className="btn-ghost mt-3" disabled={busy} onClick={() => void mark(true)}>{busy ? 'Saving…' : 'I finished this'}</button>
+          </>
+        )}
+      </div>
+    </section>
   );
 }
 

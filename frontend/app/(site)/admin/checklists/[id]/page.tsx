@@ -142,7 +142,7 @@ function SectionCard({ section, marks, saving, toggle }: {
   );
 }
 
-const doneBy = (m: ChecklistMark) => (m.auto ? `Finished in onboarding, ${formatDate(m.at)}` : `${m.by}, ${formatDate(m.at)}`);
+const doneBy = (m: ChecklistMark) => `${m.by}, ${formatDate(m.at)}`;
 
 function Notes({ list, onSaved }: { list: Checklist; onSaved: (c: Checklist) => void }) {
   const [classes, setClasses] = useState(list.classes ?? '');

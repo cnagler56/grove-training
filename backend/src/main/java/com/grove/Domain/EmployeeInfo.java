@@ -17,8 +17,7 @@ import jakarta.persistence.Table;
  * the fields in EmployeeInfoFields. Name, phone, birthday, and hire date stay on
  * {@link User}, so there's only one copy of them.
  *
- * SSN, passport, and license numbers are only ever stored encrypted ({@code idsEncrypted}),
- * and are erased once the person is entered in ADP; {@code idsLast4} is all that's left.
+ * SSN, passport, and license numbers are never collected here; employees give those to ADP.
  */
 @Entity
 @Table(name = "employee_info")
@@ -37,11 +36,6 @@ public class EmployeeInfo {
 	private String favorites;
 	@Lob @Column(name = "hiring_json", length = 1_000_000)
 	private String hiring;
-
-	@Lob @Column(name = "ids_encrypted", length = 1_000_000)
-	private String idsEncrypted;
-	@Column(name = "ids_last4", length = 500)
-	private String idsLast4;
 
 	/** When each section was finished; null = not yet. */
 	@Column(name = "personal_done_at")
@@ -76,8 +70,17 @@ public class EmployeeInfo {
 	@Lob @Column(name = "signed_terms_json", length = 1_000_000)
 	private String signedTerms;
 
-	@Column(name = "entered_in_adp_at")
-	private LocalDateTime enteredInAdpAt;
+	/** When an owner sent their invite from ADP, which emails them a link to set up payroll. */
+	@Column(name = "adp_sent_at")
+	private LocalDateTime adpSentAt;
+	/** When they said they found ADP's email. */
+	@Column(name = "adp_got_at")
+	private LocalDateTime adpGotAt;
+	/** When they (or an owner) said their ADP setup is finished, and who said it. */
+	@Column(name = "adp_done_at")
+	private LocalDateTime adpDoneAt;
+	@Column(name = "adp_done_by")
+	private Long adpDoneBy;
 
 	public EmployeeInfo() {}
 	public EmployeeInfo(Long userId) { this.userId = userId; }
@@ -91,10 +94,6 @@ public class EmployeeInfo {
 	public void setFavorites(String v) { this.favorites = v; }
 	public String getHiring() { return hiring; }
 	public void setHiring(String v) { this.hiring = v; }
-	public String getIdsEncrypted() { return idsEncrypted; }
-	public void setIdsEncrypted(String v) { this.idsEncrypted = v; }
-	public String getIdsLast4() { return idsLast4; }
-	public void setIdsLast4(String v) { this.idsLast4 = v; }
 	public LocalDateTime getPersonalDoneAt() { return personalDoneAt; }
 	public void setPersonalDoneAt(LocalDateTime v) { this.personalDoneAt = v; }
 	public LocalDateTime getEmergencyDoneAt() { return emergencyDoneAt; }
@@ -119,6 +118,12 @@ public class EmployeeInfo {
 	public void setSignedName(String v) { this.signedName = v; }
 	public String getSignedTerms() { return signedTerms; }
 	public void setSignedTerms(String v) { this.signedTerms = v; }
-	public LocalDateTime getEnteredInAdpAt() { return enteredInAdpAt; }
-	public void setEnteredInAdpAt(LocalDateTime v) { this.enteredInAdpAt = v; }
+	public LocalDateTime getAdpSentAt() { return adpSentAt; }
+	public void setAdpSentAt(LocalDateTime v) { this.adpSentAt = v; }
+	public LocalDateTime getAdpGotAt() { return adpGotAt; }
+	public void setAdpGotAt(LocalDateTime v) { this.adpGotAt = v; }
+	public LocalDateTime getAdpDoneAt() { return adpDoneAt; }
+	public void setAdpDoneAt(LocalDateTime v) { this.adpDoneAt = v; }
+	public Long getAdpDoneBy() { return adpDoneBy; }
+	public void setAdpDoneBy(Long v) { this.adpDoneBy = v; }
 }

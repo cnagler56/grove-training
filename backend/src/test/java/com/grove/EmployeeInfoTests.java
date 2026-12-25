@@ -32,7 +32,6 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import com.grove.Domain.Role;
 import com.grove.Repository.AppSettingRepository;
-import com.grove.Repository.EmployeeIdViewRepository;
 import com.grove.Repository.EmployeeInfoRepository;
 import com.grove.Repository.UserNotificationRepository;
 import com.grove.Repository.UserRepository;
@@ -40,8 +39,8 @@ import com.grove.Repository.UserSessionRepository;
 import com.grove.Service.SessionService;
 import com.jayway.jsonpath.JsonPath;
 
-/** Onboarding: the private link, filling everything out, signing, who can see what, and erasing ID numbers. */
-@SpringBootTest(properties = "app.employee-info-key=MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=")
+/** Onboarding: the private link, filling everything out, signing, who can see what, and the ADP step. */
+@SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class EmployeeInfoTests {
@@ -56,7 +55,6 @@ class EmployeeInfoTests {
 	@Autowired UserRepository users;
 	@Autowired UserSessionRepository sessions;
 	@Autowired EmployeeInfoRepository infos;
-	@Autowired EmployeeIdViewRepository idViews;
 	@Autowired AppSettingRepository settings;
 	@Autowired UserNotificationRepository inbox;
 	@Autowired com.grove.Repository.NewHireChecklistRepository checklists;
@@ -109,18 +107,16 @@ class EmployeeInfoTests {
 		String version = JsonPath.read(send(get(API + "/me"), robin, null)
 			.andExpect(header().string("Cache-Control", "no-store"))
 			.andExpect(jsonPath("$.status").value("NOT_STARTED"))
-			.andExpect(jsonPath("$.ssnRequired").value(true))
+			.andExpect(jsonPath("$.adpStep").value(true))
 			.andExpect(jsonPath("$.terms.payRate").value("16.50"))
 			.andExpect(content().string(not(containsString("A friend")))) // the owner's private notes
 			.andReturn().getResponse().getContentAsString(), "$.termsVersion");
 
 		// Part way is fine to save, but not to finish.
 		save(robin, "PERSONAL", "\"county\":\"Hennepin\"", false).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("IN_PROGRESS"));
-		save(robin, "PERSONAL", PERSONAL, true).andExpect(status().isBadRequest()).andExpect(status().reason(containsString("Social Security")));
-		save(robin, "PERSONAL", PERSONAL + ",\"ssn\":\"12345\"", true).andExpect(status().isBadRequest());
-		save(robin, "PERSONAL", PERSONAL + ",\"ssn\":\"000 12 3456\"", true)
-			.andExpect(jsonPath("$.idsLast4.ssn").value("3456"))
-			.andExpect(content().string(not(containsString("000-12-3456"))));
+		save(robin, "PERSONAL", PERSONAL.replace("1 Test St", ""), true).andExpect(status().isBadRequest())
+			.andExpect(status().reason(containsString("Home address")));
+		save(robin, "PERSONAL", PERSONAL, true).andExpect(jsonPath("$.personalDone").value(true));
 		save(robin, "EMERGENCY", "\"name\":\"Pat\",\"relationship\":\"Sister\",\"phone\":\"555-555-0101\"", true).andExpect(status().isOk());
 		save(robin, "FAVORITES", "\"shirtSize\":\"M\",\"coffee\":\"Yes\",\"allergies\":\"No\",\"allergyList\":\"nuts\"", true)
 			.andExpect(jsonPath("$.favorites.allergyList").doesNotExist())
@@ -129,9 +125,10 @@ class EmployeeInfoTests {
 
 		send(post(API + "/me/sign"), robin, "{\"name\":\"Robin Vale\",\"version\":\"old\"}").andExpect(status().isConflict());
 		send(post(API + "/me/sign"), robin, "{\"name\":\"Robin Vale\",\"version\":\"" + version + "\"}")
-			.andExpect(jsonPath("$.status").value("COMPLETE"))
+			.andExpect(jsonPath("$.status").value("IN_PROGRESS")) // still ADP
 			.andExpect(jsonPath("$.signature.terms.payRate").value("16.50"));
-		assertThat(inbox.findAll()).anyMatch(n -> n.getUrl().equals("/employee-info/" + id) && n.getBody().contains("Robin Vale"));
+		send(put(API + "/me/adp"), robin, "{\"done\":true}").andExpect(jsonPath("$.status").value("COMPLETE"));
+		assertThat(inbox.findAll()).anyMatch(n -> n.getUrl().equals("/employee-info/" + id) && n.getTitle().equals("Employee information finished"));
 
 		// New terms don't touch what was signed, and can be sent again.
 		send(put(API + "/people/" + id + "/HIRING"), owner, "{\"values\":{\"payRate\":\"18\"}}")
@@ -141,49 +138,76 @@ class EmployeeInfoTests {
 	}
 
 	@Test
-	void fullIdNumbersAreEncryptedLookedAtOnTheRecordThenErased() throws Exception {
-		save(ava, "PERSONAL", PERSONAL + ",\"ssn\":\"000-12-3456\",\"passport\":\"X12345\"", false).andExpect(status().isOk());
-		var row = infos.findById(avaId).orElseThrow();
-		assertThat(row.getIdsEncrypted()).doesNotContain("3456");
-		assertThat(row.getPersonal()).doesNotContain("3456").doesNotContain("X12345");
-		assertThat(row.getIdsLast4()).contains("3456").doesNotContain("2345\"");
-
-		String reveal = API + "/people/" + avaId + "/reveal";
-		send(post(reveal), gm, "{\"field\":\"ssn\"}").andExpect(status().isForbidden());
-		send(post(reveal), ava, "{\"field\":\"ssn\"}").andExpect(status().isForbidden());
-		assertThat(idViews.count()).isZero();
-		send(post(reveal), owner, "{\"field\":\"ssn\"}").andExpect(jsonPath("$.value").value("000-12-3456"));
-		send(get(API + "/people/" + avaId), owner, null)
-			.andExpect(jsonPath("$.idsStored").value(true))
-			.andExpect(jsonPath("$.idViews[0].viewedBy").value("Owner Person"));
-
-		// A later save without the number keeps it.
-		save(ava, "PERSONAL", "\"county\":\"Anoka\",\"ssn\":\"\"", false).andExpect(jsonPath("$.idsLast4.ssn").value("3456"));
-
-		send(post(API + "/people/" + avaId + "/entered-in-adp"), gm, null).andExpect(status().isForbidden());
-		send(post(API + "/people/" + avaId + "/entered-in-adp"), owner, null)
-			.andExpect(jsonPath("$.idsStored").value(false)).andExpect(jsonPath("$.idsLast4.ssn").value("3456"));
-		assertThat(infos.findById(avaId).orElseThrow().getIdsEncrypted()).isNull();
-		send(post(reveal), owner, "{\"field\":\"ssn\"}").andExpect(status().isNotFound());
-
+	void idNumbersAreNeverKeptEvenIfSent() throws Exception {
+		save(ava, "PERSONAL", PERSONAL + ",\"ssn\":\"000-12-3456\",\"passport\":\"X12345\"", false).andExpect(status().isOk())
+			.andExpect(content().string(not(containsString("3456"))));
+		assertThat(infos.findById(avaId).orElseThrow().getPersonal()).doesNotContain("3456").doesNotContain("X12345");
 		mvc.perform(delete("/api/admin/team/" + avaId).cookie(owner)).andExpect(status().isNoContent());
 		assertThat(infos.count()).isZero();
-		assertThat(idViews.count()).isZero();
+	}
+
+	@Test
+	void theOwnerIsToldWhenANewHireNeedsTheirAdpInvite() throws Exception {
+		// People already on payroll have nothing to do there.
+		save(ava, "PERSONAL", PERSONAL, true).andExpect(jsonPath("$.adpStep").value(false));
+		send(put(API + "/me/adp"), ava, "{\"done\":true}").andExpect(status().isBadRequest());
+		send(put(API + "/people/" + avaId + "/adp-sent"), owner, "{\"done\":true}").andExpect(status().isBadRequest());
+		assertThat(titles()).doesNotContain("Send an ADP invite");
+
+		String token = hire();
+		long id = users.findByEmail("robin@grove.test").orElseThrow().getUserId();
+		Cookie robin = send(post(API + "/invite/accept"), null, "{\"token\":\"" + token + "\",\"password\":\"password1\"}")
+			.andReturn().getResponse().getCookie(SessionService.COOKIE_NAME);
+		String needed = "$.people[?(@.userId==" + id + ")].adpInviteNeeded";
+		save(robin, "PERSONAL", PERSONAL, false); // saved for later: not yet
+		assertThat(titles()).doesNotContain("Send an ADP invite");
+		send(get(API + "/people"), owner, null).andExpect(jsonPath(needed).value(false));
+		save(robin, "PERSONAL", PERSONAL, true).andExpect(status().isOk());
+		save(robin, "PERSONAL", "\"county\":\"Anoka\"", false); // told once
+		assertThat(titles()).containsOnlyOnce("Send an ADP invite");
+		send(get(API + "/people"), owner, null).andExpect(jsonPath(needed).value(true));
+
+		String sent = API + "/people/" + id + "/adp-sent";
+		send(post(API + "/me/adp-got"), robin, null).andExpect(status().isBadRequest()); // not sent yet
+		send(put(sent), gm, "{\"done\":true}").andExpect(status().isForbidden());
+		send(put(sent), owner, "{\"done\":true}").andExpect(jsonPath("$.adpSentAt").isNotEmpty());
+		send(put(sent), owner, "{\"done\":true}");
+		assertThat(titles()).containsOnlyOnce("Look for an email from ADP");
+		send(get(API + "/people"), owner, null).andExpect(jsonPath(needed).value(false));
+		send(get(API + "/me"), robin, null).andExpect(jsonPath("$.adpSentAt").isNotEmpty());
+
+		send(post(API + "/me/adp-got"), robin, null).andExpect(jsonPath("$.adpGotAt").isNotEmpty());
+		send(post(API + "/me/adp-got"), robin, null);
+		assertThat(titles()).containsOnlyOnce("ADP email received");
+		// Sending it again starts that over.
+		send(put(sent), owner, "{\"done\":false}").andExpect(jsonPath("$.adpGotAt").isEmpty());
+		send(put(sent), owner, "{\"done\":true}").andExpect(jsonPath("$.adpGotAt").isEmpty());
+
+		// Finishing checks off W4 and direct deposit, but not the I9.
+		send(put(API + "/me/adp"), robin, "{\"done\":true}").andExpect(jsonPath("$.adpDoneBySelf").value(true));
+		String list = "/api/admin/checklists/" + id;
+		send(get(list), max, null).andExpect(jsonPath("$.marks['paper.w4'].by").value("Employee says finished in ADP"))
+			.andExpect(jsonPath("$.marks['paper.directDeposit'].auto").value(true)).andExpect(jsonPath("$.marks['paper.i9']").doesNotExist());
+
+		// The owner looked in ADP and it isn't finished.
+		send(put(API + "/people/" + id + "/adp-done"), owner, "{\"done\":false}").andExpect(jsonPath("$.adpDoneAt").isEmpty());
+		send(get(list), max, null).andExpect(jsonPath("$.marks['paper.w4']").doesNotExist());
+		send(put(API + "/people/" + id + "/adp-done"), owner, "{\"done\":true}").andExpect(jsonPath("$.adpDoneBySelf").value(false));
+		send(get(list), max, null).andExpect(jsonPath("$.marks['paper.w4'].by").value("Finished in ADP"));
 	}
 
 	@Test
 	void theOwnersSettingsDecideWhoSeesWhat() throws Exception {
 		String person = API + "/people/" + avaId;
-		send(put(person + "/PERSONAL"), owner, "{\"values\":{" + PERSONAL + ",\"ssn\":\"000123456\"}}")
+		send(put(person + "/PERSONAL"), owner, "{\"values\":{" + PERSONAL + "}}")
 			.andExpect(jsonPath("$.personalDone").value(true));
 		send(put(person + "/HIRING"), owner, "{\"values\":{\"payRate\":\"17\"}}").andExpect(status().isOk());
 
 		// To start: a manager sees favorites only, a general manager adds personal information.
 		send(get(person), max, null).andExpect(jsonPath("$.favorites").exists()).andExpect(jsonPath("$.personal").isEmpty())
-			.andExpect(jsonPath("$.emergency").isEmpty()).andExpect(jsonPath("$.hiring").isEmpty()).andExpect(jsonPath("$.terms").isEmpty())
-			.andExpect(jsonPath("$.idsLast4").isEmpty()).andExpect(jsonPath("$.idViews").isEmpty());
+			.andExpect(jsonPath("$.emergency").isEmpty()).andExpect(jsonPath("$.hiring").isEmpty()).andExpect(jsonPath("$.terms").isEmpty());
 		send(get(person), gm, null).andExpect(jsonPath("$.personal.county").value("Hennepin"))
-			.andExpect(jsonPath("$.idsLast4").isEmpty()).andExpect(jsonPath("$.hiring").isEmpty()).andExpect(jsonPath("$.canEdit").value(false));
+			.andExpect(jsonPath("$.hiring").isEmpty()).andExpect(jsonPath("$.canEdit").value(false));
 		send(get(person), ava, null).andExpect(status().isForbidden());
 		send(get(API + "/people"), ava, null).andExpect(status().isForbidden());
 		// Seeing isn't changing, and nobody but an owner sees people at or above their own level.
@@ -192,9 +216,9 @@ class EmployeeInfoTests {
 		send(get(API + "/people"), max, null).andExpect(jsonPath("$.people[*].userId").value(not(hasItem((int) gmId))));
 
 		mvc.perform(put("/api/owner/permissions").cookie(owner).contentType(MediaType.APPLICATION_JSON)
-			.content("{\"roles\":{\"VIEW_FAVORITES\":[],\"VIEW_PERSONAL_INFO\":[],\"VIEW_ID_NUMBERS\":[\"MANAGER\"]}}")).andExpect(status().isOk());
+			.content("{\"roles\":{\"VIEW_FAVORITES\":[],\"VIEW_PERSONAL_INFO\":[\"MANAGER\"]}}")).andExpect(status().isOk());
 		send(get(person), gm, null).andExpect(status().isForbidden());
-		send(get(person), max, null).andExpect(jsonPath("$.favorites").isEmpty()).andExpect(jsonPath("$.idsLast4.ssn").value("3456"));
+		send(get(person), max, null).andExpect(jsonPath("$.favorites").isEmpty()).andExpect(jsonPath("$.personal.county").value("Hennepin"));
 	}
 
 	@Test
@@ -203,7 +227,7 @@ class EmployeeInfoTests {
 		send(post(API + "/people/" + avaId + "/ask"), owner, null).andExpect(jsonPath("$.status").value("NOT_STARTED"));
 		send(post(API + "/ask-everyone"), owner, null).andExpect(jsonPath("$.asked").value(2)); // Gia and Max; Ava already was
 		assertThat(inbox.findAll()).filteredOn(n -> n.getUrl().equals("/onboarding")).hasSize(3);
-		// Already on payroll: no SSN needed, and nothing to sign unless the owner sends it.
+		// Already on payroll: nothing to do in ADP, and nothing to sign unless the owner sends it.
 		save(ava, "PERSONAL", PERSONAL, true).andExpect(status().isOk());
 		save(ava, "EMERGENCY", "\"name\":\"Pat\",\"relationship\":\"Sister\",\"phone\":\"555-555-0101\"", true);
 		save(ava, "FAVORITES", "\"shirtSize\":\"M\"", true).andExpect(jsonPath("$.status").value("COMPLETE"));
@@ -223,6 +247,10 @@ class EmployeeInfoTests {
 		info.setInviteExpiresAt(LocalDateTime.now().minusDays(2));
 		infos.save(info);
 		send(post(API + "/invite/accept"), null, "{\"token\":\"" + second + "\",\"password\":\"password1\"}").andExpect(status().isNotFound());
+	}
+
+	private java.util.List<String> titles() {
+		return inbox.findAll().stream().map(n -> n.getTitle()).toList();
 	}
 
 	private String hire() throws Exception {
@@ -251,7 +279,6 @@ class EmployeeInfoTests {
 	}
 
 	private void clear() {
-		idViews.deleteAll();
 		infos.deleteAll();
 		checklists.deleteAll();
 		inbox.deleteAll();

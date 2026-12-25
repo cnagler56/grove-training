@@ -77,7 +77,6 @@ public class UserService {
 	private final com.grove.Repository.MeetingTopicDoneRepository meetingTopicDoneRepo;
 	private final EmployeeMeetingRepository meetingRepo;
 	private final com.grove.Repository.EmployeeInfoRepository employeeInfoRepo;
-	private final com.grove.Repository.EmployeeIdViewRepository employeeIdViewRepo;
 	private final com.grove.Repository.NewHireChecklistRepository checklistRepo;
 	private final com.grove.Repository.ChecklistMarkRepository checklistMarkRepo;
 	private final PasswordEncoder passwordEncoder;
@@ -93,7 +92,7 @@ public class UserService {
 			UserNotificationRepository notificationRepo, ManagerOnDutyRepository modRepo, CallInRepository callInRepo,
 			MeetingAssignmentRepository meetingAssignmentRepo, EmployeeMeetingRepository meetingRepo,
 			com.grove.Repository.MeetingTopicRepository meetingTopicRepo, com.grove.Repository.MeetingTopicDoneRepository meetingTopicDoneRepo,
-			com.grove.Repository.EmployeeInfoRepository employeeInfoRepo, com.grove.Repository.EmployeeIdViewRepository employeeIdViewRepo,
+			com.grove.Repository.EmployeeInfoRepository employeeInfoRepo,
 			com.grove.Repository.NewHireChecklistRepository checklistRepo, com.grove.Repository.ChecklistMarkRepository checklistMarkRepo,
 			PasswordEncoder passwordEncoder,
 			@Value("${app.signup-code:}") String signupCode,
@@ -119,7 +118,6 @@ public class UserService {
 		this.meetingTopicDoneRepo = meetingTopicDoneRepo;
 		this.meetingRepo = meetingRepo;
 		this.employeeInfoRepo = employeeInfoRepo;
-		this.employeeIdViewRepo = employeeIdViewRepo;
 		this.checklistRepo = checklistRepo;
 		this.checklistMarkRepo = checklistMarkRepo;
 		this.passwordEncoder = passwordEncoder;
@@ -301,7 +299,6 @@ public class UserService {
 		meetingTopicRepo.deleteByEmployeeId(user.getUserId());
 		meetingTopicDoneRepo.deleteByEmployeeId(user.getUserId());
 		employeeInfoRepo.deleteByUserId(user.getUserId());
-		employeeIdViewRepo.deleteByUserId(user.getUserId());
 		// Their own checklist goes. Boxes they checked for others stay, shown as by a former employee.
 		checklistRepo.deleteByUserId(user.getUserId());
 		checklistMarkRepo.deleteByUserId(user.getUserId());

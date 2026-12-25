@@ -34,7 +34,7 @@ public class EmployeeInfoController {
 
 	public record InviteToken(String token, String password) {}
 	public record Sign(String name, String version) {}
-	public record Reveal(String field) {}
+	public record AdpDone(boolean done) {}
 	public record Reinvite(boolean email) {}
 
 	private final EmployeeInfoService info;
@@ -85,6 +85,18 @@ public class EmployeeInfoController {
 		return info.sign(sessions.requireUser(token), body.name(), body.version());
 	}
 
+	/** They found the email ADP sent them. */
+	@PostMapping("/me/adp-got")
+	public Info adpGot(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
+		return info.adpGot(sessions.requireUser(token));
+	}
+
+	/** They finished (or haven't, after all) their setup on ADP's site. */
+	@PutMapping("/me/adp")
+	public Info adpDone(@RequestBody AdpDone body, @CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
+		return info.adpDone(sessions.requireUser(token), body.done());
+	}
+
 	// ---- Everyone else's ----
 
 	@GetMapping("/people")
@@ -95,12 +107,6 @@ public class EmployeeInfoController {
 	@GetMapping("/people/{id}")
 	public Info get(@PathVariable Long id, @CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
 		return info.get(sessions.requireUser(token), id);
-	}
-
-	@PostMapping("/people/{id}/reveal")
-	public Map<String, String> reveal(@PathVariable Long id, @RequestBody Reveal body,
-			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
-		return Map.of("value", info.reveal(sessions.requireUser(token), id, body.field()));
 	}
 
 	// Owners only from here down.
@@ -133,9 +139,17 @@ public class EmployeeInfoController {
 		return info.sendTerms(sessions.requireOwner(token), id);
 	}
 
-	@PostMapping("/people/{id}/entered-in-adp")
-	public Info enteredInAdp(@PathVariable Long id, @CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
-		return info.enteredInAdp(sessions.requireOwner(token), id);
+	/** The owner sent their invite from ADP (or didn't, after all). */
+	@PutMapping("/people/{id}/adp-sent")
+	public Info adpSent(@PathVariable Long id, @RequestBody AdpDone body,
+			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
+		return info.adpSent(sessions.requireOwner(token), id, body.done());
+	}
+
+	@PutMapping("/people/{id}/adp-done")
+	public Info adpDone(@PathVariable Long id, @RequestBody AdpDone body,
+			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
+		return info.adpDone(sessions.requireOwner(token), id, body.done());
 	}
 
 	@PostMapping("/people/{id}/invite")

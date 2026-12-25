@@ -23,7 +23,7 @@ export interface ChecklistSection {
 }
 
 export interface ChecklistMark {
-  /** Who checked it; null when onboarding did. */
+  /** Who checked it, or for onboarding's own items, how it got done. */
   by: string | null;
   at: string;
   auto: boolean;

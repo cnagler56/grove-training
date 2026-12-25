@@ -21,13 +21,16 @@ final class NewHireChecklistItems {
 	/** Checked by onboarding on the site. */
 	static final String PERSONAL_INFO = "paper.personalInfo";
 	static final String FAVORITES = "paper.favorites";
+	/** Checked when they say they finished in ADP. */
+	static final String W4 = "paper.w4";
+	static final String DIRECT_DEPOSIT = "paper.directDeposit";
 
 	private static final List<Column> SERVICE = List.of(new Column("pricing", "Pricing"), new Column("standards", "Standards"),
 		new Column("training", "Training"), new Column("application", "Application"));
 
 	static final List<Section> SECTIONS = List.of(
-		list("Paperwork", i(PERSONAL_INFO, "Personal and payroll info"), i("paper.i9", "I9"), i("paper.w4", "W4"),
-			i("paper.directDeposit", "Direct deposit"), i(FAVORITES, "My favorite things"),
+		list("Paperwork", i(PERSONAL_INFO, "Personal and payroll info"), i("paper.i9", "I9"), i(W4, "W4"),
+			i(DIRECT_DEPOSIT, "Direct deposit"), i(FAVORITES, "My favorite things"),
 			i("paper.benefits", "Employee benefits (20+ hours)"), i("paper.jobDescription", "Job description"),
 			i("paper.employeeHandbook", "Employee handbook"), i("paper.bandApp", "Band app"), i("paper.photo", "Photo for Salon Ultimate"),
 			i("paper.bio", "Bio for Salon Ultimate"), i("paper.stationBin", "Station bin"), i("paper.stationDividers", "Station dividers"),

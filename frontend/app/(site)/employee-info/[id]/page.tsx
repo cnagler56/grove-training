@@ -4,16 +4,13 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { api } from '@/src/lib/api';
-import { useDialogs } from '@/src/components/Dialogs';
 import InviteLink from '@/src/components/InviteLink';
 import SectionFields, { SectionAnswers, TermsList } from '@/src/components/InfoFields';
-import { HIRING_DEFAULTS, ID_FIELDS, STATUS_LABEL, type EmployeeInfo, type InfoSection, type InfoValues, type Invite } from '@/src/lib/employeeInfo';
-import { formatDate, formatDateTime } from '@/src/lib/format';
+import { HIRING_DEFAULTS, STATUS_LABEL, type EmployeeInfo, type InfoSection, type InfoValues, type Invite } from '@/src/lib/employeeInfo';
+import { formatDate } from '@/src/lib/format';
 import { useUnsavedChangesGuard } from '@/src/lib/leaveGuard';
 import { canManageSite, roleLabel } from '@/src/lib/roles';
 import { useUser } from '@/src/lib/UserContext';
-
-const idLabel = (name: string) => ID_FIELDS.find((f) => f.name === name)?.label.replace(' (optional)', '') ?? name;
 
 /** One employee's information. Shows only what the viewer may see; owners can fill in or change any of it. */
 export default function EmployeeInfoPersonPage() {
@@ -78,7 +75,7 @@ export default function EmployeeInfoPersonPage() {
         </section>
       )}
 
-      {info.idsLast4 && <IdNumbers info={info} run={run} onLooked={setInfo} />}
+      {info.canEdit && info.adpStep && <AdpSetup info={info} run={run} />}
 
       {sections.filter((s) => s.values).map((s) => (
         <section key={s.section} className="card mt-4 p-5">
@@ -135,7 +132,6 @@ function Editor({ section, info, start, onSaved, onDirty }: {
     setMessage(null);
     try {
       const next = await api.saveEmployeeInfo(info.userId, section, values);
-      if (section === 'PERSONAL') setValues(next.personal ?? {}); // drop typed ID numbers; they're on file now
       setChanged(false);
       onDirty(false);
       onSaved(next);
@@ -149,7 +145,7 @@ function Editor({ section, info, start, onSaved, onDirty }: {
 
   return (
     <form onSubmit={save} className="space-y-4">
-      <SectionFields section={section} info={info} values={values}
+      <SectionFields section={section} values={values}
         set={(k, v) => { setValues((all) => ({ ...all, [k]: v })); setChanged(true); onDirty(true); setMessage(null); }} />
       {message && <p role={message.ok ? 'status' : 'alert'} className={`text-sm font-semibold ${message.ok ? 'text-[var(--success)]' : 'text-[var(--danger)]'}`}>{message.text}</p>}
       <button type="submit" className="btn" disabled={busy || !changed}>{busy ? 'Saving…' : 'Save'}</button>
@@ -157,71 +153,35 @@ function Editor({ section, info, start, onSaved, onDirty }: {
   );
 }
 
-/** Last four digits, with the full number on request (recorded), until the person is entered in ADP. */
-function IdNumbers({ info, run, onLooked }: {
-  info: EmployeeInfo; run: (a: () => Promise<EmployeeInfo>, done: string) => Promise<void>; onLooked: (i: EmployeeInfo) => void;
-}) {
-  const dialogs = useDialogs();
-  const [shown, setShown] = useState<InfoValues>({});
-  const [error, setError] = useState<string | null>(null);
-  const last4 = info.idsLast4 ?? {};
-  const onFile = ID_FIELDS.filter((f) => f.name in last4);
-
-  async function show(field: string) {
-    setError(null);
-    try {
-      const { value } = await api.revealIdNumber(info.userId, field);
-      setShown((all) => ({ ...all, [field]: value }));
-      onLooked(await api.employeeInfo(info.userId));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not show it');
-    }
-  }
-
-  async function entered() {
-    if (!(await dialogs.confirm({
-      title: `Is ${info.name} entered in ADP?`,
-      message: 'This erases their full SSN, passport, and license numbers from this site for good. The last four digits stay.',
-      confirmLabel: 'Erase full numbers',
-      danger: true,
-    }))) return;
-    setShown({});
-    void run(() => api.enteredInAdp(info.userId), 'The full numbers are erased.');
-  }
-
+/** Owners: send a new hire's invite from ADP, then keep track of whether they finished there. */
+function AdpSetup({ info, run }: { info: EmployeeInfo; run: (a: () => Promise<EmployeeInfo>, done: string) => Promise<void> }) {
+  const sent = (done: boolean) => void run(() => api.setEmployeeAdpSent(info.userId, done),
+    done ? 'Marked sent. They have a notification to look for ADP’s email.' : 'Marked not sent.');
+  const finished = (done: boolean) => void run(() => api.setEmployeeAdpDone(info.userId, done),
+    done ? 'Marked finished.' : 'Marked not finished. It’s back on their list.');
   return (
-    <section className="card mt-4 p-5">
-      <h2 className="text-lg font-extrabold">SSN and ID numbers</h2>
-      {onFile.length === 0 ? <p className="mt-3 text-sm text-[var(--muted)]">None on file.</p> : (
-        <ul className="divide-y divide-[var(--rule)] text-sm">
-          {onFile.map((f) => (
-            <li key={f.name} className="flex flex-wrap items-center justify-between gap-3 py-3">
-              <span>
-                <span className="block font-semibold">{idLabel(f.name)}</span>
-                {info.idsStored && shown[f.name] ? <span className="font-mono">{shown[f.name]}</span> : last4[f.name] ? `Ending in ${last4[f.name]}` : 'On file'}
-              </span>
-              {info.idsStored && (shown[f.name]
-                ? <button className="btn-ghost" onClick={() => setShown((all) => { const next = { ...all }; delete next[f.name]; return next; })}>Hide</button>
-                : <button className="btn-ghost" onClick={() => void show(f.name)}>Show</button>)}
-            </li>
-          ))}
-        </ul>
-      )}
-      {error && <p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
-      {info.idsStored && info.canEdit && (
-        <div className="mt-2 text-sm">
-          <p>Once they&apos;re in ADP, erase the full numbers from this site.</p>
-          <button className="btn mt-3" onClick={() => void entered()}>Entered in ADP</button>
-        </div>
-      )}
-      {!info.idsStored && info.enteredInAdpAt && <p className="mt-2 text-sm">Entered in ADP on {formatDate(info.enteredInAdpAt)}. The full numbers are erased.</p>}
-      {info.idViews && info.idViews.length > 0 && (
-        <details className="mt-4 text-sm">
-          <summary className="cursor-pointer list-none font-semibold underline underline-offset-4 [&::-webkit-details-marker]:hidden">Who has looked</summary>
-          <ul className="mt-2 space-y-1">
-            {info.idViews.map((v, i) => <li key={i}>{v.viewedBy}: {idLabel(v.field)}, {formatDateTime(v.viewedAt)}</li>)}
-          </ul>
-        </details>
+    <section className="card mt-4 space-y-3 p-5 text-sm">
+      <h2 className="text-lg font-extrabold">ADP setup</h2>
+      {info.adpDoneAt ? (
+        <>
+          <p className="font-semibold">{info.adpDoneBySelf ? 'They say they finished' : 'Marked finished'} on {formatDate(info.adpDoneAt)}.</p>
+          {info.adpDoneBySelf && <p className="text-[var(--muted)]">ADP doesn&apos;t tell this site, so check there to be sure.</p>}
+          <button className="btn-ghost" onClick={() => finished(false)}>Mark not finished</button>
+        </>
+      ) : info.adpSentAt ? (
+        <>
+          <p className="font-semibold">Invite sent on {formatDate(info.adpSentAt)}. {info.adpGotAt ? `They got the email on ${formatDate(info.adpGotAt)}, and haven't finished yet.` : "They haven't said they got the email yet."}</p>
+          <div className="flex flex-wrap gap-2">
+            <button className="btn-ghost" onClick={() => finished(true)}>Mark finished</button>
+            <button className="btn-ghost" onClick={() => sent(false)}>I didn&apos;t send it</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="font-semibold">{info.personalDone ? 'They’re ready for their ADP invite.' : 'They’re still filling out their personal information. You’ll get a notification when they’re ready.'}</p>
+          <p>In ADP, send the invite to {info.name} at <span className="break-all font-semibold">{info.email}</span>. ADP emails them the link. Then come back and mark it sent.</p>
+          <button className={info.personalDone ? 'btn' : 'btn-ghost'} onClick={() => sent(true)}>I sent it from ADP, tell them</button>
+        </>
       )}
     </section>
   );

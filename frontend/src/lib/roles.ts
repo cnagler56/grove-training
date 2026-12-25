@@ -32,8 +32,8 @@ export const hasTodos = (r: UserRole | undefined) => canManageSite(r) || r === '
 export const assignsMeetings = (r: UserRole | undefined) => r === 'OWNER' || r === 'GENERAL_MANAGER';
 
 /** The Employee info pages: anyone the owner lets see at least one part. */
-export const seesEmployeeInfo = (p: { viewFavorites: boolean; viewPersonalInfo: boolean; viewHiringTerms: boolean; viewIdNumbers: boolean }) =>
-  p.viewFavorites || p.viewPersonalInfo || p.viewHiringTerms || p.viewIdNumbers;
+export const seesEmployeeInfo = (p: { viewFavorites: boolean; viewPersonalInfo: boolean; viewHiringTerms: boolean }) =>
+  p.viewFavorites || p.viewPersonalInfo || p.viewHiringTerms;
 
 /** You can change people ranked below you; an owner can change anyone. */
 export const canManage = (actor: UserRole, target: UserRole) => actor === 'OWNER' || rank(actor) > rank(target);

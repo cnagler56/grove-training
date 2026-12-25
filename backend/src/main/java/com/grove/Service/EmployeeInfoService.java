@@ -9,7 +9,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
-import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Comparator;
 import java.util.HexFormat;
@@ -32,13 +31,11 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.grove.Domain.Dtos.NewEmployee;
 import com.grove.Domain.Dtos.TeamMember;
-import com.grove.Domain.EmployeeIdView;
 import com.grove.Domain.EmployeeInfo;
 import com.grove.Domain.NotificationKind;
 import com.grove.Domain.Permission;
 import com.grove.Domain.Role;
 import com.grove.Domain.User;
-import com.grove.Repository.EmployeeIdViewRepository;
 import com.grove.Repository.EmployeeInfoRepository;
 import com.grove.Repository.UserRepository;
 import com.grove.Repository.UserSessionRepository;
@@ -49,6 +46,10 @@ import com.grove.Service.EmployeeInfoFields.Kind;
  * New-hire onboarding and the information kept on each employee. Employees fill out their
  * own; owners can fill in or change anyone's. Who else can look at each part is set on
  * Settings, and apart from owners, only for people ranked below them.
+ *
+ * New hires give ADP their Social Security number, W-4, and direct deposit on ADP's own site.
+ * Once their personal information is in, owners are told to send the invite from ADP, which emails
+ * them a link. ADP can't tell us when they finish, so they say so themselves.
  */
 @Service
 public class EmployeeInfoService {
@@ -64,23 +65,21 @@ public class EmployeeInfoService {
 
 	public record Signature(String name, LocalDateTime signedAt, Map<String, String> terms) {}
 
-	public record IdViewed(String field, String viewedBy, LocalDateTime viewedAt) {}
-
 	/** One person's information. Parts the viewer may not see are null. */
 	public record Info(Long userId, String name, String email, Role role, boolean active, Status status,
-		Map<String, String> personal, Map<String, String> idsLast4, Map<String, String> emergency,
+		Map<String, String> personal, Map<String, String> emergency,
 		Map<String, String> favorites, Map<String, String> hiring,
 		boolean personalDone, boolean emergencyDone, boolean favoritesDone,
-		/** The number is needed to finish (new hires, once the server can encrypt it). */
-		boolean ssnRequired, boolean idsReady,
-		/** Full ID numbers are still stored. */
-		boolean idsStored, LocalDateTime enteredInAdpAt, List<IdViewed> idViews,
+		/** Has ADP setup to do, when an owner sent the invite, and when they said they got it. */
+		boolean adpStep, LocalDateTime adpSentAt, LocalDateTime adpGotAt, LocalDateTime adpDoneAt, boolean adpDoneBySelf,
 		boolean termsWaiting, boolean termsChanged, String termsVersion, Map<String, String> terms, Signature signature,
 		boolean invitePending, LocalDateTime inviteExpiresAt, boolean canEdit) {}
 
-	public record PersonRow(Long userId, String name, Role role, Status status, boolean invitePending, boolean termsWaiting, boolean idsStored) {}
+	public record PersonRow(Long userId, String name, Role role, Status status, boolean invitePending, boolean termsWaiting,
+		/** Ready for an owner to send their ADP invite. */
+		boolean adpInviteNeeded, boolean adpWaiting) {}
 
-	public record People(List<PersonRow> people, boolean idsReady, boolean canEdit) {}
+	public record People(List<PersonRow> people, boolean canEdit) {}
 
 	public record SaveInput(Map<String, String> values, boolean done) {}
 
@@ -94,7 +93,6 @@ public class EmployeeInfoService {
 	public record Invited(String firstName, String email) {}
 
 	private final EmployeeInfoRepository infos;
-	private final EmployeeIdViewRepository idViews;
 	private final UserRepository users;
 	private final UserSessionRepository sessions;
 	private final UserService userService;
@@ -102,18 +100,16 @@ public class EmployeeInfoService {
 	private final ChecklistService checklists;
 	private final PushService push;
 	private final Mailer mailer;
-	private final IdVault vault;
 	private final PasswordEncoder passwords;
 	private final ZoneId zone;
 	private final ObjectMapper json = new ObjectMapper();
 	private final SecureRandom random = new SecureRandom();
 
-	public EmployeeInfoService(EmployeeInfoRepository infos, EmployeeIdViewRepository idViews, UserRepository users,
+	public EmployeeInfoService(EmployeeInfoRepository infos, UserRepository users,
 			UserSessionRepository sessions, UserService userService, PermissionService perms,
 			ChecklistService checklists, PushService push, Mailer mailer,
-			IdVault vault, PasswordEncoder passwords, @Value("${app.time-zone:America/Chicago}") String zone) {
+			PasswordEncoder passwords, @Value("${app.time-zone:America/Chicago}") String zone) {
 		this.infos = infos;
-		this.idViews = idViews;
 		this.users = users;
 		this.sessions = sessions;
 		this.userService = userService;
@@ -121,7 +117,6 @@ public class EmployeeInfoService {
 		this.checklists = checklists;
 		this.push = push;
 		this.mailer = mailer;
-		this.vault = vault;
 		this.passwords = passwords;
 		this.zone = ZoneId.of(zone);
 	}
@@ -216,7 +211,7 @@ public class EmployeeInfoService {
 	@Transactional(readOnly = true)
 	public Info mine(User me) {
 		requireStaff(me);
-		return view(me, info(me.getUserId()), true, true, true, true, true, false);
+		return view(me, info(me.getUserId()), true, true, true, true, false);
 	}
 
 	@Transactional
@@ -232,7 +227,12 @@ public class EmployeeInfoService {
 		if (input != null && input.done() || finished) {
 			// Something already finished can't be saved half empty.
 			requireAll(user, info, section);
-			if (!finished) setDone(info, section, now());
+			if (!finished) {
+				setDone(info, section, now());
+				if (section == Section.PERSONAL && adpInviteNeeded(info)) {
+					tellOwners(user, "Send an ADP invite", name(user) + " filled out their personal information. Add them in ADP so it emails them a link.");
+				}
+			}
 		}
 		users.save(user);
 		infos.save(info);
@@ -264,6 +264,33 @@ public class EmployeeInfoService {
 		return mine(user);
 	}
 
+	/** They found ADP's email. Owners are told once. */
+	@Transactional
+	public Info adpGot(User me) {
+		requireStaff(me);
+		User user = person(me.getUserId());
+		EmployeeInfo info = info(user.getUserId());
+		if (info.getAdpSentAt() == null) throw bad("Your ADP invite hasn't been sent yet");
+		if (info.getAdpGotAt() == null) {
+			info.setAdpGotAt(now());
+			infos.save(info);
+			tellOwners(user, "ADP email received", name(user) + " got the email from ADP.");
+		}
+		return mine(user);
+	}
+
+	/** ADP can't tell us, so the new hire does. */
+	@Transactional
+	public Info adpDone(User me, boolean done) {
+		requireStaff(me);
+		User user = person(me.getUserId());
+		EmployeeInfo info = info(user.getUserId());
+		boolean wasComplete = status(user, info) == Status.COMPLETE;
+		markAdp(info, user, done);
+		if (!wasComplete) tellOwnersIfComplete(user, info);
+		return mine(user);
+	}
+
 	// ---- Other people's ------------------------------------------------------------
 
 	/** The Employee info page: everyone this person may see something about. */
@@ -272,23 +299,22 @@ public class EmployeeInfoService {
 		if (!canOpen(viewer)) throw forbidden();
 		Map<Long, EmployeeInfo> byId = infos.findAll().stream().collect(Collectors.toMap(EmployeeInfo::getUserId, Function.identity()));
 		boolean owner = viewer.getRoles() == Role.OWNER;
-		boolean seesIds = perms.has(viewer, Permission.VIEW_ID_NUMBERS);
 		List<PersonRow> rows = users.findAll().stream()
 			.filter(u -> u.isActive() && u.getRoles().isStaff() && canSee(viewer, u))
 			.sorted(Comparator.comparing(u -> name(u).toLowerCase()))
 			.map(u -> {
 				EmployeeInfo i = byId.getOrDefault(u.getUserId(), new EmployeeInfo(u.getUserId()));
 				return new PersonRow(u.getUserId(), name(u), u.getRoles(), status(u, i), invitePending(i), termsWaiting(i),
-					seesIds && i.getIdsEncrypted() != null);
+					adpInviteNeeded(i), adpWaiting(i));
 			}).toList();
-		return new People(rows, vault.isReady(), owner);
+		return new People(rows, owner);
 	}
 
 	@Transactional(readOnly = true)
 	public Info get(User viewer, Long userId) {
 		User user = person(userId);
 		if (!canOpen(viewer) || !canSee(viewer, user)) throw forbidden();
-		return view(user, info(userId), perms.has(viewer, Permission.VIEW_PERSONAL_INFO), perms.has(viewer, Permission.VIEW_ID_NUMBERS),
+		return view(user, info(userId), perms.has(viewer, Permission.VIEW_PERSONAL_INFO),
 			perms.has(viewer, Permission.VIEW_FAVORITES), perms.has(viewer, Permission.VIEW_HIRING_TERMS), false,
 			viewer.getRoles() == Role.OWNER);
 	}
@@ -359,49 +385,64 @@ public class EmployeeInfoService {
 		return get(owner, userId);
 	}
 
-	/** One full ID number, for typing into ADP. Every look is recorded. */
-	@Transactional
-	public String reveal(User viewer, Long userId, String field) {
-		User user = person(userId);
-		if (!perms.has(viewer, Permission.VIEW_ID_NUMBERS) || !canSee(viewer, user)) throw forbidden();
-		EmployeeInfo info = info(userId);
-		String value = info.getIdsEncrypted() == null ? null : read(vault.decrypt(userId, info.getIdsEncrypted())).get(field);
-		if (value == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "The full number isn't stored");
-		idViews.save(new EmployeeIdView(userId, viewer.getUserId(), field, now()));
-		return value;
-	}
+	// ---- ADP -----------------------------------------------------------------------
 
-	/** They're in ADP: erase the full numbers for good. The last four digits stay. */
+	/** An owner checked ADP themselves, or needs the new hire to go back and finish. */
 	@Transactional
-	public Info enteredInAdp(User owner, Long userId) {
+	public Info adpDone(User owner, Long userId, boolean done) {
 		person(userId);
-		EmployeeInfo info = info(userId);
-		info.setIdsEncrypted(null);
-		info.setEnteredInAdpAt(now());
-		infos.save(info);
+		markAdp(info(userId), owner, done);
 		return get(owner, userId);
 	}
 
+	/** The invite went out from ADP: tell them to watch for its email. */
+	@Transactional
+	public Info adpSent(User owner, Long userId, boolean sent) {
+		User user = person(userId);
+		EmployeeInfo info = info(userId);
+		if (!adpStep(info)) throw bad("They don't have payroll setup to do");
+		boolean before = info.getAdpSentAt() != null;
+		if (sent != before) {
+			info.setAdpSentAt(sent ? now() : null);
+			info.setAdpGotAt(null);
+			infos.save(info);
+		}
+		if (sent && !before && adpWaiting(info)) {
+			push.notify(NotificationKind.EMPLOYEE_INFO, List.of(user.getUserId()), "Look for an email from ADP",
+				"Follow the link in it to set up your payroll, then mark it finished here.", "/onboarding");
+		}
+		return get(owner, userId);
+	}
+
+	private void markAdp(EmployeeInfo info, User by, boolean done) {
+		if (!adpStep(info)) throw bad("They don't have payroll setup to do");
+		info.setAdpDoneAt(done ? now() : null);
+		info.setAdpDoneBy(done ? by.getUserId() : null);
+		infos.save(info);
+	}
+
+	/** New hires only. People already on payroll have nothing to do there. */
+	private static boolean adpStep(EmployeeInfo i) { return i.getInvitedAt() != null; }
+
+	private static boolean adpInviteNeeded(EmployeeInfo i) {
+		return adpWaiting(i) && i.getAdpSentAt() == null && i.getPersonalDoneAt() != null;
+	}
+
+	private static boolean adpWaiting(EmployeeInfo i) { return i.getAdpDoneAt() == null && adpStep(i); }
+
 	// ---- Reading -----------------------------------------------------------------
 
-	private Info view(User u, EmployeeInfo i, boolean seesPersonal, boolean seesIds, boolean seesFavorites, boolean seesHiring,
+	private Info view(User u, EmployeeInfo i, boolean seesPersonal, boolean seesFavorites, boolean seesHiring,
 			boolean self, boolean canEdit) {
 		boolean showTerms = seesHiring && (!self || i.getTermsSentAt() != null);
 		Map<String, String> terms = showTerms ? terms(u, i) : null;
 		Map<String, String> hiring = seesHiring && !self ? values(u, i, Section.HIRING) : null;
-		List<IdViewed> looked = null;
-		if (seesIds && !self) {
-			List<EmployeeIdView> list = idViews.findTop20ByUserIdOrderByIdDesc(u.getUserId());
-			Map<Long, User> who = users.findAllById(list.stream().map(EmployeeIdView::getViewerId).distinct().toList()).stream()
-				.collect(Collectors.toMap(User::getUserId, Function.identity()));
-			looked = list.stream().map(v -> new IdViewed(v.getField(),
-				who.containsKey(v.getViewerId()) ? name(who.get(v.getViewerId())) : "Former employee", v.getViewedAt())).toList();
-		}
 		return new Info(u.getUserId(), name(u), u.getEmail(), u.getRoles(), u.isActive(), status(u, i),
-			seesPersonal ? values(u, i, Section.PERSONAL) : null, seesIds ? read(i.getIdsLast4()) : null,
+			seesPersonal ? values(u, i, Section.PERSONAL) : null,
 			seesPersonal ? values(u, i, Section.EMERGENCY) : null, seesFavorites ? values(u, i, Section.FAVORITES) : null, hiring,
 			i.getPersonalDoneAt() != null, i.getEmergencyDoneAt() != null, i.getFavoritesDoneAt() != null,
-			ssnRequired(i), vault.isReady(), seesIds && i.getIdsEncrypted() != null, seesIds ? i.getEnteredInAdpAt() : null, looked,
+			adpStep(i), i.getAdpSentAt(), i.getAdpGotAt(), i.getAdpDoneAt(),
+			u.getUserId().equals(i.getAdpDoneBy()),
 			termsWaiting(i), showTerms && termsChanged(u, i), terms == null ? null : version(terms), terms,
 			seesHiring && i.getSignedAt() != null ? new Signature(i.getSignedName(), i.getSignedAt(), read(i.getSignedTerms())) : null,
 			invitePending(i), invitePending(i) ? i.getInviteExpiresAt() : null, canEdit);
@@ -409,8 +450,8 @@ public class EmployeeInfoService {
 
 	private Status status(User u, EmployeeInfo i) {
 		boolean all = i.getPersonalDoneAt() != null && i.getEmergencyDoneAt() != null && i.getFavoritesDoneAt() != null;
-		if (all && !termsWaiting(i)) return Status.COMPLETE;
-		boolean any = i.getPersonal() != null || i.getEmergency() != null || i.getFavorites() != null;
+		if (all && !termsWaiting(i) && !adpWaiting(i)) return Status.COMPLETE;
+		boolean any = i.getPersonal() != null || i.getEmergency() != null || i.getFavorites() != null || i.getAdpDoneAt() != null;
 		if (any) return Status.IN_PROGRESS;
 		return asked(i) ? Status.NOT_STARTED : Status.NOT_ASKED;
 	}
@@ -425,11 +466,6 @@ public class EmployeeInfoService {
 
 	private boolean termsChanged(User u, EmployeeInfo i) {
 		return i.getSignedAt() != null && !version(terms(u, i)).equals(version(read(i.getSignedTerms())));
-	}
-
-	/** New hires must give it (they aren't in ADP yet); it's optional for people already on payroll. */
-	private boolean ssnRequired(EmployeeInfo i) {
-		return vault.isReady() && i.getInvitedAt() != null && !read(i.getIdsLast4()).containsKey("ssn");
 	}
 
 	/** What the employee reads and signs: their hiring fields minus the private ones, plus what's the same for everyone. */
@@ -452,7 +488,7 @@ public class EmployeeInfoService {
 	}
 
 	private String personalSnapshot(User u, EmployeeInfo i) {
-		return write(values(u, i, Section.PERSONAL)) + i.getIdsEncrypted();
+		return write(values(u, i, Section.PERSONAL));
 	}
 
 	// ---- Saving ------------------------------------------------------------------
@@ -471,37 +507,11 @@ public class EmployeeInfoService {
 		if (s == Section.FAVORITES && !"Yes".equals(stored.get("allergies"))) stored.remove("allergyList");
 		String text = write(stored);
 		switch (s) {
-			case PERSONAL -> { i.setPersonal(text); saveIds(i, in); }
+			case PERSONAL -> i.setPersonal(text);
 			case EMERGENCY -> i.setEmergency(text);
 			case FAVORITES -> i.setFavorites(text);
 			case HIRING -> i.setHiring(text);
 		}
-	}
-
-	/** Blank means "leave what's there": the page never gets the full number back to resend. */
-	private void saveIds(EmployeeInfo i, Map<String, String> in) {
-		Map<String, String> fresh = new LinkedHashMap<>();
-		for (Field f : EmployeeInfoFields.IDS) {
-			String v = clean(f, in.get(f.name()));
-			if (v == null) continue;
-			String compact = v.replaceAll("[\\s-]", "");
-			if (f.name().equals("ssn")) {
-				if (!compact.matches("\\d{9}")) throw bad("A Social Security number has 9 digits");
-				v = compact.substring(0, 3) + "-" + compact.substring(3, 5) + "-" + compact.substring(5);
-			} else if (!compact.matches("[A-Za-z0-9*]{5,30}")) {
-				throw bad("Check the " + f.label().toLowerCase());
-			}
-			fresh.put(f.name(), v);
-		}
-		if (fresh.isEmpty()) return;
-		Map<String, String> all = i.getIdsEncrypted() == null ? new LinkedHashMap<>() : read(vault.decrypt(i.getUserId(), i.getIdsEncrypted()));
-		all.putAll(fresh);
-		Map<String, String> last4 = read(i.getIdsLast4());
-		// Too short to show four of without giving most of it away: show nothing but that it's there.
-		fresh.forEach((k, v) -> last4.put(k, v.length() < 8 ? "" : v.substring(v.length() - 4)));
-		i.setIdsEncrypted(vault.encrypt(i.getUserId(), write(all)));
-		i.setIdsLast4(write(last4));
-		i.setEnteredInAdpAt(null);
 	}
 
 	private String clean(Field f, String raw) {
@@ -530,9 +540,7 @@ public class EmployeeInfoService {
 
 	private List<String> missing(User u, EmployeeInfo i, Section s) {
 		Map<String, String> have = values(u, i, s);
-		List<String> out = new ArrayList<>(fields(s).stream().filter(f -> f.required() && !have.containsKey(f.name())).map(Field::label).toList());
-		if (s == Section.PERSONAL && ssnRequired(i)) out.add("Social Security number");
-		return out;
+		return fields(s).stream().filter(f -> f.required() && !have.containsKey(f.name())).map(Field::label).toList();
 	}
 
 	private void requireAll(User u, EmployeeInfo i, Section s) {
@@ -614,7 +622,7 @@ public class EmployeeInfoService {
 
 	private boolean canOpen(User viewer) {
 		return perms.has(viewer, Permission.VIEW_FAVORITES) || perms.has(viewer, Permission.VIEW_PERSONAL_INFO)
-			|| perms.has(viewer, Permission.VIEW_HIRING_TERMS) || perms.has(viewer, Permission.VIEW_ID_NUMBERS);
+			|| perms.has(viewer, Permission.VIEW_HIRING_TERMS);
 	}
 
 	/** Owners see everyone; anyone else only people ranked below them. */

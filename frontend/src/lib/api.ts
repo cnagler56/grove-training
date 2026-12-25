@@ -231,7 +231,6 @@ export interface MyPermissions {
   viewFavorites: boolean;
   viewPersonalInfo: boolean;
   viewHiringTerms: boolean;
-  viewIdNumbers: boolean;
 }
 
 /** Strip colors for ads on the calendar (MarketingService.COLORS). */
@@ -413,7 +412,7 @@ export interface VacationPayQueue {
 
 export type PermissionKey = 'VIEW_SCHEDULE' | 'EDIT_SCHEDULE' | 'APPROVE_SCHEDULE' | 'APPROVE_TIME_OFF' | 'CALL_INS' | 'POST_UPDATES'
   | 'PAYROLL_NOTES' | 'VIEW_PAYROLL' | 'TIMECARD_ALERTS' | 'VIEW_GOALS' | 'VIEW_MARKETING' | 'MANAGE_MARKETING'
-  | 'VIEW_LOYALTY' | 'VIEW_MISSED' | 'VIEW_FAVORITES' | 'VIEW_PERSONAL_INFO' | 'VIEW_HIRING_TERMS' | 'VIEW_ID_NUMBERS';
+  | 'VIEW_LOYALTY' | 'VIEW_MISSED' | 'VIEW_FAVORITES' | 'VIEW_PERSONAL_INFO' | 'VIEW_HIRING_TERMS';
 
 /** A month's goals; null = no goal for that one. */
 export interface MonthlyGoals {
@@ -1758,10 +1757,11 @@ export const api = {
   askForInfo: (userId: number) => send<EmployeeInfo>(`/api/employee-info/people/${userId}/ask`, 'POST'),
   askEveryoneForInfo: () => send<{ asked: number }>('/api/employee-info/ask-everyone', 'POST'),
   sendTerms: (userId: number) => send<EmployeeInfo>(`/api/employee-info/people/${userId}/send-terms`, 'POST'),
-  /** One full ID number. The server records who looked. */
-  revealIdNumber: (userId: number, field: string) =>
-    send<{ value: string }>(`/api/employee-info/people/${userId}/reveal`, 'POST', { field }),
-  enteredInAdp: (userId: number) => send<EmployeeInfo>(`/api/employee-info/people/${userId}/entered-in-adp`, 'POST'),
+  /** Payroll setup happens on ADP's site; these only keep track of the invite and whether it's finished. */
+  gotAdpEmail: () => send<EmployeeInfo>('/api/employee-info/me/adp-got', 'POST'),
+  setMyAdpDone: (done: boolean) => send<EmployeeInfo>('/api/employee-info/me/adp', 'PUT', { done }),
+  setEmployeeAdpDone: (userId: number, done: boolean) => send<EmployeeInfo>(`/api/employee-info/people/${userId}/adp-done`, 'PUT', { done }),
+  setEmployeeAdpSent: (userId: number, done: boolean) => send<EmployeeInfo>(`/api/employee-info/people/${userId}/adp-sent`, 'PUT', { done }),
 
   /** Stylist new hire checklists (managers and up). */
   checklists: () => send<Checklists>('/api/admin/checklists'),

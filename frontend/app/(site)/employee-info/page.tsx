@@ -10,7 +10,9 @@ import { useDialogs } from '@/src/components/Dialogs';
 /** What's still needed from someone, in words. */
 function waitingOn(p: EmployeeInfoRow): string {
   if (p.invitePending) return "Hasn't opened their link";
+  if (p.adpInviteNeeded) return 'Send their ADP invite';
   if (p.termsWaiting) return 'Terms to sign';
+  if (p.adpWaiting) return 'ADP setup to finish';
   return '';
 }
 
@@ -57,11 +59,6 @@ export default function EmployeeInfoPage() {
         {data.canEdit ? 'Personal information, emergency contacts, favorite things, and hiring terms. Open someone to see or fill in theirs.'
           : 'Open someone to see what the owner lets you see.'}
       </p>
-      {data.canEdit && !data.idsReady && (
-        <p className="mt-4 border-2 border-[var(--warn)] bg-[var(--surface)] p-3 text-sm">
-          SSN, passport, and license numbers aren&apos;t being collected yet. Add EMPLOYEE_INFO_KEY to the server to turn them on.
-        </p>
-      )}
       {error && <p role="alert" className="mt-4 text-sm text-[var(--danger)]">{error}</p>}
       {notice && <p role="status" className="mt-4 text-sm font-semibold text-[var(--success)]">{notice}</p>}
 
@@ -75,7 +72,7 @@ export default function EmployeeInfoPage() {
               </span>
               <span className="text-right">
                 <span className={`block font-semibold ${p.status === 'COMPLETE' ? 'text-[var(--success)]' : ''}`}>{STATUS_LABEL[p.status]}</span>
-                <span className="text-[var(--muted)]">{[waitingOn(p), p.idsStored ? 'Not marked entered in ADP' : ''].filter(Boolean).join('. ')}</span>
+                <span className="text-[var(--muted)]">{waitingOn(p)}</span>
               </span>
             </Link>
           </li>

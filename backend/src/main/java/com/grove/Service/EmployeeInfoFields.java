@@ -21,10 +21,6 @@ final class EmployeeInfoFields {
 		user("phone", "Phone", Kind.PHONE), user("birthday", "Birthday", Kind.DATE),
 		opt("cosmetologyLicense", "Cosmetology license number"));
 
-	/** Encrypted, and erased once entered in ADP. Not part of the personal section's JSON. */
-	static final List<Field> IDS = List.of(
-		opt("ssn", "Social Security number"), opt("passport", "Passport number"), opt("driversLicense", "Driver's license or state ID number"));
-
 	static final List<Field> EMERGENCY = List.of(
 		req("name", "Emergency contact name", Kind.TEXT), req("relationship", "Relationship", Kind.TEXT),
 		opt("address", "Emergency contact address"), req("phone", "Emergency contact phone", Kind.PHONE),
