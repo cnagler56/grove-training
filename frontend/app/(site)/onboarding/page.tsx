@@ -14,6 +14,11 @@ const TITLES: Record<Step, string> = {
   PERSONAL: 'Personal information', EMERGENCY: 'Emergency contact', FAVORITES: 'My favorite things', TERMS: 'Hiring terms', ADP: 'Payroll setup',
 };
 
+/** Short enough to fit the steps bar on one line. */
+const TABS: Record<Step, string> = {
+  PERSONAL: 'Personal', EMERGENCY: 'Emergency', FAVORITES: 'Favorites', TERMS: 'Hiring terms', ADP: 'Payroll',
+};
+
 const isDone = (i: EmployeeInfo, s: Step) =>
   (s === 'PERSONAL' ? i.personalDone : s === 'EMERGENCY' ? i.emergencyDone : s === 'FAVORITES' ? i.favoritesDone : s === 'TERMS' ? !i.termsWaiting : !!i.adpDoneAt);
 const stepsFor = (i: EmployeeInfo): Step[] => ['PERSONAL', 'EMERGENCY', 'FAVORITES', ...(i.terms ? ['TERMS' as const] : []), ...(i.adpStep ? ['ADP' as const] : [])];
@@ -57,9 +62,9 @@ export default function OnboardingPage() {
         {steps.map((s) => (
           <button key={s} aria-current={s === step ? 'step' : undefined}
             onClick={async () => { if (s !== step && await confirmLeave()) setStep(s); }}
-            className={`px-3 py-2.5 text-left text-sm font-semibold ${s === step ? 'bg-[var(--accent)] text-white' : 'bg-[var(--surface)] hover:bg-[var(--surface-2)]'}`}>
-            <span className="block">{TITLES[s]}</span>
-            <span className="block text-xs font-normal">{isDone(info, s) ? (s === 'TERMS' ? 'Signed' : 'Done') : 'To do'}</span>
+            className={`flex items-center gap-2 px-3 py-2.5 text-left text-sm font-semibold last:odd:col-span-2 sm:last:odd:col-span-1 ${s === step ? 'bg-[var(--accent)] text-white' : 'bg-[var(--surface)] hover:bg-[var(--surface-2)]'}`}>
+            <StepCircle done={isDone(info, s)} />
+            {TABS[s]}
           </button>
         ))}
       </div>
@@ -70,6 +75,16 @@ export default function OnboardingPage() {
         : <SectionForm key={step} section={step} info={info} onSaved={onSaved} />}
       <p className="mt-6 text-sm"><Link href="/home" className="underline underline-offset-4">Back to Home</Link></p>
     </div>
+  );
+}
+
+/** An open circle, or a green checkmark in the circle once the step is finished. */
+function StepCircle({ done }: { done: boolean }) {
+  return (
+    <svg viewBox="0 0 20 20" className="h-5 w-5 shrink-0" fill="none" strokeWidth="2" role="img" aria-label={done ? 'Done:' : 'To do:'}>
+      <circle cx="10" cy="10" r="8.5" className={done ? 'fill-white stroke-[var(--success)]' : 'stroke-current opacity-60'} />
+      {done && <path d="M6 10.4l2.8 2.8L14.2 7.4" className="stroke-[var(--success)]" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />}
+    </svg>
   );
 }
 
