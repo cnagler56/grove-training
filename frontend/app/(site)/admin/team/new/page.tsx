@@ -82,7 +82,7 @@ function AddEmployee() {
             {isOwner ? 'Next, send their invite from ADP, then mark it sent on their Employee info page.'
               : 'The owner has a notification to send their ADP invite and add their pay and hiring terms.'}
           </p>
-          <InviteLink userId={member.userId} email={member.email} invite={invite} onChange={(i) => setCreated({ member, invite: i })} />
+          <InviteLink userId={member.userId} firstName={member.firstName} phone={member.phone} email={member.email} invite={invite} onChange={(i) => setCreated({ member, invite: i })} />
           <div className="mt-4 flex flex-wrap gap-2">
             <Link href={isOwner ? `/employee-info/${member.userId}` : `/admin/team/${member.userId}`} className="btn-ghost">View {member.firstName}</Link>
             <button className="btn-ghost" onClick={() => { setCreated(null); setForm(blank()); setHiring(blankHiring()); }}>Add another</button>

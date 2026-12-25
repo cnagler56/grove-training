@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { api } from '@/src/lib/api';
 import InviteLink from '@/src/components/InviteLink';
+import TextButton from '@/src/components/TextButton';
 import SectionFields, { SectionAnswers, TermsList } from '@/src/components/InfoFields';
 import { HIRING_DEFAULTS, STATUS_LABEL, type EmployeeInfo, type InfoSection, type InfoValues, type Invite } from '@/src/lib/employeeInfo';
 import { formatDate } from '@/src/lib/format';
@@ -65,7 +66,7 @@ export default function EmployeeInfoPersonPage() {
         <section className="card mt-4 p-5">
           <h2 className="text-lg font-extrabold">Private link</h2>
           <div className="mt-3">
-            {invite ? <InviteLink userId={userId} email={info.email} invite={invite} onChange={setInvite} /> : (
+            {invite ? <InviteLink userId={userId} firstName={info.personal?.firstName} phone={info.personal?.phone} email={info.email} invite={invite} onChange={setInvite} /> : (
               <div className="text-sm">
                 <p>They haven&apos;t opened their link yet. It works until {formatDate(info.inviteExpiresAt)}. A new link turns the old one off.</p>
                 <button className="btn-ghost mt-3" onClick={() => api.newInvite(userId, false).then(setInvite).catch((e) => setError(e.message))}>Make a new link</button>
@@ -172,6 +173,9 @@ function AdpSetup({ info, run }: { info: EmployeeInfo; run: (a: () => Promise<Em
         <>
           <p className="font-semibold">Invite sent on {formatDate(info.adpSentAt)}. {info.adpGotAt ? `They got the email on ${formatDate(info.adpGotAt)}, and haven't finished yet.` : "They haven't said they got the email yet."}</p>
           <div className="flex flex-wrap gap-2">
+            {!info.adpGotAt && (
+              <TextButton phone={info.personal?.phone} message={`Hi${info.personal?.firstName ? ` ${info.personal.firstName}` : ''}, ADP emailed a link to ${info.email} to set up your payroll. Check your spam folder if you don't see it. When you find it, let us know here: ${window.location.origin}/onboarding`}>Text them to look for it</TextButton>
+            )}
             <button className="btn-ghost" onClick={() => finished(true)}>Mark finished</button>
             <button className="btn-ghost" onClick={() => sent(false)}>I didn&apos;t send it</button>
           </div>
