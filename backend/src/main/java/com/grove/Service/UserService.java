@@ -336,7 +336,7 @@ public class UserService {
 	}
 
 	/** Lower-cased, valid, and not used by another account (currentEmail = this account's own). */
-	private String checkEmail(String raw, String currentEmail) {
+	String checkEmail(String raw, String currentEmail) {
 		String email = raw == null ? "" : raw.trim().toLowerCase();
 		if (!email.matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a valid email address");

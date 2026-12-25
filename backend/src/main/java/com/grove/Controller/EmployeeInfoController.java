@@ -109,13 +109,19 @@ public class EmployeeInfoController {
 		return info.get(sessions.requireUser(token), id);
 	}
 
-	// Owners only from here down.
-
+	/** Managers and up add new hires, in roles below their own. Only an owner's hiring terms are kept. */
 	@PostMapping("/hire")
 	public Hired hire(@RequestBody NewHire body, @CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
-		sessions.requireOwner(token);
-		return info.hire(body);
+		return info.hire(sessions.requireAdmin(token), body);
 	}
+
+	@PostMapping("/people/{id}/invite")
+	public Invite reinvite(@PathVariable Long id, @RequestBody Reinvite body,
+			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
+		return info.reinvite(sessions.requireAdmin(token), id, body.email());
+	}
+
+	// Owners only from here down.
 
 	@PostMapping("/ask-everyone")
 	public Map<String, Integer> askEveryone(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
@@ -150,12 +156,5 @@ public class EmployeeInfoController {
 	public Info adpDone(@PathVariable Long id, @RequestBody AdpDone body,
 			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
 		return info.adpDone(sessions.requireOwner(token), id, body.done());
-	}
-
-	@PostMapping("/people/{id}/invite")
-	public Invite reinvite(@PathVariable Long id, @RequestBody Reinvite body,
-			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
-		sessions.requireOwner(token);
-		return info.reinvite(id, body.email());
 	}
 }

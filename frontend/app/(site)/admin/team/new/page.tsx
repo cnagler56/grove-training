@@ -5,10 +5,12 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { api, type NewEmployee, type TeamMember, type UserRole } from '@/src/lib/api';
 import { displayPhone, employeeName, formatPhone } from '@/src/lib/format';
+import DateField from '@/src/components/DateField';
 import InviteLink from '@/src/components/InviteLink';
 import SectionFields from '@/src/components/InfoFields';
 import { HIRING_DEFAULTS, type InfoValues, type Invite } from '@/src/lib/employeeInfo';
-import { ROLES, roleLabel } from '@/src/lib/roles';
+import { roleLabel, roleOptions } from '@/src/lib/roles';
+import { useUser } from '@/src/lib/UserContext';
 
 const today = () => new Date().toLocaleDateString('en-CA'); // "YYYY-MM-DD" in local time
 
@@ -29,6 +31,9 @@ export default function AddEmployeePage() {
 function AddEmployee() {
   const params = useSearchParams();
   const fromApplication = params.get('application');
+  const { user } = useUser();
+  // Managers add people too, but the owner sets their pay and hiring terms.
+  const isOwner = user?.roles === 'OWNER';
 
   const blank = (): NewEmployee => ({
     firstName: '', lastName: '', email: '', phone: '', hireDate: today(), birthday: null, role: 'STYLIST',
@@ -57,7 +62,7 @@ function AddEmployee() {
     setBusy(true);
     setError(null);
     try {
-      setCreated(await api.hire({ ...form, hireDate: hiring.startDate || null }, hiring));
+      setCreated(await api.hire({ ...form, hireDate: (isOwner ? hiring.startDate : form.hireDate) || null }, isOwner ? hiring : {}));
       window.scrollTo({ top: 0 });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong');
@@ -72,10 +77,14 @@ function AddEmployee() {
       <div className="mx-auto max-w-xl">
         <div className="card p-6">
           <h1 className="text-2xl font-extrabold">{employeeName(member)} is added</h1>
-          <p className="my-3 text-sm">Send them this private link. They&apos;ll pick a password, fill out their information, and sign their hiring terms. You&apos;ll get a notification when they finish.</p>
+          <p className="my-3 text-sm">Send them this private link. They&apos;ll pick a password and fill out their information.{isOwner && ' They’ll sign their hiring terms too.'}</p>
+          <p className="my-3 text-sm font-semibold">
+            {isOwner ? 'Next, send their invite from ADP, then mark it sent on their Employee info page.'
+              : 'The owner has a notification to send their ADP invite and add their pay and hiring terms.'}
+          </p>
           <InviteLink userId={member.userId} email={member.email} invite={invite} onChange={(i) => setCreated({ member, invite: i })} />
           <div className="mt-4 flex flex-wrap gap-2">
-            <Link href={`/employee-info/${member.userId}`} className="btn-ghost">View {member.firstName}</Link>
+            <Link href={isOwner ? `/employee-info/${member.userId}` : `/admin/team/${member.userId}`} className="btn-ghost">View {member.firstName}</Link>
             <button className="btn-ghost" onClick={() => { setCreated(null); setForm(blank()); setHiring(blankHiring()); }}>Add another</button>
           </div>
         </div>
@@ -88,7 +97,8 @@ function AddEmployee() {
       <Link href="/admin/team" className="text-sm opacity-70 hover:opacity-100">Back to team</Link>
       <h1 className="mt-3 text-3xl font-extrabold tracking-tight">Add employee</h1>
       <p className="mt-1 text-sm opacity-70">
-        You fill in who they are and their hiring terms. They fill in the rest from a private link.
+        {isOwner ? 'You fill in who they are and their hiring terms. They fill in the rest from a private link.'
+          : 'You fill in who they are. They fill in the rest from a private link, and the owner adds their pay and hiring terms.'}
       </p>
 
       <form onSubmit={onSubmit} className="mt-6 space-y-4">
@@ -107,16 +117,17 @@ function AddEmployee() {
               if (hiring.position === `Grove Salons, ${roleLabel(form.role)}`) setHiring({ ...hiring, position: `Grove Salons, ${roleLabel(role)}` });
               setForm({ ...form, role });
             }}>
-              {ROLES.filter((r) => r.value !== 'CUSTOMER').map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+              {roleOptions(user?.roles ?? 'MANAGER', 'STYLIST').filter((r) => r.value !== 'CUSTOMER').map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
             </select>
           </label>
+          {!isOwner && <DateField label="Start date" value={form.hireDate || null} onChange={(v) => set('hireDate')(v ?? '')} />}
         </div>
         </section>
-        <section className="card p-5">
+        {isOwner && <section className="card p-5">
           <h2 className="text-lg font-extrabold">Hiring terms</h2>
           <p className="mb-4 mt-3 text-sm text-[var(--muted)]">They read and sign these online.</p>
           <SectionFields section="HIRING" values={hiring} strict set={(k, v) => setHiring((h) => ({ ...h, [k]: v }))} />
-        </section>
+        </section>}
 
         {error && <p className="text-sm text-[var(--danger)]">{error}</p>}
         <button type="submit" className="btn" disabled={busy}>{busy ? 'Adding…' : 'Add and get their link'}</button>

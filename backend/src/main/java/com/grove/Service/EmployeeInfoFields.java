@@ -15,7 +15,8 @@ final class EmployeeInfoFields {
 	record Field(String name, String label, Kind kind, boolean required, boolean onUser) {}
 
 	static final List<Field> PERSONAL = List.of(
-		user("firstName", "First name", Kind.TEXT), opt("middleName", "Middle name"), user("lastName", "Last name", Kind.TEXT),
+		user("firstName", "First name", Kind.TEXT), user("lastName", "Last name", Kind.TEXT),
+		user("email", "Email", Kind.TEXT),
 		opt("gender", "Gender"), opt("citizenship", "Citizenship"),
 		req("address", "Home address", Kind.TEXT), req("county", "County", Kind.TEXT),
 		user("phone", "Phone", Kind.PHONE), user("birthday", "Birthday", Kind.DATE),

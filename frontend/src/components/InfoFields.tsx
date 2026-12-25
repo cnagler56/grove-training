@@ -58,7 +58,7 @@ function InfoField({ def, value, onChange, required }: {
         <textarea className="input min-h-20" value={value} maxLength={1000} required={required} onChange={(e) => onChange(e.target.value)} />
       ) : (
         <input className="input" value={value} required={required} maxLength={200}
-          type={def.kind === 'phone' ? 'tel' : 'text'}
+          type={def.kind === 'phone' ? 'tel' : def.kind === 'email' ? 'email' : 'text'}
           inputMode={def.kind === 'money' ? 'decimal' : undefined}
           placeholder={def.kind === 'money' ? '16.00' : def.kind === 'phone' ? '555-555-0100' : undefined}
           autoComplete={def.autoComplete ?? 'off'}

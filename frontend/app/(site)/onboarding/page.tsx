@@ -104,14 +104,14 @@ function SectionForm({ section, info, onSaved }: {
   return (
     <form className="card mt-4 space-y-5 p-5" onSubmit={(e) => { e.preventDefault(); void save(true); }}>
       <h2 className="text-lg font-extrabold">{TITLES[section]}</h2>
-      {section === 'PERSONAL' && (
-        <p className="text-sm text-[var(--muted)]">You sign in with {info.email}. Ask your manager if that needs to change.</p>
-      )}
       {section === 'FAVORITES' && (
         <p className="text-sm text-[var(--muted)]">So we know how to treat you. Skip anything you&apos;d rather not answer.</p>
       )}
       <SectionFields section={section} values={values} strict
         set={(k, v) => { setValues((all) => ({ ...all, [k]: v })); setDirty(true); setNotice(null); }} />
+      {section === 'PERSONAL' && !!values.email && values.email.trim().toLowerCase() !== info.email && (
+        <p className="text-sm font-semibold">Once you save, you&apos;ll sign in with {values.email.trim()}.</p>
+      )}
       {error && <p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
       {notice && <p role="status" className="text-sm font-semibold text-[var(--success)]">{notice}</p>}
       <div className="flex flex-wrap gap-2">
@@ -161,8 +161,7 @@ function AdpSetup({ info, onSaved }: { info: EmployeeInfo; onSaved: (i: Employee
         <p className="border-2 border-[var(--accent)] p-3 text-sm font-semibold">
           {info.adpGotAt ? 'You got the email from ADP. Follow the link in it to set up your payroll.'
             : info.adpSentAt ? `ADP sent an email to ${info.email} on ${formatDate(info.adpSentAt)}. Follow the link in it. Check your spam folder if you don't see it.`
-            : info.personalDone ? `We've asked for your invite. ADP will email a link to ${info.email}. We'll let you know when it's sent.`
-              : 'Finish your personal information first. Then we’ll have ADP email you a link.'}
+            : `ADP will email a link to ${info.email}. We'll let you know when it's sent.`}
         </p>
       )}
       {info.adpSentAt && !info.adpGotAt && !info.adpDoneAt && (

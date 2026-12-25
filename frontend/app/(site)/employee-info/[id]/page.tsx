@@ -61,7 +61,7 @@ export default function EmployeeInfoPersonPage() {
       {error && <p role="alert" className="mt-3 text-sm text-[var(--danger)]">{error}</p>}
       {notice && <p role="status" className="mt-3 text-sm font-semibold text-[var(--success)]">{notice}</p>}
 
-      {info.canEdit && info.invitePending && (
+      {(info.canEdit || canManageSite(user?.roles)) && info.invitePending && (
         <section className="card mt-4 p-5">
           <h2 className="text-lg font-extrabold">Private link</h2>
           <div className="mt-3">
@@ -93,7 +93,7 @@ export default function EmployeeInfoPersonPage() {
           <h2 className="text-lg font-extrabold">Pay and hiring terms</h2>
           <div className="mt-4">
             {info.canEdit
-              ? <Editor section="HIRING" info={info} start={info.hiring.payRate ? info.hiring : { ...HIRING_DEFAULTS, ...info.hiring }} onSaved={setInfo} onDirty={mark('HIRING')} />
+              ? <Editor section="HIRING" info={info} start={info.hiring.payRate ? info.hiring : { ...HIRING_DEFAULTS, position: `Grove Salons, ${roleLabel(info.role)}`, ...info.hiring }} onSaved={setInfo} onDirty={mark('HIRING')} />
               : <TermsList terms={info.terms} />}
           </div>
           <div className="mt-5 border-t-2 border-[var(--ink)] pt-4 text-sm">
@@ -178,9 +178,9 @@ function AdpSetup({ info, run }: { info: EmployeeInfo; run: (a: () => Promise<Em
         </>
       ) : (
         <>
-          <p className="font-semibold">{info.personalDone ? 'They’re ready for their ADP invite.' : 'They’re still filling out their personal information. You’ll get a notification when they’re ready.'}</p>
+          <p className="font-semibold">They need their ADP invite.</p>
           <p>In ADP, send the invite to {info.name} at <span className="break-all font-semibold">{info.email}</span>. ADP emails them the link. Then come back and mark it sent.</p>
-          <button className={info.personalDone ? 'btn' : 'btn-ghost'} onClick={() => sent(true)}>I sent it from ADP, tell them</button>
+          <button className="btn" onClick={() => sent(true)}>I sent it from ADP, tell them</button>
         </>
       )}
     </section>

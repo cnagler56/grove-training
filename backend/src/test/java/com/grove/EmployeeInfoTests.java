@@ -84,7 +84,7 @@ class EmployeeInfoTests {
 
 	@Test
 	void aNewHireGoesFromTheLinkToFinished() throws Exception {
-		send(post(API + "/hire"), gm, HIRE).andExpect(status().isForbidden());
+		send(post(API + "/hire"), ava, HIRE).andExpect(status().isForbidden());
 		// Terms need a pay rate, and nothing is half created without one.
 		send(post(API + "/hire"), owner, HIRE.replace("\"payRate\":\"$16.5\",", "")).andExpect(status().isBadRequest())
 			.andExpect(status().reason(containsString("Pay rate")));
@@ -155,16 +155,13 @@ class EmployeeInfoTests {
 		assertThat(titles()).doesNotContain("Send an ADP invite");
 
 		String token = hire();
+		assertThat(titles()).containsOnlyOnce("Send an ADP invite");
 		long id = users.findByEmail("robin@grove.test").orElseThrow().getUserId();
 		Cookie robin = send(post(API + "/invite/accept"), null, "{\"token\":\"" + token + "\",\"password\":\"password1\"}")
 			.andReturn().getResponse().getCookie(SessionService.COOKIE_NAME);
 		String needed = "$.people[?(@.userId==" + id + ")].adpInviteNeeded";
-		save(robin, "PERSONAL", PERSONAL, false); // saved for later: not yet
-		assertThat(titles()).doesNotContain("Send an ADP invite");
-		send(get(API + "/people"), owner, null).andExpect(jsonPath(needed).value(false));
 		save(robin, "PERSONAL", PERSONAL, true).andExpect(status().isOk());
-		save(robin, "PERSONAL", "\"county\":\"Anoka\"", false); // told once
-		assertThat(titles()).containsOnlyOnce("Send an ADP invite");
+		assertThat(titles()).containsOnlyOnce("Send an ADP invite"); // told once
 		send(get(API + "/people"), owner, null).andExpect(jsonPath(needed).value(true));
 
 		String sent = API + "/people/" + id + "/adp-sent";
@@ -175,6 +172,8 @@ class EmployeeInfoTests {
 		assertThat(titles()).containsOnlyOnce("Look for an email from ADP");
 		send(get(API + "/people"), owner, null).andExpect(jsonPath(needed).value(false));
 		send(get(API + "/me"), robin, null).andExpect(jsonPath("$.adpSentAt").isNotEmpty());
+		save(robin, "PERSONAL", "\"email\":\"robin2@grove.test\"", false).andExpect(status().isOk());
+		assertThat(titles()).containsOnlyOnce("New email address");
 
 		send(post(API + "/me/adp-got"), robin, null).andExpect(jsonPath("$.adpGotAt").isNotEmpty());
 		send(post(API + "/me/adp-got"), robin, null);
@@ -194,6 +193,35 @@ class EmployeeInfoTests {
 		send(get(list), max, null).andExpect(jsonPath("$.marks['paper.w4']").doesNotExist());
 		send(put(API + "/people/" + id + "/adp-done"), owner, "{\"done\":true}").andExpect(jsonPath("$.adpDoneBySelf").value(false));
 		send(get(list), max, null).andExpect(jsonPath("$.marks['paper.w4'].by").value("Finished in ADP"));
+	}
+
+	@Test
+	void managersAddPeopleBelowThemWithoutPay() throws Exception {
+		send(post(API + "/hire"), max, HIRE.replace("STYLIST", "MANAGER")).andExpect(status().isForbidden());
+		send(post(API + "/hire"), max, HIRE.replace("STYLIST", "OWNER")).andExpect(status().isForbidden());
+		send(post(API + "/hire"), max, HIRE.replace("\"hireDate\":\"2026-12-28\",", "")).andExpect(status().isBadRequest());
+		assertThat(users.findByEmail("robin@grove.test")).isEmpty();
+		String first = tokenIn(send(post(API + "/hire"), max, HIRE).andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.invite.path");
+		long id = users.findByEmail("robin@grove.test").orElseThrow().getUserId();
+		assertThat(infos.findById(id).orElseThrow().getHiring()).isNull(); // the pay they sent is ignored
+		assertThat(inbox.findAll()).anyMatch(n -> n.getTitle().equals("Send an ADP invite") && n.getBody().startsWith("Max Person added Robin Vale"));
+		send(get(API + "/people"), owner, null).andExpect(jsonPath("$.people[?(@.userId==" + id + ")].termsNeeded").value(true));
+
+		// They can make a new link for people below them, and nobody else.
+		send(post(API + "/people/" + id + "/invite"), ava, "{\"email\":false}").andExpect(status().isForbidden());
+		send(post(API + "/people/" + gmId + "/invite"), max, "{\"email\":false}").andExpect(status().isForbidden());
+		String second = tokenIn(send(post(API + "/people/" + id + "/invite"), max, "{\"email\":false}").andExpect(status().isOk())
+			.andReturn().getResponse().getContentAsString(), "$.path");
+		assertThat(second).isNotEqualTo(first);
+
+		// Payroll info isn't done on the checklist until an owner's terms are signed.
+		var info = infos.findById(id).orElseThrow();
+		info.setPersonalDoneAt(LocalDateTime.now());
+		info.setEmergencyDoneAt(LocalDateTime.now());
+		infos.save(info);
+		send(get("/api/admin/checklists/" + id), max, null).andExpect(jsonPath("$.marks['paper.personalInfo']").doesNotExist());
+		send(put(API + "/people/" + id + "/HIRING"), owner, "{\"values\":{\"position\":\"Stylist\",\"payRate\":\"17\"}}").andExpect(status().isOk());
+		send(post(API + "/people/" + id + "/send-terms"), owner, null).andExpect(jsonPath("$.termsWaiting").value(true));
 	}
 
 	@Test
@@ -219,6 +247,16 @@ class EmployeeInfoTests {
 			.content("{\"roles\":{\"VIEW_FAVORITES\":[],\"VIEW_PERSONAL_INFO\":[\"MANAGER\"]}}")).andExpect(status().isOk());
 		send(get(person), gm, null).andExpect(status().isForbidden());
 		send(get(person), max, null).andExpect(jsonPath("$.favorites").isEmpty()).andExpect(jsonPath("$.personal.county").value("Hennepin"));
+	}
+
+	@Test
+	void changingYourEmailChangesWhatYouSignInWith() throws Exception {
+		save(ava, "PERSONAL", "\"email\":\"MAX@grove.test\"", false).andExpect(status().isConflict());
+		save(ava, "PERSONAL", "\"email\":\"nope\"", false).andExpect(status().isBadRequest());
+		save(ava, "PERSONAL", "\"county\":\"Anoka\",\"email\":\"\"", false).andExpect(status().isBadRequest());
+		assertThat(users.findById(avaId).orElseThrow().getEmail()).isEqualTo("ava@grove.test");
+		save(ava, "PERSONAL", "\"email\":\" Ava.New@grove.test \"", false).andExpect(jsonPath("$.personal.email").value("ava.new@grove.test"));
+		send(post("/login"), null, "{\"email\":\"ava.new@grove.test\",\"password\":\"password1\"}").andExpect(status().isOk());
 	}
 
 	@Test

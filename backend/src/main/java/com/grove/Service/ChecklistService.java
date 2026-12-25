@@ -150,7 +150,8 @@ public class ChecklistService {
 		Map<String, LocalDateTime> out = new HashMap<>();
 		if (i == null) return out;
 		// The paper sheet had all three: personal information, emergency contact, and the hiring terms.
-		if (i.getPersonalDoneAt() != null && i.getEmergencyDoneAt() != null && !EmployeeInfoService.termsWaiting(i)) {
+		if (i.getPersonalDoneAt() != null && i.getEmergencyDoneAt() != null && !EmployeeInfoService.termsWaiting(i)
+				&& !EmployeeInfoService.termsNeeded(i)) {
 			LocalDateTime last = i.getPersonalDoneAt().isAfter(i.getEmergencyDoneAt()) ? i.getPersonalDoneAt() : i.getEmergencyDoneAt();
 			out.put(NewHireChecklistItems.PERSONAL_INFO, i.getSignedAt() != null && i.getSignedAt().isAfter(last) ? i.getSignedAt() : last);
 		}

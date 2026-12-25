@@ -52,6 +52,8 @@ export interface EmployeeInfoRow {
   /** Ready for an owner to send their ADP invite. */
   adpInviteNeeded: boolean;
   adpWaiting: boolean;
+  /** Added by a manager: an owner still has to fill in and send their hiring terms. */
+  termsNeeded: boolean;
 }
 
 export interface EmployeeInfoPeople {
@@ -67,7 +69,7 @@ export interface Invite {
   canEmail: boolean;
 }
 
-export type FieldKind = 'text' | 'long' | 'yesno' | 'date' | 'phone' | 'money';
+export type FieldKind = 'text' | 'long' | 'yesno' | 'date' | 'phone' | 'email' | 'money';
 export interface FieldDef {
   name: string;
   label: string;
@@ -81,8 +83,8 @@ export interface FieldDef {
 
 export const PERSONAL_FIELDS: FieldDef[] = [
   { name: 'firstName', label: 'First name', required: true, autoComplete: 'given-name' },
-  { name: 'middleName', label: 'Middle name (optional)', autoComplete: 'additional-name' },
   { name: 'lastName', label: 'Last name', required: true, autoComplete: 'family-name' },
+  { name: 'email', label: 'Email', kind: 'email', required: true, autoComplete: 'email' },
   { name: 'phone', label: 'Phone', kind: 'phone', required: true, autoComplete: 'tel' },
   { name: 'address', label: 'Home address', required: true, wide: true, hint: 'Street, apartment, city, state, and ZIP', autoComplete: 'street-address' },
   { name: 'county', label: 'County', required: true, hint: 'The county you live in, like Hennepin' },

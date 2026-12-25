@@ -7,6 +7,7 @@ import { api } from '@/src/lib/api';
 import { UserProvider, useUser } from '@/src/lib/UserContext';
 import { assignsMeetings, canManageSite, hasTodos, onSchedule, seesEmployeeInfo } from '@/src/lib/roles';
 import { clearDelivered } from '@/src/lib/push';
+import AdpEmailPopup from '@/src/components/AdpEmailPopup';
 import TodoPopup from '@/src/components/TodoPopup';
 
 /** One page in the menu. `count` shows as a small number beside it (new applicants). */
@@ -271,8 +272,8 @@ function Gate({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const isSignin = pathname === '/signin';
   const needsAdmin = pathname.startsWith('/admin');
-  // Applicants, adding accounts, Settings, and an owner's own visits are for owners only.
-  const needsOwner = pathname.startsWith('/admin/applicants') || pathname === '/admin/team/new'
+  // Applicants, Settings, and an owner's own visits are for owners only.
+  const needsOwner = pathname.startsWith('/admin/applicants')
     || pathname.startsWith('/admin/settings') || pathname.startsWith('/my-visits')
     || pathname.startsWith('/best-days') || pathname.startsWith('/payroll-cost');
   const needsStaff = pathname.startsWith('/videos') || pathname.startsWith('/account') || pathname.startsWith('/contests')
@@ -349,6 +350,7 @@ export default function SiteShell({ children }: { children: React.ReactNode }) {
       {!bare && <Header />}
       <Main>{children}</Main>
       {!bare && <TodoPopup />}
+      {!bare && <AdpEmailPopup />}
     </UserProvider>
   );
 }

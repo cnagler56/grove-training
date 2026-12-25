@@ -48,8 +48,7 @@ import com.grove.Service.EmployeeInfoFields.Kind;
  * Settings, and apart from owners, only for people ranked below them.
  *
  * New hires give ADP their Social Security number, W-4, and direct deposit on ADP's own site.
- * Once their personal information is in, owners are told to send the invite from ADP, which emails
- * them a link. ADP can't tell us when they finish, so they say so themselves.
+ * When someone is added, owners are told to send the invite from ADP, which emails them a link. ADP can't tell us when they finish, so they say so themselves.
  */
 @Service
 public class EmployeeInfoService {
@@ -77,7 +76,9 @@ public class EmployeeInfoService {
 
 	public record PersonRow(Long userId, String name, Role role, Status status, boolean invitePending, boolean termsWaiting,
 		/** Ready for an owner to send their ADP invite. */
-		boolean adpInviteNeeded, boolean adpWaiting) {}
+		boolean adpInviteNeeded, boolean adpWaiting,
+		/** Added by a manager, so an owner still has to fill in and send their hiring terms. */
+		boolean termsNeeded) {}
 
 	public record People(List<PersonRow> people, boolean canEdit) {}
 
@@ -123,12 +124,22 @@ public class EmployeeInfoService {
 
 	// ---- New hires -------------------------------------------------------------
 
-	/** Owner adds a new hire: their account, their hiring terms, and a private link to set a password. */
+	/**
+	 * Adds a new hire: their account and a private link to set a password. Owners fill in the hiring
+	 * terms too. Managers don't set pay, so when they add someone, owners are asked for the terms.
+	 */
 	@Transactional
-	public Hired hire(NewHire input) {
+	public Hired hire(User actor, NewHire input) {
 		if (input == null || input.employee() == null) throw bad("Enter their details");
 		NewEmployee n = input.employee();
-		Map<String, String> hiring = new LinkedHashMap<>(input.hiring() == null ? Map.of() : input.hiring());
+		boolean owner = actor.getRoles() == Role.OWNER;
+		if (!owner) {
+			if (n.role() != null && (!n.role().isStaff() || !actor.getRoles().outranks(n.role()))) {
+				throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You can only add people in roles below your own");
+			}
+			if (n.hireDate() == null) throw bad("Enter their start date");
+		}
+		Map<String, String> hiring = new LinkedHashMap<>(!owner || input.hiring() == null ? Map.of() : input.hiring());
 		if (n.hireDate() != null) hiring.put("startDate", n.hireDate().toString());
 		// Nobody knows this password; the link is the only way in until they pick their own.
 		TeamMember m = userService.create(new NewEmployee(n.firstName(), n.lastName(), n.email(), n.phone(), n.hireDate(),
@@ -136,19 +147,24 @@ public class EmployeeInfoService {
 		User user = users.findById(m.userId()).orElseThrow();
 		EmployeeInfo info = new EmployeeInfo(user.getUserId());
 		info.setInvitedAt(now());
-		saveValues(user, info, Section.HIRING, hiring);
-		requireAll(user, info, Section.HIRING);
-		info.setTermsSentAt(now());
+		if (owner) {
+			saveValues(user, info, Section.HIRING, hiring);
+			requireAll(user, info, Section.HIRING);
+			info.setTermsSentAt(now());
+		}
 		Invite invite = newInvite(info);
 		infos.save(info);
 		if (user.getRoles() == Role.STYLIST) checklists.start(user.getUserId());
+		tellOwners(user, "Send an ADP invite", owner ? name(user) + " was added. Invite them from ADP so it emails them a link."
+			: name(actor) + " added " + name(user) + ". Invite them from ADP so it emails them a link, and fill in their pay and hiring terms.");
 		return new Hired(userService.member(user.getUserId()), invite);
 	}
 
 	/** A fresh link, for when the first was lost or ran out. The old one stops working. */
 	@Transactional
-	public Invite reinvite(Long userId, boolean email) {
+	public Invite reinvite(User actor, Long userId, boolean email) {
 		User user = person(userId);
+		if (!canSee(actor, user)) throw forbidden();
 		EmployeeInfo info = info(userId);
 		if (info.getInvitedAt() == null || info.getInviteAcceptedAt() != null) {
 			throw bad("They already have a password. Use Reset password on their Team profile instead.");
@@ -221,21 +237,20 @@ public class EmployeeInfoService {
 		User user = person(me.getUserId());
 		EmployeeInfo info = info(user.getUserId());
 		boolean wasComplete = status(user, info) == Status.COMPLETE;
+		String emailBefore = user.getEmail();
 		String before = section == Section.PERSONAL ? personalSnapshot(user, info) : null;
 		saveValues(user, info, section, input == null ? null : input.values());
 		boolean finished = done(info, section) != null;
 		if (input != null && input.done() || finished) {
 			// Something already finished can't be saved half empty.
 			requireAll(user, info, section);
-			if (!finished) {
-				setDone(info, section, now());
-				if (section == Section.PERSONAL && adpInviteNeeded(info)) {
-					tellOwners(user, "Send an ADP invite", name(user) + " filled out their personal information. Add them in ADP so it emails them a link.");
-				}
-			}
+			if (!finished) setDone(info, section, now());
 		}
 		users.save(user);
 		infos.save(info);
+		if (info.getAdpSentAt() != null && adpWaiting(info) && !emailBefore.equals(user.getEmail())) {
+			tellOwners(user, "New email address", name(user) + " changed their email after you sent their ADP invite. ADP may need the new one.");
+		}
 		if (!wasComplete) tellOwnersIfComplete(user, info);
 		else if (before != null && !before.equals(personalSnapshot(user, info))) {
 			tellOwners(user, "Personal information changed", name(user) + " changed their personal information. ADP may need the change too.");
@@ -305,7 +320,7 @@ public class EmployeeInfoService {
 			.map(u -> {
 				EmployeeInfo i = byId.getOrDefault(u.getUserId(), new EmployeeInfo(u.getUserId()));
 				return new PersonRow(u.getUserId(), name(u), u.getRoles(), status(u, i), invitePending(i), termsWaiting(i),
-					adpInviteNeeded(i), adpWaiting(i));
+					adpInviteNeeded(i), adpWaiting(i), termsNeeded(i));
 			}).toList();
 		return new People(rows, owner);
 	}
@@ -425,7 +440,7 @@ public class EmployeeInfoService {
 	private static boolean adpStep(EmployeeInfo i) { return i.getInvitedAt() != null; }
 
 	private static boolean adpInviteNeeded(EmployeeInfo i) {
-		return adpWaiting(i) && i.getAdpSentAt() == null && i.getPersonalDoneAt() != null;
+		return adpWaiting(i) && i.getAdpSentAt() == null;
 	}
 
 	private static boolean adpWaiting(EmployeeInfo i) { return i.getAdpDoneAt() == null && adpStep(i); }
@@ -459,6 +474,8 @@ public class EmployeeInfoService {
 	private static boolean asked(EmployeeInfo i) { return i.getInvitedAt() != null || i.getRequestedAt() != null; }
 
 	private static boolean invitePending(EmployeeInfo i) { return i.getInvitedAt() != null && i.getInviteAcceptedAt() == null; }
+
+	static boolean termsNeeded(EmployeeInfo i) { return i.getInvitedAt() != null && i.getTermsSentAt() == null; }
 
 	static boolean termsWaiting(EmployeeInfo i) {
 		return i.getTermsSentAt() != null && (i.getSignedAt() == null || i.getSignedAt().isBefore(i.getTermsSentAt()));
@@ -500,7 +517,8 @@ public class EmployeeInfoService {
 		for (Field f : fields(s)) {
 			if (!in.containsKey(f.name())) continue;
 			String v = clean(f, in.get(f.name()));
-			if (f.onUser()) toUser(u, f, v);
+			if (f.name().equals("email")) u.setEmail(userService.checkEmail(v, u.getEmail())); // what they sign in with
+			else if (f.onUser()) toUser(u, f, v);
 			else if (v == null) stored.remove(f.name());
 			else stored.put(f.name(), v);
 		}
@@ -602,6 +620,7 @@ public class EmployeeInfoService {
 		return switch (field) {
 			case "firstName" -> u.getFirstName();
 			case "lastName" -> u.getLastName();
+			case "email" -> u.getEmail();
 			case "phone" -> u.getPhone();
 			case "birthday" -> Objects.toString(u.getBirthday(), null);
 			case "startDate" -> Objects.toString(u.getHireDate(), null);

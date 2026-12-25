@@ -8,9 +8,10 @@ import { onSchedule, roleLabel } from '@/src/lib/roles';
 import { useDialogs } from '@/src/components/Dialogs';
 
 /** What's still needed from someone, in words. */
-function waitingOn(p: EmployeeInfoRow): string {
+function waitingOn(p: EmployeeInfoRow, owner: boolean): string {
+  const yours = owner ? [p.adpInviteNeeded && 'Send their ADP invite', p.termsNeeded && 'Add their hiring terms'].filter(Boolean) : [];
+  if (yours.length) return yours.join('. ');
   if (p.invitePending) return "Hasn't opened their link";
-  if (p.adpInviteNeeded) return 'Send their ADP invite';
   if (p.termsWaiting) return 'Terms to sign';
   if (p.adpWaiting) return 'ADP setup to finish';
   return '';
@@ -72,7 +73,7 @@ export default function EmployeeInfoPage() {
               </span>
               <span className="text-right">
                 <span className={`block font-semibold ${p.status === 'COMPLETE' ? 'text-[var(--success)]' : ''}`}>{STATUS_LABEL[p.status]}</span>
-                <span className="text-[var(--muted)]">{waitingOn(p)}</span>
+                <span className="text-[var(--muted)]">{waitingOn(p, data.canEdit)}</span>
               </span>
             </Link>
           </li>
