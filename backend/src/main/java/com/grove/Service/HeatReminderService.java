@@ -1,7 +1,6 @@
 package com.grove.Service;
 
 import java.time.LocalDate;
-import java.time.Month;
 import java.time.ZoneId;
 import java.util.Map;
 import java.util.Set;
@@ -19,8 +18,8 @@ import com.grove.Repository.AppSettingRepository;
 import com.grove.Repository.UserRepository;
 
 /**
- * Reminds owners to turn the heat down on days the salon is closed: holidays, days marked closed on
- * the calendar, and any weekday the home page's hours show as closed. Only in the heating months.
+ * Reminds owners to adjust the thermostat (heat or cooling) on days the salon is closed: holidays, days marked closed on
+ * the calendar, and any weekday the home page's hours show as closed.
  */
 @Service
 public class HeatReminderService {
@@ -50,7 +49,6 @@ public class HeatReminderService {
 	}
 
 	public synchronized void remind(LocalDate today) {
-		if (today.getMonth().compareTo(Month.APRIL) > 0 && today.getMonth().compareTo(Month.OCTOBER) < 0) return;
 		if (settings.findById(SENT_KEY).map(AppSetting::getValue).filter(today.toString()::equals).isPresent()) return;
 		String closed = closedText(today);
 		if (closed == null) return;
@@ -59,7 +57,7 @@ public class HeatReminderService {
 			.map(User::getUserId).collect(Collectors.toSet());
 		if (owners.isEmpty()) return;
 		settings.save(new AppSetting(SENT_KEY, today.toString()));
-		push.notify(NotificationKind.HEAT_REMINDERS, owners, "Turn the heat down", closed, "/time-off");
+		push.notify(NotificationKind.HEAT_REMINDERS, owners, "Adjust the thermostat", closed, "/time-off");
 	}
 
 	/** What to say about today, or null when the salon is open. */

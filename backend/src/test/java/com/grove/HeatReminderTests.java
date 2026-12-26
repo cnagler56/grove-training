@@ -34,7 +34,7 @@ import com.grove.Service.HeatReminderService;
 import com.grove.Service.NotificationSettingsService;
 import com.grove.Service.SiteContentService;
 
-/** Owners are reminded to turn the heat down on days the salon is closed. */
+/** Owners are reminded to adjust the thermostat on days the salon is closed. */
 @SpringBootTest
 @ActiveProfiles("test")
 class HeatReminderTests {
@@ -79,7 +79,7 @@ class HeatReminderTests {
 		service.remind(MONDAY);
 		assertThat(inbox.findAll()).extracting(UserNotification::getUserId).containsExactlyInAnyOrder(owner, partner);
 		assertThat(inbox.findAll()).allSatisfy(n -> {
-			assertThat(n.getTitle()).isEqualTo("Turn the heat down");
+			assertThat(n.getTitle()).isEqualTo("Adjust the thermostat");
 			assertThat(n.getBody()).isEqualTo("The salon is closed today (Snow day).");
 		});
 		// The next closed day gets its own.
@@ -116,17 +116,11 @@ class HeatReminderTests {
 	}
 
 	@Test
-	void onlyOctoberThroughApril() {
-		for (LocalDate d : List.of(LocalDate.of(2027, 5, 1), LocalDate.of(2027, 7, 4), LocalDate.of(2027, 9, 30))) {
-			close(d, null);
-			service.remind(d);
-		}
-		assertThat(bodies(owner)).isEmpty();
-		for (LocalDate d : List.of(LocalDate.of(2027, 4, 30), LocalDate.of(2027, 10, 1))) {
-			close(d, null);
-			service.remind(d);
-		}
-		assertThat(bodies(owner)).hasSize(2);
+	void summerCountsToo() {
+		LocalDate july = LocalDate.of(2027, 7, 5);
+		close(july, null);
+		service.remind(july);
+		assertThat(bodies(owner)).containsExactly("The salon is closed today.");
 	}
 
 	@Test

@@ -32,8 +32,8 @@ public enum NotificationKind {
 		"Someone is still clocked in 30 minutes after closing."),
 	DAILY_SALES("Daily sales summary",
 		"That day's sales, 30 minutes after closing."),
-	HEAT_REMINDERS("Turn the heat down",
-		"A reminder on days the salon is closed, October through April."),
+	HEAT_REMINDERS("Adjust the thermostat",
+		"A reminder at 8am on days the salon is closed."),
 	JOB_APPLICATIONS("Job applications",
 		"Someone applies for a job on the website.");
 
