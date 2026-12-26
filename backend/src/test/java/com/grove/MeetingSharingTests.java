@@ -1,6 +1,7 @@
 package com.grove;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
@@ -226,7 +227,7 @@ class MeetingSharingTests {
 		week("Ava Stone", thisWeek.minusWeeks(1), "9999", "180");
 		for (Cookie who : List.of(ava, max, owner)) {
 			savedNumbers(who, id).andExpect(status().isOk())
-				.andExpect(jsonPath("$.numbers.lines[?(@.label=='Service sales')].weekly[7]").value(contains(1200.0)));
+				.andExpect(jsonPath("$.numbers.lines[?(@.label=='Service sales')].weekly[*]").value(allOf(hasItem(1200.0), not(hasItem(9999.0)))));
 		}
 		for (Cookie who : List.of(gm, mia, rae)) savedNumbers(who, id).andExpect(status().isForbidden());
 		mvc.perform(get("/api/meetings/" + id + "/numbers")).andExpect(status().isUnauthorized());

@@ -57,7 +57,7 @@ public class PermissionService {
 			has(user, Permission.CALL_INS), canSeeMarketing(user), has(user, Permission.MANAGE_MARKETING),
 			has(user, Permission.VIEW_LOYALTY), has(user, Permission.VIEW_MISSED),
 			has(user, Permission.VIEW_FAVORITES), has(user, Permission.VIEW_PERSONAL_INFO),
-			has(user, Permission.VIEW_HIRING_TERMS));
+			has(user, Permission.VIEW_HIRING_TERMS), has(user, Permission.EMPLOYMENT_RECORDS));
 	}
 
 	/** Adding marketing includes seeing it. */

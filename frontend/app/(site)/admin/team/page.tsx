@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { api, type AdminStatus, type TeamMember, type UserRole } from '@/src/lib/api';
+import { api, type AdminStatus, type TeamMember, type Termination, type UserRole } from '@/src/lib/api';
 import { canManage, roleOptions, roleBadgeClass, roleLabel, seesEmployeeInfo } from '@/src/lib/roles';
 import { STATUS_LABEL, type InfoStatus } from '@/src/lib/employeeInfo';
 import { displayPhone, employeeName, formatBirthday, formatDate, tenure } from '@/src/lib/format';
+import { terminationLine } from '@/src/components/EmploymentRecords';
 import { useUser } from '@/src/lib/UserContext';
 
 export default function TeamPage() {
@@ -17,6 +18,13 @@ export default function TeamPage() {
     if (!seesInfo) return;
     api.employeeInfoPeople().then((d) => setInfoStatus(Object.fromEntries(d.people.map((p) => [p.userId, p.status])))).catch(() => {});
   }, [seesInfo]);
+  // Why each former employee left, for people the owner allows. Null = not filled in.
+  const [left, setLeft] = useState<Record<number, Termination | null>>({});
+  const keepsRecords = perms.employmentRecords;
+  useEffect(() => {
+    if (!keepsRecords) return;
+    api.formerRecords().then((l) => setLeft(Object.fromEntries(l.map((f) => [f.userId, f.termination])))).catch(() => {});
+  }, [keepsRecords]);
   const [team, setTeam] = useState<TeamMember[] | null>(null);
   const [status, setStatus] = useState<AdminStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -153,6 +161,9 @@ export default function TeamPage() {
                     {m.disabledAt ? `Disabled ${formatDate(m.disabledAt)}` : 'Disabled'}
                     {m.hireDate && ` · hired ${formatDate(m.hireDate)}`}
                   </div>
+                  {m.userId in left && (
+                    <div className="mt-1">{left[m.userId] ? terminationLine(left[m.userId]!) : 'Termination details not filled in.'}</div>
+                  )}
                 </div>
                 {user && canManage(user.roles, m.role) && (
                   <button className="btn-ghost" onClick={() => void change(m, { active: true }, `${employeeName(m)} can sign in again.`)}>Re-enable</button>

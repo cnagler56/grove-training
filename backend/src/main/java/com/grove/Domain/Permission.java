@@ -58,6 +58,9 @@ public enum Permission {
 		EnumSet.of(Role.GENERAL_MANAGER)),
 	VIEW_HIRING_TERMS("See pay and hiring terms",
 		"Pay rate and the terms each employee signed, for people ranked below them.",
+		EnumSet.noneOf(Role.class)),
+	EMPLOYMENT_RECORDS("Termination details and warnings",
+		"Fill in and see why someone left, whether to rehire them, and their warning log, for people ranked below them.",
 		EnumSet.noneOf(Role.class));
 
 	private final String label;

@@ -81,6 +81,8 @@ public class UserService {
 	private final com.grove.Repository.EmployeeInfoRepository employeeInfoRepo;
 	private final com.grove.Repository.NewHireChecklistRepository checklistRepo;
 	private final com.grove.Repository.ChecklistMarkRepository checklistMarkRepo;
+	private final com.grove.Repository.TerminationRepository terminationRepo;
+	private final com.grove.Repository.DisciplineEntryRepository disciplineRepo;
 	private final PasswordEncoder passwordEncoder;
 	private final String signupCode;
 	private final Set<String> adminEmails;
@@ -97,6 +99,7 @@ public class UserService {
 			com.grove.Repository.OpenMeetingRepository openMeetingRepo, com.grove.Repository.MeetingGoalRepository meetingGoalRepo,
 			com.grove.Repository.EmployeeInfoRepository employeeInfoRepo,
 			com.grove.Repository.NewHireChecklistRepository checklistRepo, com.grove.Repository.ChecklistMarkRepository checklistMarkRepo,
+			com.grove.Repository.TerminationRepository terminationRepo, com.grove.Repository.DisciplineEntryRepository disciplineRepo,
 			PasswordEncoder passwordEncoder,
 			@Value("${app.signup-code:}") String signupCode,
 			@Value("${app.admin-emails:}") String adminEmails) {
@@ -125,6 +128,8 @@ public class UserService {
 		this.employeeInfoRepo = employeeInfoRepo;
 		this.checklistRepo = checklistRepo;
 		this.checklistMarkRepo = checklistMarkRepo;
+		this.terminationRepo = terminationRepo;
+		this.disciplineRepo = disciplineRepo;
 		this.passwordEncoder = passwordEncoder;
 		this.signupCode = signupCode.trim();
 		this.adminEmails = Arrays.stream(adminEmails.split(","))
@@ -309,6 +314,8 @@ public class UserService {
 		// Their own checklist goes. Boxes they checked for others stay, shown as by a former employee.
 		checklistRepo.deleteByUserId(user.getUserId());
 		checklistMarkRepo.deleteByUserId(user.getUserId());
+		terminationRepo.deleteByUserId(user.getUserId());
+		disciplineRepo.deleteByUserId(user.getUserId());
 		userRepo.delete(user);
 	}
 

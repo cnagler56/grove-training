@@ -231,6 +231,35 @@ export interface MyPermissions {
   viewFavorites: boolean;
   viewPersonalInfo: boolean;
   viewHiringTerms: boolean;
+  /** Termination details and the warning log on Team profiles. */
+  employmentRecords: boolean;
+}
+
+/** Why and when someone left. Null answers haven't been filled in. */
+export interface Termination {
+  id: number;
+  date: string;
+  reason: string;
+  rehire: boolean | null;
+  keyReturned: boolean | null;
+  byName: string;
+}
+
+export interface TerminationInput {
+  date: string | null;
+  reason: string;
+  rehire: boolean | null;
+  keyReturned: boolean | null;
+}
+
+export type DisciplineType = 'VERBAL' | 'WRITTEN' | 'FINAL' | 'SUSPENSION' | 'OTHER';
+
+export interface EmploymentRecords {
+  /** Null while they work here, or when nothing was filled in. */
+  current: Termination | null;
+  /** From before they were rehired. */
+  earlier: Termination[];
+  discipline: { id: number; date: string; type: DisciplineType; label: string; note: string; byName: string; canDelete: boolean }[];
 }
 
 /** Strip colors for ads on the calendar (MarketingService.COLORS). */
@@ -412,7 +441,8 @@ export interface VacationPayQueue {
 
 export type PermissionKey = 'VIEW_SCHEDULE' | 'EDIT_SCHEDULE' | 'APPROVE_SCHEDULE' | 'APPROVE_TIME_OFF' | 'CALL_INS' | 'POST_UPDATES'
   | 'PAYROLL_NOTES' | 'VIEW_PAYROLL' | 'TIMECARD_ALERTS' | 'VIEW_GOALS' | 'VIEW_MARKETING' | 'MANAGE_MARKETING'
-  | 'VIEW_LOYALTY' | 'VIEW_MISSED' | 'VIEW_FAVORITES' | 'VIEW_PERSONAL_INFO' | 'VIEW_HIRING_TERMS';
+  | 'VIEW_LOYALTY' | 'VIEW_MISSED' | 'VIEW_FAVORITES' | 'VIEW_PERSONAL_INFO' | 'VIEW_HIRING_TERMS'
+  | 'EMPLOYMENT_RECORDS';
 
 /** A month's goals; null = no goal for that one. */
 export interface MonthlyGoals {
@@ -1842,6 +1872,17 @@ export const api = {
     send<Checklist>(`/api/admin/checklists/${userId}/mark`, 'PUT', { key, done }),
   saveChecklistNotes: (userId: number, classes: string, notes: string) =>
     send<Checklist>(`/api/admin/checklists/${userId}/notes`, 'PUT', { classes, notes }),
+
+  employmentRecords: (userId: number) => send<EmploymentRecords>(`/api/employment-records/${userId}`),
+  /** Former employees you can manage; `termination` is null when nothing was filled in. */
+  formerRecords: () => send<{ userId: number; termination: Termination | null }[]>('/api/employment-records/former'),
+  /** Also disables their account if it still works. */
+  saveTermination: (userId: number, t: TerminationInput) =>
+    send<EmploymentRecords>(`/api/employment-records/${userId}/termination`, 'PUT', t),
+  addDiscipline: (userId: number, d: { date: string; type: DisciplineType; note: string }) =>
+    send<EmploymentRecords>(`/api/employment-records/${userId}/discipline`, 'POST', d),
+  deleteDiscipline: (userId: number, id: number) =>
+    send<EmploymentRecords>(`/api/employment-records/${userId}/discipline/${id}`, 'DELETE'),
 
   deleteMember: (userId: number) => send<void>(`/api/admin/team/${userId}`, 'DELETE'),
   updateDetails: (userId: number, d: EmployeeDetails) =>

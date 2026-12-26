@@ -9,6 +9,7 @@ import { displayPhone, employeeName, formatDate, formatPhone, tenure } from '@/s
 import { useUser } from '@/src/lib/UserContext';
 import DateField from '@/src/components/DateField';
 import CallInsCard from '@/src/components/CallInsCard';
+import EmploymentRecordsCards, { TerminationDialog } from '@/src/components/EmploymentRecords';
 import EveryWeekCard from '@/src/components/EveryWeekCard';
 import { useDialogs } from '@/src/components/Dialogs';
 
@@ -27,7 +28,7 @@ export default function EmployeePage() {
     const name = employeeName(member);
     if (!(await dialogs.confirm({
       title: `Permanently delete ${name}'s account?`,
-      message: "This erases their account and watch history and can't be undone. To just stop them signing in, use Disable account instead.",
+      message: "This erases their account, watch history, termination details, and warnings, and can't be undone. To just stop them signing in, use Disable account instead.",
       confirmLabel: 'Delete account',
       danger: true,
     }))) return;
@@ -44,6 +45,7 @@ export default function EmployeePage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   // Names Salon Ultimate has reported, for linking this person to their weekly numbers.
   const [suNames, setSuNames] = useState<SalonUltimateName[]>([]);
   const managesSite = canManageSite(user?.roles);
@@ -62,6 +64,10 @@ export default function EmployeePage() {
   useEffect(() => {
     api.member(userId).then(apply).catch((e) => setError(e.message));
   }, [userId, apply]);
+
+  // Termination details and warnings: for people the owner allows, about people they can manage.
+  const keepsRecords = perms.employmentRecords && !self && !!user && !!member
+    && member.role !== 'CUSTOMER' && canManage(user.roles, member.role);
 
   async function run(action: () => Promise<TeamMember | void>, done: string) {
     setError(null);
@@ -99,6 +105,7 @@ export default function EmployeePage() {
 
   async function setActive(active: boolean) {
     if (!member) return;
+    if (!active && keepsRecords) { setLeaving(true); return; }
     if (!active && !(await dialogs.confirm({
       title: `Disable ${employeeName(member)}'s account?`,
       message: "They'll be signed out and can't sign in again. Their details and watch history are kept, "
@@ -227,7 +234,7 @@ export default function EmployeePage() {
                     `${employeeName(member)} is back on the schedule.`)}>Mark active</button>
                 </Row>
               ) : (
-                <Row title="Active" hint="Taking time off? Inactive leaves them off the schedule.">
+                <Row title="Active" hint="Taking time off? Inactive leaves them off the schedule. If they left for good, use Disable account.">
                   <button className="btn-ghost" onClick={() => void run(() => api.updateMember(userId, { inactive: true }),
                     `${employeeName(member)} is off the schedule until you mark them active.`)}>Mark inactive</button>
                 </Row>
@@ -236,7 +243,7 @@ export default function EmployeePage() {
                 <button className="btn-ghost" onClick={() => void resetPassword()}>Reset password</button>
               </Row>
               {member.active ? (
-                <Row title="Employee left?" hint="Blocks sign-in. History is kept.">
+                <Row title="Employee left?" hint={keepsRecords ? 'Fill in why, and block sign-in. History is kept.' : 'Blocks sign-in. History is kept.'}>
                   <button
                     className="rounded-full bg-[var(--danger)] px-4 py-2 text-sm font-bold text-white hover:opacity-90"
                     onClick={() => void setActive(false)}
@@ -260,6 +267,12 @@ export default function EmployeePage() {
           </section>
         )}
 
+        {keepsRecords && (
+          <div className="lg:col-span-2">
+            <EmploymentRecordsCards userId={userId} name={employeeName(member)} active={member.active} />
+          </div>
+        )}
+
         {/* Only for people the owner lets track call ins (Settings). */}
         {perms.callIns && (
           <div className="lg:col-span-2">
@@ -275,6 +288,14 @@ export default function EmployeePage() {
           </div>
         )}
       </div>
+
+      {leaving && (
+        <TerminationDialog userId={userId} name={employeeName(member)} active initial={null} onClose={() => setLeaving(false)}
+          onSaved={() => {
+            setLeaving(false);
+            void run(() => api.member(userId), `Saved. ${employeeName(member)}'s account is disabled.`);
+          }} />
+      )}
     </div>
   );
 }

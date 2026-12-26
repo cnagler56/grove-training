@@ -195,7 +195,7 @@ public final class Dtos {
 	public record MyPermissions(boolean viewSchedule, boolean editSchedule, boolean approveSchedule, boolean approveTimeOff, boolean postUpdates,
 		boolean payrollNotes, boolean viewPayroll, boolean viewGoals, boolean callIns, boolean viewMarketing, boolean manageMarketing,
 		boolean viewLoyalty, boolean viewMissed,
-		boolean viewFavorites, boolean viewPersonalInfo, boolean viewHiringTerms) {}
+		boolean viewFavorites, boolean viewPersonalInfo, boolean viewHiringTerms, boolean employmentRecords) {}
 
 	/** Starting a Team board post. {@code withPhotos}: photos follow, so the text may be blank. */
 	public record TeamPostInput(String body, boolean withPhotos) {}
