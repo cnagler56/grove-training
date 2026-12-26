@@ -57,6 +57,7 @@ class EmployeeInfoTests {
 	@Autowired UserSessionRepository sessions;
 	@Autowired EmployeeInfoRepository infos;
 	@Autowired AppSettingRepository settings;
+	@Autowired com.grove.Service.EmployeeInfoCleanup cleanup;
 	@Autowired UserNotificationRepository inbox;
 	@Autowired com.grove.Repository.NewHireChecklistRepository checklists;
 	@MockBean JavaMailSender mailSender;
@@ -161,7 +162,21 @@ class EmployeeInfoTests {
 				.andExpect(content().string(not(containsString("Test St")))).andExpect(content().string(not(containsString("L-777"))));
 		}
 		assertThat(infos.findById(avaId).orElseThrow().getPersonal()).doesNotContain("New gender").doesNotContain("New county")
-			.contains("1 Test St"); // earlier answers aren't erased
+			.contains("1 Test St");
+		// The cleanup at startup erases the earlier answers and nothing else.
+		var gia = new com.grove.Domain.EmployeeInfo(gmId);
+		gia.setFavorites("{\"address\":\"not touched\"}");
+		gia.setPersonal("not json");
+		infos.save(gia);
+		var before = infos.findById(avaId).orElseThrow();
+		cleanup.eraseRemovedAnswers();
+		cleanup.eraseRemovedAnswers();
+		var after = infos.findById(avaId).orElseThrow();
+		assertThat(after.getPersonal()).isEqualTo("{\"licenseExpires\":\"2028-06-30\"}");
+		assertThat(after.getEmergency()).isEqualTo("{\"name\":\"Pat\"}");
+		assertThat(after.getPersonalDoneAt()).isEqualTo(before.getPersonalDoneAt()).isNotNull();
+		assertThat(infos.findById(gmId).orElseThrow().getFavorites()).contains("not touched");
+		assertThat(infos.findById(gmId).orElseThrow().getPersonal()).isEqualTo("not json");
 		save(ava, "PERSONAL", "\"licenseExpires\":\"soon\"", false).andExpect(status().isBadRequest());
 	}
 

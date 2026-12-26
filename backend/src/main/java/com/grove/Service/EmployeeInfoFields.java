@@ -8,7 +8,7 @@ import java.util.List;
  * the names here must match it.
  *
  * The owner took out address, county, gender, citizenship, license number, and the emergency contact's
- * address. Answers saved before that stay in the stored JSON, but nothing reads or shows them.
+ * address. {@link EmployeeInfoCleanup} erases answers saved before that.
  */
 final class EmployeeInfoFields {
 
