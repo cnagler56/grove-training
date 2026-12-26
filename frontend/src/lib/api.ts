@@ -1096,6 +1096,25 @@ export interface Todo {
   dueDate: string | null;
   /** Null until they mark it done. */
   completedAt: string | null;
+  /** Made for a birthday or anniversary. */
+  celebration: boolean;
+  /** Each time it moved to someone else's list, oldest first. */
+  transfers: TodoTransfer[];
+}
+
+/** The record of a to-do moving from one person's list to another's. */
+export interface TodoTransfer {
+  id: number;
+  text: string;
+  fromName: string;
+  toName: string;
+  byName: string;
+  at: string;
+}
+
+export interface TodoPerson {
+  userId: number;
+  name: string;
 }
 
 /** A group you can assign to: its people, and its own items assigned before. */
@@ -1107,6 +1126,8 @@ export interface TodoAssignGroup {
 
 export interface TodoAssignOptions {
   groups: TodoAssignGroup[];
+  /** Everyone a to-do can be transferred to. */
+  everyone: TodoPerson[];
 }
 
 export type MeetingFrequency = 'WEEKLY' | 'MONTHLY';
@@ -1769,6 +1790,13 @@ export const api = {
   todoAssignOptions: () => send<TodoAssignOptions>('/api/todos/assign-options'),
   assignTodo: (text: string, userIds: number[], dueDate: string | null) =>
     send<Todo[]>('/api/todos', 'POST', { text, userIds, dueDate }),
+  transferTodo: (id: number, userId: number) => send<Todo>(`/api/todos/${id}/transfer`, 'PUT', { userId }),
+  todoTransfers: () => send<TodoTransfer[]>('/api/todos/transfers'),
+  celebrationTodos: () => send<Todo[]>('/api/todos/celebrations'),
+  /** Who new birthday and anniversary to-dos go to. */
+  celebrationTodoPerson: () => send<{ person: TodoPerson | null }>('/api/todos/celebrations/person'),
+  setCelebrationTodoPerson: (userId: number | null) =>
+    send<{ person: TodoPerson | null }>('/api/todos/celebrations/person', 'PUT', { userId }),
   removeTodo: (id: number) => send<void>(`/api/todos/${id}`, 'DELETE'),
   removeSavedTodoItem: (id: number) => send<void>(`/api/todos/items/${id}`, 'DELETE'),
 

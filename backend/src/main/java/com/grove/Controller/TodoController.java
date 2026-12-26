@@ -14,11 +14,14 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.grove.Service.CelebrationTodoService;
 import com.grove.Service.SessionService;
 import com.grove.Service.TodoService;
 import com.grove.Service.TodoService.AssignOptions;
 import com.grove.Service.TodoService.AssignRequest;
+import com.grove.Service.TodoService.Person;
 import com.grove.Service.TodoService.TodoView;
+import com.grove.Service.TodoService.TransferView;
 
 /** The To-do tab: assigning checklist items, and checking off your own. */
 @RestController
@@ -26,10 +29,17 @@ import com.grove.Service.TodoService.TodoView;
 public class TodoController {
 
 	private final TodoService todos;
+	private final CelebrationTodoService celebrationTodos;
 	private final SessionService sessions;
 
-	public TodoController(TodoService todos, SessionService sessions) {
+	public record PersonRequest(Long userId) {}
+
+	/** {@code person} is null until an owner picks someone. */
+	public record CelebrationSetup(Person person) {}
+
+	public TodoController(TodoService todos, CelebrationTodoService celebrationTodos, SessionService sessions) {
 		this.todos = todos;
+		this.celebrationTodos = celebrationTodos;
 		this.sessions = sessions;
 	}
 
@@ -64,6 +74,37 @@ public class TodoController {
 	public ResponseEntity<List<TodoView>> assign(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token,
 			@RequestBody AssignRequest body) {
 		return ResponseEntity.status(HttpStatus.CREATED).body(todos.assign(sessions.requireUser(token), body));
+	}
+
+	/** Move one to someone else's list. Managers and up; it's recorded. */
+	@PutMapping("/{id}/transfer")
+	public TodoView transfer(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token,
+			@PathVariable Long id, @RequestBody PersonRequest body) {
+		return todos.transfer(sessions.requireUser(token), id, body.userId());
+	}
+
+	@GetMapping("/transfers")
+	public List<TransferView> transfers(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
+		return todos.transfers(sessions.requireUser(token));
+	}
+
+	/** Birthday and anniversary to-dos, whoever has them. */
+	@GetMapping("/celebrations")
+	public List<TodoView> celebrations(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
+		return todos.celebrations(sessions.requireUser(token));
+	}
+
+	/** Who new birthday and anniversary to-dos go to. */
+	@GetMapping("/celebrations/person")
+	public CelebrationSetup celebrationPerson(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
+		sessions.requireAdmin(token);
+		return new CelebrationSetup(celebrationTodos.person());
+	}
+
+	@PutMapping("/celebrations/person")
+	public CelebrationSetup setCelebrationPerson(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token,
+			@RequestBody PersonRequest body) {
+		return new CelebrationSetup(celebrationTodos.setPerson(sessions.requireUser(token), body.userId()));
 	}
 
 	@DeleteMapping("/{id}")

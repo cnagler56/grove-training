@@ -18,17 +18,20 @@ import org.springframework.web.server.ResponseStatusException;
 import com.grove.Domain.Role;
 import com.grove.Domain.TodoAssignment;
 import com.grove.Domain.TodoItem;
+import com.grove.Domain.TodoTransfer;
 import com.grove.Domain.User;
 import com.grove.Repository.TodoAssignmentRepository;
 import com.grove.Repository.TodoItemRepository;
+import com.grove.Repository.TodoTransferRepository;
 import com.grove.Repository.UserRepository;
 
 /**
- * To-do checklists. Owners assign to general managers, managers, and receptionists;
- * general managers to managers and receptionists; managers to receptionists. Assigning
- * is by group, Managers (general managers included) or Receptionists, and each group
- * keeps its own saved items. Each person checks off their own copy, and whoever assigned
- * it sees when it was done and by whom.
+ * To-do checklists. Owners assign to anyone on staff, other owners and themselves included;
+ * general managers to managers, stylists, and receptionists; managers to stylists and
+ * receptionists. Assigning is by group (general managers are with Managers, leads with
+ * Stylists), and each group keeps its own saved items. Each person checks off their own copy,
+ * and whoever assigned it sees when it was done and by whom. Managers and up can transfer a
+ * to-do to someone else, which is always recorded.
  */
 @Service
 public class TodoService {
@@ -40,10 +43,15 @@ public class TodoService {
 	private static final int MAX_TEXT = 200;
 
 	/** The groups to-dos are assigned to, in the order they're offered. */
-	private static final List<Role> GROUPS = List.of(Role.MANAGER, Role.RECEPTIONIST);
+	private static final List<Role> GROUPS = List.of(Role.OWNER, Role.MANAGER, Role.STYLIST, Role.RECEPTIONIST);
+	/** How many transfers the record shows. */
+	private static final int MAX_TRANSFERS = 200;
 
 	public record TodoView(Long id, String text, Long assigneeId, String assigneeName, String assigneeRole, String assignedByName,
-		LocalDateTime assignedAt, LocalDate dueDate, LocalDateTime completedAt) {}
+		LocalDateTime assignedAt, LocalDate dueDate, LocalDateTime completedAt, boolean celebration, List<TransferView> transfers) {}
+
+	/** One to-do moving from one list to another, and who moved it. */
+	public record TransferView(Long id, String text, String fromName, String toName, String byName, LocalDateTime at) {}
 
 	public record Person(Long userId, String name) {}
 
@@ -52,20 +60,25 @@ public class TodoService {
 	/** One group the viewer can assign to: its people and its own saved items. */
 	public record AssignGroup(String role, List<Person> people, List<SavedItem> items) {}
 
-	/** What the assign form offers. */
-	public record AssignOptions(List<AssignGroup> groups) {}
+	/** What the assign form offers, and everyone a to-do can be transferred to. */
+	public record AssignOptions(List<AssignGroup> groups, List<Person> everyone) {}
 
 	public record AssignRequest(String text, List<Long> userIds, LocalDate dueDate) {}
 
 	private final TodoAssignmentRepository assignments;
 	private final TodoItemRepository items;
+	private final TodoTransferRepository transfers;
+	private final CelebrationTodoService celebrationTodos;
 	private final UserRepository users;
 	private final ZoneId zone;
 
-	public TodoService(TodoAssignmentRepository assignments, TodoItemRepository items, UserRepository users,
+	public TodoService(TodoAssignmentRepository assignments, TodoItemRepository items, TodoTransferRepository transfers,
+			CelebrationTodoService celebrationTodos, UserRepository users,
 			@Value("${app.time-zone:America/Chicago}") String zone) {
 		this.assignments = assignments;
 		this.items = items;
+		this.transfers = transfers;
+		this.celebrationTodos = celebrationTodos;
 		this.users = users;
 		this.zone = ZoneId.of(zone);
 	}
@@ -73,16 +86,15 @@ public class TodoService {
 	/** Can {@code assigner} put something on {@code assignee}'s list? */
 	public static boolean canAssign(Role assigner, Role assignee) {
 		return switch (assigner) {
-			case OWNER -> assignee == Role.GENERAL_MANAGER || GROUPS.contains(assignee);
-			case GENERAL_MANAGER -> GROUPS.contains(assignee);
-			case MANAGER -> assignee == Role.RECEPTIONIST;
+			case OWNER -> assignee.isStaff();
+			case GENERAL_MANAGER, MANAGER -> assignee.isStaff() && assigner.outranks(assignee);
 			default -> false;
 		};
 	}
 
-	/** General managers are in the Managers group. */
+	/** General managers are in the Managers group, and leads in Stylists. */
 	private static Role groupOf(Role role) {
-		return role == Role.GENERAL_MANAGER ? Role.MANAGER : role;
+		return role == Role.GENERAL_MANAGER ? Role.MANAGER : role == Role.LEAD ? Role.STYLIST : role;
 	}
 
 	/** The viewer's own list: what's left, soonest due first, then what they finished lately. */
@@ -92,7 +104,23 @@ public class TodoService {
 
 	/** What the viewer assigned: what's still open, soonest due first, then what was finished lately. */
 	public List<TodoView> assignedBy(User viewer) {
-		return openThenRecentlyDone(assignments.findByAssignedByOrderByAssignedAtDesc(viewer.getUserId()), DONE_DAYS_ON_ASSIGNED_LIST);
+		return openThenRecentlyDone(assignments.findByAssignedByOrderByAssignedAtDesc(viewer.getUserId()).stream()
+			.filter(t -> !t.isCelebration()).toList(), DONE_DAYS_ON_ASSIGNED_LIST);
+	}
+
+	/** Every birthday and anniversary to-do, whoever has it, for managers and up. */
+	public List<TodoView> celebrations(User viewer) {
+		requireAssigner(viewer);
+		return openThenRecentlyDone(assignments.findByCelebrationTrueOrderByAssignedAtAsc(), DONE_DAYS_ON_ASSIGNED_LIST);
+	}
+
+	/** The record of transfers, newest first. Owners see all of them; general managers and managers the ones they were part of. */
+	public List<TransferView> transfers(User viewer) {
+		requireAssigner(viewer);
+		Long me = viewer.getUserId();
+		return transfers.findAllByOrderByIdDesc().stream()
+			.filter(t -> viewer.getRoles() == Role.OWNER || me.equals(t.getById()) || me.equals(t.getFromId()) || me.equals(t.getToId()))
+			.limit(MAX_TRANSFERS).map(TodoService::transferView).toList();
 	}
 
 	private List<TodoView> openThenRecentlyDone(List<TodoAssignment> all, int doneDays) {
@@ -125,7 +153,11 @@ public class TodoService {
 					.map(i -> new SavedItem(i.getId(), i.getText()))
 					.sorted(Comparator.comparing((SavedItem i) -> i.text().toLowerCase()))
 					.toList()))
-			.toList());
+			.toList(),
+			everyone.stream().filter(u -> u.isActive() && u.getRoles().isStaff())
+				.map(u -> new Person(u.getUserId(), name(u)))
+				.sorted(Comparator.comparing((Person p) -> p.name().toLowerCase()))
+				.toList());
 	}
 
 	/** Puts one item on each person's list and saves it in that group's dropdown. All or nothing. */
@@ -182,10 +214,43 @@ public class TodoService {
 		return view(assignments.save(t));
 	}
 
-	/** Take a to-do back off someone's list. Only the person who assigned it can. */
+	/**
+	 * Moves an unfinished to-do to someone else's list and records it. Managers and up can, for what's on
+	 * their own list, what they assigned, and any birthday or anniversary to-do. It can go to anyone on
+	 * staff, so it can be handed up or handed back.
+	 */
+	@Transactional
+	public TodoView transfer(User viewer, Long id, Long toUserId) {
+		requireAssigner(viewer);
+		TodoAssignment t = find(id);
+		if (!t.isCelebration() && !t.getAssigneeId().equals(viewer.getUserId()) && !t.getAssignedBy().equals(viewer.getUserId())) {
+			throw notFound();
+		}
+		if (t.getCompletedAt() != null) throw bad("That's already done");
+		User to = toUserId == null ? null : users.findById(toUserId).filter(u -> u.isActive() && u.getRoles().isStaff()).orElse(null);
+		if (to == null) throw bad("Pick someone on the team");
+		if (to.getUserId().equals(t.getAssigneeId())) throw bad("It's already on " + name(to) + "'s list");
+		if (assignments.existsByAssigneeIdAndTextAndCompletedAtIsNull(to.getUserId(), t.getText())) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, name(to) + " already has that one and it's not done yet");
+		}
+		TodoTransfer record = new TodoTransfer();
+		record.setTodoId(t.getId());
+		record.setText(t.getText());
+		record.setFrom(t.getAssigneeId(), nameOf(t.getAssigneeId()));
+		record.setTo(to.getUserId(), name(to));
+		record.setBy(viewer.getUserId(), name(viewer));
+		record.setTransferredAt(LocalDateTime.now(zone));
+		transfers.save(record);
+		t.setAssigneeId(to.getUserId());
+		return view(assignments.save(t));
+	}
+
+	/** Take a to-do back off someone's list. Only the person who assigned it can; owners for birthdays and anniversaries. */
+	@Transactional
 	public void remove(User viewer, Long id) {
 		TodoAssignment t = find(id);
-		if (!t.getAssignedBy().equals(viewer.getUserId())) throw notFound();
+		if (t.isCelebration() ? viewer.getRoles() != Role.OWNER : !t.getAssignedBy().equals(viewer.getUserId())) throw notFound();
+		if (t.isCelebration()) celebrationTodos.removed(id);
 		assignments.delete(t);
 	}
 
@@ -221,15 +286,21 @@ public class TodoService {
 	private TodoView view(TodoAssignment t) {
 		User assignee = users.findById(t.getAssigneeId()).orElse(null);
 		return new TodoView(t.getId(), t.getText(), t.getAssigneeId(), assignee == null ? "Former employee" : name(assignee),
-			assignee == null ? null : assignee.getRoles().name(), nameOf(t.getAssignedBy()),
-			t.getAssignedAt(), t.getDueDate(), t.getCompletedAt());
+			assignee == null ? null : assignee.getRoles().name(),
+			t.isCelebration() ? "Birthdays and anniversaries" : nameOf(t.getAssignedBy()),
+			t.getAssignedAt(), t.getDueDate(), t.getCompletedAt(), t.isCelebration(),
+			transfers.findByTodoIdOrderByIdAsc(t.getId()).stream().map(TodoService::transferView).toList());
+	}
+
+	private static TransferView transferView(TodoTransfer t) {
+		return new TransferView(t.getId(), t.getText(), t.getFromName(), t.getToName(), t.getByName(), t.getTransferredAt());
 	}
 
 	private String nameOf(Long userId) {
 		return users.findById(userId).map(TodoService::name).orElse("Former employee");
 	}
 
-	private static String name(User u) {
+	static String name(User u) {
 		String n = ((u.getFirstName() == null ? "" : u.getFirstName()) + " " + (u.getLastName() == null ? "" : u.getLastName())).trim();
 		return n.isEmpty() ? u.getEmail() : n;
 	}

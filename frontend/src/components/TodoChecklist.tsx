@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { api, type Todo } from '@/src/lib/api';
 import { formatDate, formatDateTime } from '@/src/lib/format';
+import { TransferHistory } from './TransferTodo';
 
 /** "Due Nov 5", in red once an unfinished to-do is past it. Nothing without a due date. */
 export function TodoDue({ todo }: { todo: Todo }) {
@@ -16,7 +17,9 @@ export function TodoDue({ todo }: { todo: Todo }) {
 }
 
 /** Someone's own to-dos with boxes to check off. Used on the To-do page and in the pop-up. */
-export default function TodoChecklist({ todos, onChange }: { todos: Todo[]; onChange: (updated: Todo) => void }) {
+export default function TodoChecklist({ todos, onChange, actions }: {
+  todos: Todo[]; onChange: (updated: Todo) => void; actions?: (t: Todo) => React.ReactNode;
+}) {
   const [busy, setBusy] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -54,8 +57,10 @@ export default function TodoChecklist({ todos, onChange }: { todos: Todo[]; onCh
                     ? `Done ${formatDateTime(t.completedAt)}`
                     : `From ${t.assignedByName}, ${formatDateTime(t.assignedAt)}`}
                 </span>
+                <TransferHistory todo={t} />
               </span>
             </label>
+            {actions && !t.completedAt && <div className="-mt-1 pb-3 pl-8">{actions(t)}</div>}
           </li>
         ))}
       </ul>

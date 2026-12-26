@@ -47,6 +47,10 @@ public class TodoAssignment {
 	@Column(name = "completed_at")
 	private LocalDateTime completedAt;
 
+	/** Made for a birthday or anniversary. Null on ones from before those existed. */
+	@Column(name = "celebration")
+	private Boolean celebration;
+
 	public Long getId() { return id; }
 
 	public String getText() { return text; }
@@ -63,6 +67,9 @@ public class TodoAssignment {
 
 	public LocalDate getDueDate() { return dueDate; }
 	public void setDueDate(LocalDate dueDate) { this.dueDate = dueDate; }
+
+	public boolean isCelebration() { return Boolean.TRUE.equals(celebration); }
+	public void setCelebration(Boolean celebration) { this.celebration = celebration; }
 
 	public LocalDateTime getCompletedAt() { return completedAt; }
 	public void setCompletedAt(LocalDateTime completedAt) { this.completedAt = completedAt; }
