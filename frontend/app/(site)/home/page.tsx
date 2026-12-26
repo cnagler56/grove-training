@@ -18,6 +18,7 @@ import ContestHomeCard from '@/src/components/ContestHomeCard';
 import CelebrationMoment from '@/src/components/CelebrationMoment';
 import OwnerBusinessCard from '@/src/components/OwnerBusinessCard';
 import GoalsCard from '@/src/components/GoalsCard';
+import TodosHomeCard, { TodosHomeLine } from '@/src/components/TodosHomeCard';
 import ReviewsDueCard from '@/src/components/ReviewsDueCard';
 import OnboardingHomeCard from '@/src/components/OnboardingHomeCard';
 
@@ -106,6 +107,8 @@ export default function StaffHomePage() {
         </p>
       </div>
 
+      {isOwner && <TodosHomeLine />}
+
       {/* The owner's page always opens with the business and today's goal; everything else goes below them.
           Side by side, the two stretch to the taller one so they line up. */}
       {isOwner && (
@@ -114,6 +117,8 @@ export default function StaffHomePage() {
           <GoalsCard isOwner />
         </div>
       )}
+
+      {isStaff && <TodosHomeCard />}
 
       <TodayCelebrations items={celebrations?.todays ?? []} viewerId={user?.userId} />
       {/* Their own birthday or anniversary: fireworks and a toast, once that day. */}

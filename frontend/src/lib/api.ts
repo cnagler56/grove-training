@@ -1618,6 +1618,13 @@ async function send<T>(path: string, method = 'GET', body?: unknown): Promise<T>
   return (text ? JSON.parse(text) : undefined) as T;
 }
 
+/** Sent when a to-do changes, so the Home card and the count in the header follow. */
+export const TODOS_CHANGED = 'todos-changed';
+function todosChanged<T>(result: T): T {
+  window.dispatchEvent(new Event(TODOS_CHANGED));
+  return result;
+}
+
 export const api = {
   getMe: () => send<User>('/me'),
   login: (c: Credentials) => send<User>('/login', 'POST', c),
@@ -1785,19 +1792,19 @@ export const api = {
   deleteModel: (id: number) => send<void>(`/api/admin/models/${id}`, 'DELETE'),
 
   myTodos: () => send<Todo[]>('/api/todos/mine'),
-  setTodoDone: (id: number, done: boolean) => send<Todo>(`/api/todos/${id}/${done ? 'done' : 'not-done'}`, 'PUT', {}),
+  setTodoDone: (id: number, done: boolean) => send<Todo>(`/api/todos/${id}/${done ? 'done' : 'not-done'}`, 'PUT', {}).then(todosChanged),
   assignedTodos: () => send<Todo[]>('/api/todos/assigned'),
   todoAssignOptions: () => send<TodoAssignOptions>('/api/todos/assign-options'),
   assignTodo: (text: string, userIds: number[], dueDate: string | null) =>
-    send<Todo[]>('/api/todos', 'POST', { text, userIds, dueDate }),
-  transferTodo: (id: number, userId: number) => send<Todo>(`/api/todos/${id}/transfer`, 'PUT', { userId }),
+    send<Todo[]>('/api/todos', 'POST', { text, userIds, dueDate }).then(todosChanged),
+  transferTodo: (id: number, userId: number) => send<Todo>(`/api/todos/${id}/transfer`, 'PUT', { userId }).then(todosChanged),
   todoTransfers: () => send<TodoTransfer[]>('/api/todos/transfers'),
   celebrationTodos: () => send<Todo[]>('/api/todos/celebrations'),
   /** Who new birthday and anniversary to-dos go to. */
   celebrationTodoPerson: () => send<{ person: TodoPerson | null }>('/api/todos/celebrations/person'),
   setCelebrationTodoPerson: (userId: number | null) =>
-    send<{ person: TodoPerson | null }>('/api/todos/celebrations/person', 'PUT', { userId }),
-  removeTodo: (id: number) => send<void>(`/api/todos/${id}`, 'DELETE'),
+    send<{ person: TodoPerson | null }>('/api/todos/celebrations/person', 'PUT', { userId }).then(todosChanged),
+  removeTodo: (id: number) => send<void>(`/api/todos/${id}`, 'DELETE').then(todosChanged),
   removeSavedTodoItem: (id: number) => send<void>(`/api/todos/items/${id}`, 'DELETE'),
 
   myMeetings: () => send<MyMeetings>('/api/meetings/mine'),

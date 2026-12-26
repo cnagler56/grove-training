@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '@/src/lib/api';
 import { UserProvider, useUser } from '@/src/lib/UserContext';
 import { assignsMeetings, canManageSite, hasTodos, onSchedule, seesEmployeeInfo } from '@/src/lib/roles';
+import { useOpenTodos } from '@/src/lib/useOpenTodos';
 import { clearDelivered } from '@/src/lib/push';
 import AdpEmailPopup from '@/src/components/AdpEmailPopup';
 import TodoPopup from '@/src/components/TodoPopup';
@@ -26,7 +27,7 @@ const pill = (active: boolean) => `block whitespace-nowrap px-3.5 py-2.5 font-se
 
 /** Account links on the right of the cap band: plain words, underlined when open. */
 const headerPill = (active: boolean) =>
-  `whitespace-nowrap px-2 py-1 font-semibold text-white/90 hover:text-white ${active ? 'underline decoration-2 underline-offset-[6px] text-white' : ''}`;
+  `whitespace-nowrap px-1 py-1 font-semibold md:px-2 text-white/90 hover:text-white ${active ? 'underline decoration-2 underline-offset-[6px] text-white' : ''}`;
 
 function Count({ n, label, tone = 'accent' }: { n: number; label: string; tone?: 'accent' | 'danger' }) {
   if (n <= 0) return null;
@@ -156,12 +157,13 @@ function Header() {
   }, [open, phoneMenu]);
 
   const showTodos = hasTodos(role);
+  const openTodos = useOpenTodos(showTodos, pathname).length;
 
   return (
     <header className="print:hidden" ref={navRef}>
       <div className="bg-[var(--header-from)] text-white">
         <div className={`mx-auto flex ${pageWidth(pathname)} items-center justify-between gap-2 px-4 py-3`}>
-          <Link href={user ? '/home' : '/'} className="text-2xl font-extrabold uppercase tracking-wide [font-stretch:72%]" onClick={closeAll}>
+          <Link href={user ? '/home' : '/'} className="whitespace-nowrap text-xl font-extrabold uppercase tracking-wide [font-stretch:72%] md:text-2xl" onClick={closeAll}>
             Grove Salons
           </Link>
           {user && (
@@ -175,7 +177,10 @@ function Header() {
               )}
               {/* Wide screens: everything in the header. Phones: the rest is under Menu. */}
               {showTodos && (
-                <Link href="/todos" className={`hidden md:inline-block ${headerPill(isOn(pathname, '/todos'))}`}>To-do</Link>
+                <Link href="/todos" className={`hidden md:inline-block ${headerPill(isOn(pathname, '/todos'))}`}>
+                  To-do
+                  <Count n={openTodos} label="to do" tone="danger" />
+                </Link>
               )}
               {isStaff && (
                 <Link href="/account" className={`hidden md:inline-block ${headerPill(isOn(pathname, '/account'))}`}>My account</Link>
@@ -184,6 +189,7 @@ function Header() {
               <button className={`md:hidden ${headerPill(phoneMenu)}`} aria-expanded={phoneMenu}
                 onClick={() => setPhoneMenu(!phoneMenu)}>
                 {phoneMenu ? 'Close' : 'Menu'}
+                {!phoneMenu && <Count n={openTodos} label="to do" tone="danger" />}
               </button>
             </div>
           )}
@@ -252,7 +258,7 @@ function Header() {
       {user && phoneMenu && (
         <nav className="border-b border-[var(--border)] bg-[var(--surface)] text-sm md:hidden" aria-label="Account">
           <div className="[&>*]:border-b [&>*]:border-[var(--rule)] [&>*:last-child]:border-b-0">
-            {showTodos && <Link href="/todos" onClick={closeAll} className="block px-4 py-3 font-semibold">To-do</Link>}
+            {showTodos && <Link href="/todos" onClick={closeAll} className="block px-4 py-3 font-semibold">To-do<Count n={openTodos} label="to do" tone="danger" /></Link>}
             {isStaff && <Link href="/account" onClick={closeAll} className="block px-4 py-3 font-semibold">My account</Link>}
             <button onClick={() => { closeAll(); void logout(); }} className="block w-full px-4 py-3 text-left font-semibold">
               Sign out
