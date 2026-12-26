@@ -179,7 +179,7 @@ class NotificationChoiceTests {
 		mvc.perform(get("/api/notifications/choices").cookie(owner))
 			.andExpect(jsonPath("$[*].kind").value(org.hamcrest.Matchers.contains(
 				"TIME_OFF_REQUESTS", "PTO_REQUESTS", "SCHEDULE", "PAYROLL_NOTES", "VIDEOS", "CONTESTS", "TEAM_BOARD",
-				"MEETINGS", "EMPLOYEE_INFO", "OPEN_TIMECARDS", "DAILY_SALES", "JOB_APPLICATIONS")));
+				"MEETINGS", "EMPLOYEE_INFO", "OPEN_TIMECARDS", "DAILY_SALES", "HEAT_REMINDERS", "JOB_APPLICATIONS")));
 		mvc.perform(get("/api/notifications/choices")).andExpect(status().isUnauthorized());
 		mvc.perform(put("/api/notifications/choices").cookie(ava).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"on\":false}"))

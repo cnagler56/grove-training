@@ -39,6 +39,11 @@ public final class SalonHours {
 		return closing.getOrDefault(day, CLOSED_DAY);
 	}
 
+	/** Whether the salon is normally open that day of the week. */
+	public static boolean opens(DayOfWeek day) {
+		return closing.containsKey(day);
+	}
+
 	/** From the home page's seven days, Sunday first; null = closed. */
 	static void set(List<DayHours> hours) {
 		Map<DayOfWeek, LocalTime> m = new EnumMap<>(DayOfWeek.class);

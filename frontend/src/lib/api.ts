@@ -1315,6 +1315,7 @@ export type NotificationKind =
   | 'EMPLOYEE_INFO'
   | 'OPEN_TIMECARDS'
   | 'DAILY_SALES'
+  | 'HEAT_REMINDERS'
   | 'JOB_APPLICATIONS';
 
 /** One kind of notification on My account, and whether this person gets it. */
