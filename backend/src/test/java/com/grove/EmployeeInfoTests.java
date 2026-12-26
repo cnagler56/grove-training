@@ -48,7 +48,7 @@ class EmployeeInfoTests {
 
 	private static final String API = "/api/employee-info";
 	private static final String PERSONAL = "\"firstName\":\"Robin\",\"lastName\":\"Vale\",\"phone\":\"555-555-0100\",\"birthday\":\"1999-04-02\","
-		+ "\"address\":\"1 Test St\",\"county\":\"Hennepin\"";
+		+ "\"licenseExpires\":\"2028-06-30\"";
 	private static final String HIRE = "{\"employee\":{\"firstName\":\"Robin\",\"lastName\":\"Vale\",\"email\":\"robin@grove.test\","
 		+ "\"hireDate\":\"2026-12-28\",\"role\":\"STYLIST\"},\"hiring\":{\"position\":\"Stylist\",\"payRate\":\"$16.5\",\"leadFrom\":\"A friend\"}}";
 
@@ -114,9 +114,9 @@ class EmployeeInfoTests {
 			.andReturn().getResponse().getContentAsString(), "$.termsVersion");
 
 		// Part way is fine to save, but not to finish.
-		save(robin, "PERSONAL", "\"county\":\"Hennepin\"", false).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("IN_PROGRESS"));
-		save(robin, "PERSONAL", PERSONAL.replace("1 Test St", ""), true).andExpect(status().isBadRequest())
-			.andExpect(status().reason(containsString("Home address")));
+		save(robin, "PERSONAL", "\"licenseExpires\":\"2028-06-30\"", false).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("IN_PROGRESS"));
+		save(robin, "PERSONAL", PERSONAL.replace("555-555-0100", ""), true).andExpect(status().isBadRequest())
+			.andExpect(status().reason(containsString("Phone")));
 		save(robin, "PERSONAL", PERSONAL, true).andExpect(jsonPath("$.personalDone").value(true));
 		save(robin, "EMERGENCY", "\"name\":\"Pat\",\"relationship\":\"Sister\",\"phone\":\"555-555-0101\"", true).andExpect(status().isOk());
 		save(robin, "FAVORITES", "\"shirtSize\":\"M\",\"coffee\":\"Yes\",\"allergies\":\"No\",\"allergyList\":\"nuts\"", true)
@@ -145,6 +145,24 @@ class EmployeeInfoTests {
 		assertThat(infos.findById(avaId).orElseThrow().getPersonal()).doesNotContain("3456").doesNotContain("X12345");
 		mvc.perform(delete("/api/admin/team/" + avaId).cookie(owner)).andExpect(status().isNoContent());
 		assertThat(infos.count()).isZero();
+	}
+
+	@Test
+	void theFieldsTheOwnerTookOutAreNotKeptOrShown() throws Exception {
+		// Someone who answered before they were taken out.
+		var old = new com.grove.Domain.EmployeeInfo(avaId);
+		old.setPersonal("{\"address\":\"1 Test St\",\"cosmetologyLicense\":\"L-777\"}");
+		old.setEmergency("{\"name\":\"Pat\",\"address\":\"2 Test St\"}");
+		infos.save(old);
+		save(ava, "PERSONAL", PERSONAL + ",\"gender\":\"New gender\",\"county\":\"New county\"", true).andExpect(status().isOk())
+			.andExpect(jsonPath("$.personal.licenseExpires").value("2028-06-30"));
+		for (Cookie who : List.of(ava, owner)) {
+			send(get(who == ava ? API + "/me" : API + "/people/" + avaId), who, null).andExpect(jsonPath("$.emergency.name").value("Pat"))
+				.andExpect(content().string(not(containsString("Test St")))).andExpect(content().string(not(containsString("L-777"))));
+		}
+		assertThat(infos.findById(avaId).orElseThrow().getPersonal()).doesNotContain("New gender").doesNotContain("New county")
+			.contains("1 Test St"); // earlier answers aren't erased
+		save(ava, "PERSONAL", "\"licenseExpires\":\"soon\"", false).andExpect(status().isBadRequest());
 	}
 
 	@Test
@@ -265,26 +283,26 @@ class EmployeeInfoTests {
 		// To start: a manager sees favorites only, a general manager adds personal information.
 		send(get(person), max, null).andExpect(jsonPath("$.favorites").exists()).andExpect(jsonPath("$.personal").isEmpty())
 			.andExpect(jsonPath("$.emergency").isEmpty()).andExpect(jsonPath("$.hiring").isEmpty()).andExpect(jsonPath("$.terms").isEmpty());
-		send(get(person), gm, null).andExpect(jsonPath("$.personal.county").value("Hennepin"))
+		send(get(person), gm, null).andExpect(jsonPath("$.personal.licenseExpires").value("2028-06-30"))
 			.andExpect(jsonPath("$.hiring").isEmpty()).andExpect(jsonPath("$.canEdit").value(false));
 		send(get(person), ava, null).andExpect(status().isForbidden());
 		send(get(API + "/people"), ava, null).andExpect(status().isForbidden());
 		// Seeing isn't changing, and nobody but an owner sees people at or above their own level.
-		send(put(person + "/PERSONAL"), gm, "{\"values\":{\"county\":\"Anoka\"}}").andExpect(status().isForbidden());
+		send(put(person + "/PERSONAL"), gm, "{\"values\":{\"licenseExpires\":\"2029-06-30\"}}").andExpect(status().isForbidden());
 		send(get(API + "/people/" + gmId), max, null).andExpect(status().isForbidden());
 		send(get(API + "/people"), max, null).andExpect(jsonPath("$.people[*].userId").value(not(hasItem((int) gmId))));
 
 		mvc.perform(put("/api/owner/permissions").cookie(owner).contentType(MediaType.APPLICATION_JSON)
 			.content("{\"roles\":{\"VIEW_FAVORITES\":[],\"VIEW_PERSONAL_INFO\":[\"MANAGER\"]}}")).andExpect(status().isOk());
 		send(get(person), gm, null).andExpect(status().isForbidden());
-		send(get(person), max, null).andExpect(jsonPath("$.favorites").isEmpty()).andExpect(jsonPath("$.personal.county").value("Hennepin"));
+		send(get(person), max, null).andExpect(jsonPath("$.favorites").isEmpty()).andExpect(jsonPath("$.personal.licenseExpires").value("2028-06-30"));
 	}
 
 	@Test
 	void changingYourEmailChangesWhatYouSignInWith() throws Exception {
 		save(ava, "PERSONAL", "\"email\":\"MAX@grove.test\"", false).andExpect(status().isConflict());
 		save(ava, "PERSONAL", "\"email\":\"nope\"", false).andExpect(status().isBadRequest());
-		save(ava, "PERSONAL", "\"county\":\"Anoka\",\"email\":\"\"", false).andExpect(status().isBadRequest());
+		save(ava, "PERSONAL", "\"licenseExpires\":\"2029-06-30\",\"email\":\"\"", false).andExpect(status().isBadRequest());
 		assertThat(users.findById(avaId).orElseThrow().getEmail()).isEqualTo("ava@grove.test");
 		save(ava, "PERSONAL", "\"email\":\" Ava.New@grove.test \"", false).andExpect(jsonPath("$.personal.email").value("ava.new@grove.test"));
 		send(post("/login"), null, "{\"email\":\"ava.new@grove.test\",\"password\":\"password1\"}").andExpect(status().isOk());
@@ -301,7 +319,7 @@ class EmployeeInfoTests {
 		save(ava, "EMERGENCY", "\"name\":\"Pat\",\"relationship\":\"Sister\",\"phone\":\"555-555-0101\"", true);
 		save(ava, "FAVORITES", "\"shirtSize\":\"M\"", true).andExpect(jsonPath("$.status").value("COMPLETE"));
 		// Once finished, a needed answer can't be blanked out.
-		save(ava, "PERSONAL", "\"address\":\"\"", false).andExpect(status().isBadRequest());
+		save(ava, "PERSONAL", "\"phone\":\"\"", false).andExpect(status().isBadRequest());
 	}
 
 	@Test

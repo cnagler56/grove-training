@@ -6,6 +6,9 @@ import java.util.List;
  * The fields in each section, from the salon's "Personal and Payroll Information" sheet and
  * "My Favorite Things" form. The labels the pages show are in the frontend's employeeInfo.ts;
  * the names here must match it.
+ *
+ * The owner took out address, county, gender, citizenship, license number, and the emergency contact's
+ * address. Answers saved before that stay in the stored JSON, but nothing reads or shows them.
  */
 final class EmployeeInfoFields {
 
@@ -17,14 +20,12 @@ final class EmployeeInfoFields {
 	static final List<Field> PERSONAL = List.of(
 		user("firstName", "First name", Kind.TEXT), user("lastName", "Last name", Kind.TEXT),
 		user("email", "Email", Kind.TEXT),
-		opt("gender", "Gender"), opt("citizenship", "Citizenship"),
-		req("address", "Home address", Kind.TEXT), req("county", "County", Kind.TEXT),
 		user("phone", "Phone", Kind.PHONE), user("birthday", "Birthday", Kind.DATE),
-		opt("cosmetologyLicense", "Cosmetology license number"));
+		new Field("licenseExpires", "Cosmetology license expiration date", Kind.DATE, false, false));
 
 	static final List<Field> EMERGENCY = List.of(
 		req("name", "Emergency contact name", Kind.TEXT), req("relationship", "Relationship", Kind.TEXT),
-		opt("address", "Emergency contact address"), req("phone", "Emergency contact phone", Kind.PHONE),
+		req("phone", "Emergency contact phone", Kind.PHONE),
 		new Field("phone2", "Second phone", Kind.PHONE, false, false));
 
 	static final List<Field> FAVORITES = java.util.stream.Stream.of(

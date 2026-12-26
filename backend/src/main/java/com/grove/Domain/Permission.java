@@ -54,7 +54,7 @@ public enum Permission {
 		"Shirt size, favorites, and allergies, for people ranked below them.",
 		EnumSet.of(Role.GENERAL_MANAGER, Role.MANAGER)),
 	VIEW_PERSONAL_INFO("See personal information and emergency contacts",
-		"Address, license, and emergency contact, for people ranked below them.",
+		"Phone, birthday, license expiration date, and emergency contact, for people ranked below them.",
 		EnumSet.of(Role.GENERAL_MANAGER)),
 	VIEW_HIRING_TERMS("See pay and hiring terms",
 		"Pay rate and the terms each employee signed, for people ranked below them.",

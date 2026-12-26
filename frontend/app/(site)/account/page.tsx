@@ -46,7 +46,7 @@ export default function AccountPage() {
 
       <section className="card mt-6 p-5">
         <h2 className="text-lg font-bold">My information</h2>
-        <p className="mt-3 text-sm">Your address, emergency contact, and favorite things. Keep them up to date when something changes.</p>
+        <p className="mt-3 text-sm">Your contact information, emergency contact, and favorite things. Keep them up to date when something changes.</p>
         <Link href="/onboarding" className="btn-ghost mt-3 inline-block">See or change it</Link>
       </section>
 

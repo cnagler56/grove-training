@@ -88,12 +88,8 @@ export const PERSONAL_FIELDS: FieldDef[] = [
   { name: 'lastName', label: 'Last name', required: true, autoComplete: 'family-name' },
   { name: 'email', label: 'Email', kind: 'email', required: true, autoComplete: 'email' },
   { name: 'phone', label: 'Phone', kind: 'phone', required: true, autoComplete: 'tel' },
-  { name: 'address', label: 'Home address', required: true, wide: true, hint: 'Street, apartment, city, state, and ZIP', autoComplete: 'street-address' },
-  { name: 'county', label: 'County', required: true, hint: 'The county you live in, like Hennepin' },
   { name: 'birthday', label: 'Birthday', kind: 'date', required: true },
-  { name: 'gender', label: 'Gender (optional)' },
-  { name: 'citizenship', label: 'Citizenship (optional)' },
-  { name: 'cosmetologyLicense', label: 'Cosmetology license number', hint: 'If you have one' },
+  { name: 'licenseExpires', label: 'Cosmetology license expiration date', kind: 'date', hint: 'If you have a license' },
 ];
 
 export const EMERGENCY_FIELDS: FieldDef[] = [
@@ -101,7 +97,6 @@ export const EMERGENCY_FIELDS: FieldDef[] = [
   { name: 'relationship', label: 'Relationship', required: true, hint: 'Like mother, partner, or friend' },
   { name: 'phone', label: 'Phone', kind: 'phone', required: true },
   { name: 'phone2', label: 'Second phone (optional)', kind: 'phone' },
-  { name: 'address', label: 'Address (optional)', wide: true },
 ];
 
 export const FAVORITE_FIELDS: FieldDef[] = [
