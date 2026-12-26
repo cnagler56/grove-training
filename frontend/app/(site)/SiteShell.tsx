@@ -40,8 +40,8 @@ function Count({ n, label, tone = 'accent' }: { n: number; label: string; tone?:
 
 /** Pages with wide tables and card grids get a wider layout (header included, so it lines up). */
 const WIDE_PAGES = ['/payroll', '/my-week', '/admin/stats', '/schedule/edit', '/time-off/calendar'];
-/** A Team profile, e.g. /admin/team/12: wide for its Every week table. */
-const PROFILE = /^\/admin\/team\/\d+/;
+/** An employee's profile, e.g. /employee-info/12: wide for its Every week table. */
+const PROFILE = /^\/employee-info\/\d+/;
 const pageWidth = (pathname: string) =>
   (WIDE_PAGES.some((p) => pathname.startsWith(p)) || PROFILE.test(pathname) ? 'max-w-7xl' : 'max-w-5xl');
 
@@ -119,8 +119,7 @@ function Header() {
       ...page(perms.payrollNotes, '/payroll-notes', 'Payroll notes'),
     ] },
     { label: 'People', items: [
-      ...page(manages, '/admin/team', 'Team'),
-      ...page(seesEmployeeInfo(perms), '/employee-info', 'Employee info'),
+      ...page(manages || seesEmployeeInfo(perms), '/employee-info', 'Employee info'),
       ...page(manages, '/admin/checklists', 'New hire checklists'),
       ...page(isOwner, '/admin/applicants', 'Applicants', newApplicants),
       ...page(manages, '/admin/models', 'Models'),
@@ -308,7 +307,8 @@ function Gate({ children }: { children: React.ReactNode }) {
     || (needsCallIns && !perms.callIns)
     || (needsLoyalty && !perms.viewLoyalty)
     || (needsMissed && !perms.viewMissed)
-    || (needsEmployeeInfo && !seesEmployeeInfo(perms))
+    || (needsEmployeeInfo && !canManageSite(user.roles) && !seesEmployeeInfo(perms))
+    || (pathname.startsWith('/employee-info/new') && !canManageSite(user.roles))
     || (needsScheduleView && !seesSchedule(perms))
     || (needsScheduleEdit && !perms.editSchedule && !perms.approveSchedule));
 

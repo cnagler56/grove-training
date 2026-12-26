@@ -25,7 +25,7 @@ import com.grove.Repository.UserRepository;
 /**
  * Call ins: an employee called in and didn't come to work that day. People with
  * the CALL_INS permission (the owner decides on Settings) log them on the Call ins
- * tab and see each person's call ins on their Team profile.
+ * tab and see each person's call ins on their Employee info profile.
  */
 @Service
 public class CallInService {
@@ -33,7 +33,7 @@ public class CallInService {
 	static final int MAX_NOTE = 500;
 	private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("EEE, MMM d");
 
-	/** One call in as shown on the tab and the Team profile. */
+	/** One call in as shown on the tab and the Employee info profile. */
 	public record CallInView(Long id, Long userId, String name, LocalDate date, String note,
 		String loggedByName, LocalDateTime loggedAt) {}
 

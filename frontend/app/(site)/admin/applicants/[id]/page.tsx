@@ -134,7 +134,7 @@ export default function ApplicantPage() {
         {app.status === 'HIRED' && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[var(--success-soft)] px-4 py-3 text-sm">
             <span>Ready to give {app.firstName} access to training videos?</span>
-            <Link href={`/admin/team/new?application=${app.id}`} className="btn">Create their account</Link>
+            <Link href={`/employee-info/new?application=${app.id}`} className="btn">Create their account</Link>
           </div>
         )}
       </section>

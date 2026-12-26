@@ -27,7 +27,7 @@ export default function CallInsPage() {
 function CallInsTab() {
   const { user } = useUser();
   const params = useSearchParams();
-  // "Add a call in" on a Team profile opens this with that person picked.
+  // "Add a call in" on an Employee info profile opens this with that person picked.
   const preset = Number(params.get('employee')) || null;
   const [data, setData] = useState<CallIns | null>(null);
   const [userId, setUserId] = useState<number | null>(preset);

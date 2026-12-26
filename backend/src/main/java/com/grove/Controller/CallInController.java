@@ -18,7 +18,7 @@ import com.grove.Service.CallInService.CallInView;
 import com.grove.Service.CallInService.CallIns;
 import com.grove.Service.SessionService;
 
-/** The Call ins tab and each person's call ins on their Team profile. The owner decides who can use it. */
+/** The Call ins tab and each person's call ins on their Employee info profile. The owner decides who can use it. */
 @RestController
 @RequestMapping("/api/call-ins")
 public class CallInController {

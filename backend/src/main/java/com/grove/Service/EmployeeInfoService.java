@@ -171,7 +171,7 @@ public class EmployeeInfoService {
 		if (!canSee(actor, user)) throw forbidden();
 		EmployeeInfo info = info(userId);
 		if (info.getInvitedAt() == null || info.getInviteAcceptedAt() != null) {
-			throw bad("They already have a password. Use Reset password on their Team profile instead.");
+			throw bad("They already have a password. Use Reset password on their Employee info profile instead.");
 		}
 		if (!user.isActive()) throw bad("Their account is disabled");
 		if (email && !mailer.isOn()) throw bad("Email isn't set up on the server");

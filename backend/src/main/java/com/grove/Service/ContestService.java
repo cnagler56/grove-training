@@ -409,7 +409,7 @@ public class ContestService {
 			User u = users.findById(p.userId()).orElse(null);
 			if (u == null || !u.isActive() || !u.getRoles().isStaff()) throw bad("One of those people isn't on the team anymore");
 			if (u.getRoles() == Role.RECEPTIONIST) throw bad("Receptionists aren't part of contests");
-			if (!canEnter(u)) throw bad(name(u) + " isn't linked to Salon Ultimate yet. Link them on the Team page first.");
+			if (!canEnter(u)) throw bad(name(u) + " isn't linked to Salon Ultimate yet. Link them on the Employee info page first.");
 			Integer team = teamNames.isEmpty() ? null : p.team();
 			if (!teamNames.isEmpty() && (team == null || team < 0 || team >= teamNames.size())) throw bad("Put " + name(u) + " on a team");
 			people.add(new PersonInput(u.getUserId(), team));

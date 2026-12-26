@@ -5,7 +5,7 @@ import { api, type MyStats } from '@/src/lib/api';
 import EveryWeekTable from '@/src/components/EveryWeekTable';
 
 /**
- * On a Team profile: the employee's "Every week" table from their My week page.
+ * On an Employee info profile: the employee's "Every week" table from their My week page.
  * Pay rate and tips columns only come for people who can see the Payroll tab.
  */
 export default function EveryWeekCard({ userId, name }: { userId: number; name: string }) {

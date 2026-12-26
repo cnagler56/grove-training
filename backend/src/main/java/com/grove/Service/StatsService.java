@@ -227,7 +227,7 @@ public class StatsService {
 	}
 
 	/**
-	 * One employee's weeks for their Team profile, newest first: the same numbers as their
+	 * One employee's weeks for their Employee info profile, newest first: the same numbers as their
 	 * My week. Pay rate and tips only with {@code withPay} (people who can see the Payroll
 	 * tab); otherwise just what managers see on the leaderboards.
 	 */
@@ -262,7 +262,7 @@ public class StatsService {
 			imports.findById(shown).map(StatsService::view).orElse(null), rows, teamWeeks());
 	}
 
-	/** Every name Salon Ultimate has reported and who it's linked to (for the Team page). */
+	/** Every name Salon Ultimate has reported and who it's linked to (for the Employee info page). */
 	public List<SalonUltimateName> names() {
 		Map<String, User> linked = linkedUsers();
 		return stats.names().stream()

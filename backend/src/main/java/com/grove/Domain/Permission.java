@@ -21,7 +21,7 @@ public enum Permission {
 		"Get time off requests, then approve them or send them back with a message.",
 		EnumSet.of(Role.GENERAL_MANAGER)),
 	CALL_INS("Track call ins",
-		"Use the Call ins tab to log when an employee calls in, and see each person's call ins on their Team profile.",
+		"Use the Call ins tab to log when an employee calls in, and see each person's call ins on their Employee info profile.",
 		EnumSet.of(Role.GENERAL_MANAGER, Role.MANAGER)),
 	POST_UPDATES("Post on the team board",
 		"Write posts and share photos on the staff Home page. Everyone on staff can comment and like.",

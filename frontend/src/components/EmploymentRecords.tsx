@@ -98,7 +98,7 @@ function YesNo({ label, value, onChange }: { label: string; value: boolean | nul
   );
 }
 
-/** On a Team profile, for people the owner allows: why they left, and their warning log. */
+/** On an Employee info profile, for people the owner allows: why they left, and their warning log. */
 export default function EmploymentRecordsCards({ userId, name, active }: { userId: number; name: string; active: boolean }) {
   const [data, setData] = useState<EmploymentRecords | null>(null);
   const [error, setError] = useState<string | null>(null);

@@ -57,7 +57,7 @@ export default function ChecklistPage() {
       <h1 className="mt-2 text-3xl font-extrabold tracking-tight">{list.name}</h1>
       <p className="mt-1 text-sm opacity-70">
         New hire checklist. {list.started ? `${done} of ${list.total} done. ` : 'Not started. '}
-        <Link href={`/admin/team/${userId}`} className="underline underline-offset-4">Team profile</Link>
+        <Link href={`/employee-info/${userId}`} className="underline underline-offset-4">Employee info profile</Link>
       </p>
       {error && <p role="alert" className="sticky top-0 z-10 mt-3 border border-[var(--danger)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--danger)]">{error}</p>}
 

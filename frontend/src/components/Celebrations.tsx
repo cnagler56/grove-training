@@ -53,7 +53,7 @@ export function UpcomingCelebrations({ items, until }: { items: Celebration[]; u
           ))}
         </ul>
       )}
-      <p className="mt-3 text-xs opacity-60">From birthdays and hire dates on the Team page.</p>
+      <p className="mt-3 text-xs opacity-60">From birthdays and hire dates on the Employee info page.</p>
     </section>
   );
 }

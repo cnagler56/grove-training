@@ -175,7 +175,7 @@ export default function PayPeopleCard({ rules, onChange }: { rules: PayRules; on
                     <div className="text-xs">
                       {p.role
                         ? <span className="opacity-60">{roleLabel(p.role)}</span>
-                        : <span className="font-semibold text-[var(--warn)]">Not linked to a site account (Team page)</span>}
+                        : <span className="font-semibold text-[var(--warn)]">Not linked to a site account (Employee info page)</span>}
                     </div>
                   </td>
                   <td className="px-2 py-2">

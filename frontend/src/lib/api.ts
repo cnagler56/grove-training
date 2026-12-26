@@ -217,7 +217,7 @@ export interface MyPermissions {
   viewPayroll: boolean;
   /** The monthly goals card on Home. */
   viewGoals: boolean;
-  /** The Call ins tab, and call ins on Team profiles. */
+  /** The Call ins tab, and call ins on Employee info profiles. */
   callIns: boolean;
   /** Ads on the calendar (adding them includes seeing them). */
   viewMarketing: boolean;
@@ -231,7 +231,7 @@ export interface MyPermissions {
   viewFavorites: boolean;
   viewPersonalInfo: boolean;
   viewHiringTerms: boolean;
-  /** Termination details and the warning log on Team profiles. */
+  /** Termination details and the warning log on Employee info profiles. */
   employmentRecords: boolean;
 }
 
@@ -1670,7 +1670,7 @@ export const api = {
   salesSummaryRecipients: () => send<SummaryRecipient[]>('/api/owner/daily-sales/recipients'),
   setSalesSummaryRecipient: (userId: number, on: boolean) =>
     send<SummaryRecipient[]>('/api/owner/daily-sales/recipients', 'PUT', { userId, on }),
-  /** One employee's My week numbers for their Team profile (pay only for people who see the Payroll tab). */
+  /** One employee's My week numbers for their Employee info profile (pay only for people who see the Payroll tab). */
   memberWeeks: (userId: number) => send<MyStats>(`/api/admin/team/${userId}/weeks`),
   callIns: (userId?: number) => send<CallIns>(`/api/call-ins${userId ? `?userId=${userId}` : ''}`),
   addCallIn: (userId: number, date: string, note: string) =>

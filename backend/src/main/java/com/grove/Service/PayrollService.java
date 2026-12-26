@@ -344,7 +344,7 @@ public class PayrollService {
 				WeeklyStat b = second.get(n.toLowerCase());
 				Role role = pay.roleOf(n);
 				String problem = role == null
-					? "Not linked to a site account, so paid as a stylist. Link them on the Team page."
+					? "Not linked to a site account, so paid as a stylist. Link them on the Employee info page."
 					: null;
 				return new PayrollPayRow(n, PayService.lastFirst(n), role, problem,
 					a == null ? null : payWeek(a, rates.apply(a)), b == null ? null : payWeek(b, rates.apply(b)));

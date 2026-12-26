@@ -60,7 +60,7 @@ public final class Dtos {
 
 	public record CompletionRow(Long userId, String name, String email, LocalDateTime completedAt) {}
 
-	/** An employee on the admin Team pages. */
+	/** An employee on the Employee info pages. */
 	public record TeamMember(
 		Long userId,
 		String firstName,
@@ -420,7 +420,7 @@ public final class Dtos {
 	public record MonthStats(LocalDate monthStart, LocalDate currentMonth, boolean configured,
 		MonthImportView lastImport, LocalDate through, List<TeamStatRow> rows) {}
 
-	/** A name from Salon Ultimate and who on the site it's linked to, for the Team page picker. */
+	/** A name from Salon Ultimate and who on the site it's linked to, for the Employee info page picker. */
 	public record SalonUltimateName(String name, Long linkedUserId, String linkedTo) {}
 
 	public record SalonUltimateLink(String name) {}

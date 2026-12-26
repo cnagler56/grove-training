@@ -58,7 +58,7 @@ public class StatsController {
 	}
 
 	/**
-	 * One employee's weeks for their Team profile (managers and up). Pay rate and tips
+	 * One employee's weeks for their Employee info profile (managers and up). Pay rate and tips
 	 * only for people who can see the Payroll tab; everyone else gets leaderboard numbers.
 	 */
 	@GetMapping("/api/admin/team/{userId}/weeks")

@@ -19,7 +19,7 @@ import com.grove.Service.EmploymentRecordService.Records;
 import com.grove.Service.EmploymentRecordService.TerminationInput;
 import com.grove.Service.SessionService;
 
-/** Termination details and the discipline log, on Team profiles. The owner decides who can use them. */
+/** Termination details and the discipline log, on Employee info profiles. The owner decides who can use them. */
 @RestController
 @RequestMapping("/api/employment-records")
 public class EmploymentRecordController {

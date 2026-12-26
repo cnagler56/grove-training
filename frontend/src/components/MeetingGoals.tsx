@@ -164,7 +164,7 @@ export function GoalEditor({ employeeId, employeeName }: { employeeId: number; e
       <h3 className="font-extrabold">Goals for {employeeName}</h3>
       <p className="mt-1 text-xs opacity-60">{employeeName} sees these on their Meetings tab as soon as you add them.</p>
       {!list.linked ? (
-        <p className="mt-2 opacity-70">Goals need their account matched to a Salon Ultimate name. Set it on their Team profile.</p>
+        <p className="mt-2 opacity-70">Goals need their account matched to a Salon Ultimate name. Set it on their Employee info profile.</p>
       ) : (
         <>
           {current.length > 0 && (

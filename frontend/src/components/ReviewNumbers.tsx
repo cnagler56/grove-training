@@ -66,7 +66,7 @@ export function ReviewNumbersTable({ data, employeeName, mine = false, past = fa
       {!data.linked ? (
         <p className="mt-1 opacity-70">
           Sales numbers aren&apos;t showing because this account isn&apos;t matched to a Salon Ultimate name.{' '}
-          {mine ? 'Ask a manager to set it.' : 'Set it on their Team profile.'}
+          {mine ? 'Ask a manager to set it.' : 'Set it on their Employee info profile.'}
         </p>
       ) : data.since.weeks === 0 && (
         <p className="mt-1 opacity-70">

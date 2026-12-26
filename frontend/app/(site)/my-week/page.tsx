@@ -78,7 +78,7 @@ export default function MyWeekPage() {
 
       {!data.linked ? (
         <p className="card p-5 text-sm">
-          Your numbers aren&apos;t connected yet. Ask a manager to link your Salon Ultimate name on the Team page.
+          Your numbers aren&apos;t connected yet. Ask a manager to link your Salon Ultimate name on the Employee info page.
         </p>
       ) : !week ? (
         <p className="card p-5 text-sm opacity-80">

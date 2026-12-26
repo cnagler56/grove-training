@@ -30,7 +30,7 @@ this app only stores titles, categories, who's watched what, and accounts.
   (service and retail sales, product per guest, hours) from the "Calculate Gross Pay"
   report. Staff see only their own on **My week**; managers and up see everyone on
   **Leaderboards** and can pull any past week. Link each person to their Salon
-  Ultimate name on their Team page (exact name matches link automatically). If a
+  Ultimate name on their Employee info page (exact name matches link automatically). If a
   timecard is still open, Salon Ultimate refuses the report and Leaderboards says
   which one to close. Colors, treatments, and waxes come from the store's "Detailed
   Service" report, separated by employee, with whole-team totals by week and month.

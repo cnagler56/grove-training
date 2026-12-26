@@ -8,7 +8,7 @@ import { weekRangeLabel } from '@/src/lib/schedule';
 /**
  * The "Every week" table from My week: one row per Saturday–Friday week, newest first.
  * Columns only appear when some week has them, so pay columns (rate, tips) show up only
- * when the server sent them: to the employee themselves, or on a Team profile to people
+ * when the server sent them: to the employee themselves, or on an Employee info profile to people
  * who can see the Payroll tab. With `onPick`, rows can be clicked to pick a week.
  * Shows {@link VISIBLE_WEEKS} weeks, then scrolls under a header that stays put.
  */

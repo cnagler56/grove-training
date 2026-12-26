@@ -46,7 +46,7 @@ public class EmploymentRecordService {
 	/** {@code current}: null while they work here, or when nothing was filled in. {@code earlier}: before they were rehired. */
 	public record Records(TerminationView current, List<TerminationView> earlier, List<DisciplineView> discipline) {}
 
-	/** One former employee's details, for the list on the Team page. */
+	/** One former employee's details, for the list on the Employee info page. */
 	public record FormerView(Long userId, TerminationView termination) {}
 
 	public record TerminationInput(LocalDate date, String reason, Boolean rehire, Boolean keyReturned) {}

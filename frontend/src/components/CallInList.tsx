@@ -14,13 +14,13 @@ const dayAndDate = (iso: string) => `${DAY_SHORT[weekday(iso)]}, ${formatDate(is
 
 /**
  * Call ins, newest first: the day, who (optional), the note, and who logged it,
- * with Remove for one logged by mistake. Used on the Call ins tab and Team profiles.
+ * with Remove for one logged by mistake. Used on the Call ins tab and Employee info profiles.
  */
 export default function CallInList({ items, showName = true, linkNames = false, onRemoved }: {
   items: CallInView[];
   /** Show whose call in it is (off on a person's own profile). */
   showName?: boolean;
-  /** Names link to the person's Team profile (for people who can open the Team page). */
+  /** Names link to the person's Employee info profile (for people who can open the Employee info page). */
   linkNames?: boolean;
   onRemoved: () => void;
 }) {
@@ -57,7 +57,7 @@ export default function CallInList({ items, showName = true, linkNames = false, 
                   <>
                     <span className="font-normal opacity-50"> · </span>
                     {linkNames
-                      ? <Link href={`/admin/team/${c.userId}`} className="hover:underline">{c.name}</Link>
+                      ? <Link href={`/employee-info/${c.userId}`} className="hover:underline">{c.name}</Link>
                       : c.name}
                   </>
                 )}

@@ -84,7 +84,7 @@ function AddEmployee() {
           </p>
           <InviteLink userId={member.userId} firstName={member.firstName} phone={member.phone} email={member.email} invite={invite} onChange={(i) => setCreated({ member, invite: i })} />
           <div className="mt-4 flex flex-wrap gap-2">
-            <Link href={isOwner ? `/employee-info/${member.userId}` : `/admin/team/${member.userId}`} className="btn-ghost">View {member.firstName}</Link>
+            <Link href={`/employee-info/${member.userId}`} className="btn-ghost">View {member.firstName}</Link>
             <button className="btn-ghost" onClick={() => { setCreated(null); setForm(blank()); setHiring(blankHiring()); }}>Add another</button>
           </div>
         </div>
@@ -94,7 +94,7 @@ function AddEmployee() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <Link href="/admin/team" className="text-sm opacity-70 hover:opacity-100">Back to team</Link>
+      <Link href="/employee-info" className="text-sm opacity-70 hover:opacity-100">Back to employee info</Link>
       <h1 className="mt-3 text-3xl font-extrabold tracking-tight">Add employee</h1>
       <p className="mt-1 text-sm opacity-70">
         {isOwner ? 'You fill in who they are and their hiring terms. They fill in the rest from a private link.'

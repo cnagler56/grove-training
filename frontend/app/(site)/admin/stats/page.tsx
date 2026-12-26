@@ -336,5 +336,5 @@ export default function LeaderboardsPage() {
 function Name({ row }: { row: TeamStatRow }) {
   return row.userId === null
     ? <span className="opacity-70">{row.name}</span>
-    : <Link href={`/admin/team/${row.userId}`} className="font-semibold hover:underline">{row.name}</Link>;
+    : <Link href={`/employee-info/${row.userId}`} className="font-semibold hover:underline">{row.name}</Link>;
 }

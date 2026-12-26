@@ -70,8 +70,8 @@ function InfoField({ def, value, onChange, required }: {
 }
 
 /** Every question in one section. The same form for employees and for an owner filling it in. */
-export default function SectionFields({ section, ...p }: Props & { section: InfoSection }) {
-  if (section === 'PERSONAL') return <Fields defs={PERSONAL_FIELDS} {...p} />;
+export default function SectionFields({ section, only, ...p }: Props & { section: InfoSection; only?: string[] }) {
+  if (section === 'PERSONAL') return <Fields defs={PERSONAL_FIELDS.filter((f) => !only || only.includes(f.name))} {...p} />;
   if (section === 'EMERGENCY') return <Fields defs={EMERGENCY_FIELDS} {...p} />;
   if (section === 'HIRING') {
     return (
@@ -128,10 +128,10 @@ function termValue(key: string, v: string): string {
 }
 
 /** A section's answers, read only, for people who can look but not change. Blank answers are left out. */
-export function SectionAnswers({ section, values }: { section: Exclude<InfoSection, 'HIRING'>; values: InfoValues }) {
+export function SectionAnswers({ section, values, only }: { section: Exclude<InfoSection, 'HIRING'>; values: InfoValues; only?: string[] }) {
   const defs = section === 'PERSONAL' ? PERSONAL_FIELDS : section === 'EMERGENCY' ? EMERGENCY_FIELDS
     : [...FAVORITE_FIELDS, ...LIKE_FIELDS, ALLERGY_FIELD, ...ABOUT_FIELDS];
-  const filled = defs.filter((f) => values[f.name]);
+  const filled = defs.filter((f) => values[f.name] && (!only || only.includes(f.name)));
   if (filled.length === 0) return <p className="text-sm text-[var(--muted)]">Nothing filled in yet.</p>;
   return (
     <dl className="grid gap-x-8 text-sm sm:grid-cols-2">

@@ -6,7 +6,7 @@ import { api, type CallInView } from '@/src/lib/api';
 import CallInList from '@/src/components/CallInList';
 import { addDays, todayIso } from '@/src/lib/schedule';
 
-/** On a Team profile, for people allowed to track call ins: this person's call ins, newest first. */
+/** On an Employee info profile, for people allowed to track call ins: this person's call ins, newest first. */
 export default function CallInsCard({ userId, name }: { userId: number; name: string }) {
   const [items, setItems] = useState<CallInView[] | null>(null);
   const [error, setError] = useState<string | null>(null);

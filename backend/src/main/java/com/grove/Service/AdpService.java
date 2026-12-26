@@ -188,7 +188,7 @@ public class AdpService {
 			if (su != null) {
 				extras.put(su.toLowerCase(), e);
 			} else if (e.ptoHours().signum() > 0 || e.pendingPtoHours().signum() > 0) {
-				problems.add(e.name() + " has paid time off but isn't linked to a Salon Ultimate name. Link them on the Team page.");
+				problems.add(e.name() + " has paid time off but isn't linked to a Salon Ultimate name. Link them on the Employee info page.");
 			} else {
 				people.add(new AdpFilePerson(PayService.lastFirst(e.name()), null, false, null, List.of(), notes(e)));
 			}

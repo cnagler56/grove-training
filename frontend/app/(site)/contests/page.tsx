@@ -436,7 +436,7 @@ function ContestForm({ form, setForm, people, busy, isNew, onSubmit, onCancel }:
         {people === null ? (
           <p className="opacity-60">Loading…</p>
         ) : people.length === 0 ? (
-          <p className="opacity-80">No one is linked to Salon Ultimate yet. Link people on the Team page first.</p>
+          <p className="opacity-80">No one is linked to Salon Ultimate yet. Link people on the Employee info page first.</p>
         ) : (
           <ul className="grid gap-x-4 sm:grid-cols-2">
             {people.map((p) => {
