@@ -111,12 +111,13 @@ class PayrollTests {
 
 	@Test
 	void ownersAndGeneralManagersAddNotesThatShowOnThePayrollTab() throws Exception {
-		long deduction = add(gm, "DEDUCTION", "25.50", "Uniform shirt").andExpect(status().isCreated())
+		long deduction = add(owner, "DEDUCTION", "25.50", "Uniform shirt").andExpect(status().isCreated())
 			.andExpect(jsonPath("$.name").value("Ava Stone"))
-			.andExpect(jsonPath("$.createdByName").value("Gia Ray"))
+			.andExpect(jsonPath("$.createdByName").value("Owner Person"))
 			.andReturn().getResponse().getContentAsString().transform(PayrollTests::id);
 		add(owner, "ADDITION", "40", "Covered the front desk").andExpect(status().isCreated());
-		add(owner, "COMMENT", null, "Ask about her new address").andExpect(status().isCreated());
+		add(gm, "COMMENT", null, "Ask about her new address").andExpect(status().isCreated())
+			.andExpect(jsonPath("$.createdByName").value("Gia Ray"));
 
 		mvc.perform(get("/api/payroll/notes").param("checkDate", check.toString()).cookie(gm))
 			.andExpect(jsonPath("$.length()").value(3));
@@ -145,12 +146,46 @@ class PayrollTests {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.amount").value(30))
 			.andExpect(jsonPath("$.updatedByName").value("Owner Person"));
-		mvc.perform(delete("/api/payroll/notes/" + deduction).cookie(gm)).andExpect(status().isNoContent());
+		mvc.perform(delete("/api/payroll/notes/" + deduction).cookie(owner)).andExpect(status().isNoContent());
 		assertThat(notes.findAll()).hasSize(2);
 
 		// Another period is empty.
 		mvc.perform(get("/api/payroll/summary").param("checkDate", check.minusDays(14).toString()).cookie(owner))
 			.andExpect(jsonPath("$.employees.length()").value(0));
+	}
+
+	@Test
+	void onlyOwnersHandleMoneyNotes() throws Exception {
+		// Even a general manager who can see the Payroll tab only writes comments.
+		mvc.perform(put("/api/owner/permissions").cookie(owner).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"roles\":{\"VIEW_PAYROLL\":[\"GENERAL_MANAGER\"]}}"))
+			.andExpect(status().isOk());
+		for (String kind : new String[] {"DEDUCTION", "ADDITION", "BONUS"}) {
+			add(gm, kind, "5", "Try").andExpect(status().isForbidden());
+			add(ava, kind, "5", "Try").andExpect(status().isForbidden());
+		}
+		assertThat(notes.findAll()).isEmpty();
+
+		// An owner's deduction can be seen, but not changed, turned into a comment, or deleted.
+		long money = id(add(owner, "DEDUCTION", "25.50", "Uniform shirt").andReturn().getResponse().getContentAsString());
+		for (String kind : new String[] {"DEDUCTION", "COMMENT"}) {
+			mvc.perform(put("/api/payroll/notes/" + money).cookie(gm).contentType(MediaType.APPLICATION_JSON)
+					.content(json(avaId, check, kind, "1", "Changed")))
+				.andExpect(status().isForbidden());
+		}
+		mvc.perform(delete("/api/payroll/notes/" + money).cookie(gm)).andExpect(status().isForbidden());
+		assertThat(notes.findById(money).orElseThrow().getAmount()).isEqualByComparingTo("25.50");
+
+		// Comments are theirs to add, change and delete, but not to turn into money.
+		long comment = id(add(gm, "COMMENT", null, "New address").andExpect(status().isCreated())
+			.andReturn().getResponse().getContentAsString());
+		mvc.perform(put("/api/payroll/notes/" + comment).cookie(gm).contentType(MediaType.APPLICATION_JSON)
+				.content(json(avaId, check, "BONUS", "50", "Bonus")))
+			.andExpect(status().isForbidden());
+		mvc.perform(put("/api/payroll/notes/" + comment).cookie(gm).contentType(MediaType.APPLICATION_JSON)
+				.content(json(avaId, check, "COMMENT", null, "New phone")))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.note").value("New phone"));
+		mvc.perform(delete("/api/payroll/notes/" + comment).cookie(gm)).andExpect(status().isNoContent());
 	}
 
 	@Test
@@ -176,7 +211,7 @@ class PayrollTests {
 
 	@Test
 	void theOwnerAcknowledgesThenFinishesANoteAndTheAuthorIsTold() throws Exception {
-		long id = id(add(gm, "DEDUCTION", "25.50", "Uniform shirt").andExpect(jsonPath("$.status").value("NEW"))
+		long id = id(add(gm, "COMMENT", null, "Uniform shirt").andExpect(jsonPath("$.status").value("NEW"))
 			.andReturn().getResponse().getContentAsString());
 		Long gmId = users.findByEmail("gm@grove.test").orElseThrow().getUserId();
 		Long ownerId = users.findByEmail("owner@grove.test").orElseThrow().getUserId();
@@ -197,19 +232,18 @@ class PayrollTests {
 			.andExpect(jsonPath("$.finishedByName").value("Owner Person"));
 		assertThat(inbox.findAll()).anyMatch(n -> n.getUserId().equals(gmId) && n.getTitle().equals("Payroll note finished"));
 		mvc.perform(get("/api/payroll/summary").param("checkDate", check.toString()).cookie(owner))
-			.andExpect(jsonPath("$.openNotes").value(0))
-			.andExpect(jsonPath("$.deductions").value(25.5));
+			.andExpect(jsonPath("$.openNotes").value(0));
 
 		// Closed: it can't be changed or deleted until it's reopened.
 		mvc.perform(put("/api/payroll/notes/" + id).cookie(gm).contentType(MediaType.APPLICATION_JSON)
-				.content(json(avaId, check, "DEDUCTION", "30", null)))
+				.content(json(avaId, check, "COMMENT", null, "Two uniform shirts")))
 			.andExpect(status().isConflict());
 		mvc.perform(delete("/api/payroll/notes/" + id).cookie(gm)).andExpect(status().isConflict());
 		mvc.perform(put("/api/payroll/notes/" + id + "/reopen").cookie(owner)).andExpect(jsonPath("$.status").value("ACKNOWLEDGED"));
 
 		// Changing an acknowledged note sends it back to be acknowledged again.
 		mvc.perform(put("/api/payroll/notes/" + id).cookie(gm).contentType(MediaType.APPLICATION_JSON)
-				.content(json(avaId, check, "DEDUCTION", "30", null)))
+				.content(json(avaId, check, "COMMENT", null, "Two uniform shirts")))
 			.andExpect(jsonPath("$.status").value("NEW"));
 		assertThat(inbox.findAll()).anyMatch(n -> n.getUserId().equals(ownerId) && n.getTitle().equals("Payroll note changed"));
 	}

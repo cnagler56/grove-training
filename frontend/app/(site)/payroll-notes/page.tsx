@@ -21,7 +21,9 @@ const EMPTY: Draft = { userId: '', kind: 'DEDUCTION', amount: '', note: '' };
  */
 export default function PayrollNotesPage() {
   // Sales credits change pay rates, so the server keeps them to people who can see the Payroll tab.
-  const { perms } = useUser();
+  const { user, perms } = useUser();
+  // Only owners enter dollar amounts; everyone else writes comments. The server enforces it.
+  const isOwner = user?.roles === 'OWNER';
   const dialogs = useDialogs();
   const [periods, setPeriods] = useState<PayPeriods | null>(null);
   const [checkDate, setCheckDate] = useState('');
@@ -34,6 +36,7 @@ export default function PayrollNotesPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const kind: PayrollNoteKind = isOwner ? draft.kind : 'COMMENT';
   const dirty = draft.userId !== original.userId || draft.kind !== original.kind || draft.amount !== original.amount
     || draft.note.trim() !== original.note.trim();
   useUnsavedChangesGuard(dirty, { message: 'This payroll note isn\'t saved yet.' });
@@ -71,15 +74,15 @@ export default function PayrollNotesPage() {
     const body = {
       userId: Number(draft.userId),
       checkDate,
-      kind: draft.kind,
-      amount: draft.kind === 'COMMENT' ? null : Number(draft.amount),
+      kind,
+      amount: kind === 'COMMENT' ? null : Number(draft.amount),
       note: draft.note.trim() || null,
     };
     try {
       if (editing) await api.updatePayrollNote(editing, body);
       else await api.addPayrollNote(body);
       const who = people.find((p) => String(p.userId) === draft.userId)?.name ?? 'them';
-      setNotice(editing ? `Saved the change for ${who}.` : `Added a ${KIND[draft.kind][0].toLowerCase()} for ${who}.`);
+      setNotice(editing ? `Saved the change for ${who}.` : `Added a ${KIND[kind][0].toLowerCase()} for ${who}.`);
       setDraft(EMPTY); setOriginal(EMPTY);
       setEditing(null);
       load();
@@ -125,7 +128,7 @@ export default function PayrollNotesPage() {
       <div>
         <h1 className="text-3xl font-extrabold tracking-tight">Payroll notes</h1>
         <p className="mt-1 text-sm opacity-70">
-          Deductions, additions, bonuses, and comments for a pay period. They all show up on the Payroll tab.
+          {isOwner ? 'Deductions, additions, bonuses, and comments' : 'Comments'} for a pay period. They all show up on the Payroll tab.
         </p>
       </div>
 
@@ -151,14 +154,16 @@ export default function PayrollNotesPage() {
           </label>
           <label className="block text-sm">
             <span className="mb-1 block font-semibold opacity-80">Type</span>
-            <select className="input" value={draft.kind} onChange={(e) => setDraft({ ...draft, kind: e.target.value as PayrollNoteKind })}>
-              <option value="DEDUCTION">Deduction</option>
-              <option value="ADDITION">Addition</option>
-              <option value="BONUS">Bonus</option>
-              <option value="COMMENT">Comment only</option>
-            </select>
+            {isOwner ? (
+              <select className="input" value={kind} onChange={(e) => setDraft({ ...draft, kind: e.target.value as PayrollNoteKind })}>
+                <option value="DEDUCTION">Deduction</option>
+                <option value="ADDITION">Addition</option>
+                <option value="BONUS">Bonus</option>
+                <option value="COMMENT">Comment only</option>
+              </select>
+            ) : <span className="block py-2">Comment only</span>}
           </label>
-          {draft.kind !== 'COMMENT' && (
+          {kind !== 'COMMENT' && (
             <label className="block text-sm">
               <span className="mb-1 block font-semibold opacity-80">Amount ($)</span>
               <input className="input" type="number" inputMode="decimal" min="0.01" step="0.01" required
@@ -168,9 +173,9 @@ export default function PayrollNotesPage() {
         </div>
         <label className="block text-sm">
           <span className="mb-1 block font-semibold opacity-80">
-            {draft.kind === 'COMMENT' ? 'Comment' : 'What it\'s for (optional)'}
+            {kind === 'COMMENT' ? 'Comment' : 'What it\'s for (optional)'}
           </span>
-          <textarea className="input min-h-20" maxLength={500} required={draft.kind === 'COMMENT'}
+          <textarea className="input min-h-20" maxLength={500} required={kind === 'COMMENT'}
             value={draft.note} onChange={(e) => setDraft({ ...draft, note: e.target.value })} />
         </label>
         <div className="flex flex-wrap items-center gap-3">
@@ -209,7 +214,7 @@ export default function PayrollNotesPage() {
                   </div>
                   <div className={`mt-1 text-xs font-semibold ${noteStatus(n)[1]}`}>{noteStatus(n)[0]}</div>
                 </div>
-                {n.status !== 'FINISHED' && (
+                {n.status !== 'FINISHED' && (isOwner || n.kind === 'COMMENT') && (
                   <div className="flex shrink-0 gap-3">
                     <button className="text-sm font-semibold hover:underline" onClick={() => edit(n)}>Edit</button>
                     <button className="text-sm font-semibold text-[var(--danger)] hover:underline" onClick={() => void remove(n)}>Delete</button>

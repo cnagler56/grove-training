@@ -27,7 +27,7 @@ public enum Permission {
 		"Write posts and share photos on the staff Home page. Everyone on staff can comment and like.",
 		EnumSet.of(Role.GENERAL_MANAGER, Role.MANAGER)),
 	PAYROLL_NOTES("Add payroll notes",
-		"Use the Payroll notes tab to add deductions, additions, and comments for an employee on a pay period.",
+		"Use the Payroll notes tab to add comments for an employee on a pay period. Only owners can add deductions, additions, and bonuses.",
 		EnumSet.of(Role.GENERAL_MANAGER)),
 	VIEW_PAYROLL("See the Payroll tab",
 		"See everything for a pay period in one place: payroll notes plus paid time off hours.",

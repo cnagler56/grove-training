@@ -109,8 +109,7 @@ public class PayrollController {
 	@DeleteMapping("/notes/{id}")
 	public ResponseEntity<Void> delete(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token,
 			@PathVariable Long id) {
-		notesUser(token);
-		payroll.delete(id);
+		payroll.delete(notesUser(token), id);
 		return ResponseEntity.noContent().build();
 	}
 

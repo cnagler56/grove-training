@@ -154,6 +154,7 @@ public class PayrollService {
 	public PayrollNoteView add(User author, PayrollNoteInput input) {
 		PayrollNote n = new PayrollNote();
 		apply(n, input);
+		requireMoney(author, n);
 		n.setCreatedBy(author.getUserId());
 		n.setCreatedAt(LocalDateTime.now(zone));
 		PayrollNote saved = notes.save(n);
@@ -166,7 +167,10 @@ public class PayrollService {
 	public PayrollNoteView update(User editor, Long id, PayrollNoteInput input) {
 		PayrollNote n = find(id);
 		requireOpen(n);
+		// Checked before and after, so a deduction can't be turned into a comment either.
+		requireMoney(editor, n);
 		apply(n, input);
+		requireMoney(editor, n);
 		n.setUpdatedBy(editor.getUserId());
 		n.setUpdatedAt(LocalDateTime.now(zone));
 		boolean wasAcknowledged = n.getStatus() == PayrollNote.Status.ACKNOWLEDGED;
@@ -179,9 +183,10 @@ public class PayrollService {
 		return view(saved, names);
 	}
 
-	public void delete(Long id) {
+	public void delete(User viewer, Long id) {
 		PayrollNote n = find(id);
 		requireOpen(n);
+		requireMoney(viewer, n);
 		notes.delete(n);
 	}
 
@@ -246,6 +251,13 @@ public class PayrollService {
 		r.setFinishedBy(null);
 		r.setFinishedAt(null);
 		vacationPay.save(r);
+	}
+
+	/** Only owners enter, change or delete deductions, additions and bonuses. Everyone else writes comments. */
+	private static void requireMoney(User who, PayrollNote n) {
+		if (n.getKind() != Kind.COMMENT && who.getRoles() != Role.OWNER) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only owners can add or change deductions, additions, and bonuses");
+		}
 	}
 
 	private void requireOpen(PayrollNote n) {
