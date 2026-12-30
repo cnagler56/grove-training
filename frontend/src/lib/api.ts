@@ -157,21 +157,28 @@ export interface WeekSchedule {
   weekEnd: string;
   published: boolean;
   publishedAt: string | null;
-  /** DRAFT, PENDING (sent for approval), or POSTED. */
+  /** DRAFT, PENDING (submitted, not posted yet), or POSTED. */
   state: 'DRAFT' | 'PENDING' | 'POSTED';
-  /** Viewer can change this week (posted weeks: approvers only). */
+  /** Viewer can change this week (posted weeks: only people who can post). */
   canEdit: boolean;
-  /** Viewer can approve/post, take down, or send back. */
+  /** Viewer can post once it's reviewed, take down, and change posted weeks. */
   canApprove: boolean;
   submittedByName: string | null;
-  submittedToId: number | null;
-  submittedToName: string | null;
   submittedAt: string | null;
-  /** Why an approver sent it back. */
+  /** Why a reviewer sent it back. */
   returnNote: string | null;
   returnedByName: string | null;
-  /** Who the viewer can send this week to for approval. */
-  approvers: Person[];
+  /** The other roles that have to say it looks good before it can be posted. */
+  reviews: WeekReview[];
+  /** It's the viewer's turn to say it looks good. */
+  canSignOff: boolean;
+  /** Someone else submitted it, so the viewer can send it back with comments. */
+  canSendBack: boolean;
+  /** Everything needed is in, and the viewer can post it now. */
+  canPost: boolean;
+  /** When it posts on its own, "YYYY-MM-DDTHH:MM:SS" in the salon's time; null unless someone picked a time. */
+  postAt: string | null;
+  postByName: string | null;
   roster: RosterEntry[];
   shifts: ShiftView[];
   /** Every day this week someone is approved off (already in shifts as RO unless the day has a shift). */
@@ -197,11 +204,21 @@ export interface Person {
   role: UserRole;
 }
 
-/** A week waiting for the viewer's approval. */
+/** One role's review of a week. `signedByName` is null until someone in it says it looks good. */
+export interface WeekReview {
+  role: UserRole;
+  roleLabel: string;
+  signedByName: string | null;
+  signedAt: string | null;
+}
+
+/** A submitted week waiting for the viewer: to review, or (`ready`) to post. */
 export interface PendingWeek {
   weekStart: string;
   submittedByName: string | null;
   submittedAt: string | null;
+  /** Everyone said it looks good; it just needs posting. */
+  ready: boolean;
 }
 
 /** What the signed-in person can do with the schedule. */
@@ -1707,8 +1724,11 @@ export const api = {
     send<ScheduleTemplate>('/api/schedule/template', 'PUT', t),
   publishSchedule: (weekStart: string, published: boolean) =>
     send<WeekSchedule>(`/api/schedule/${weekStart}/published`, 'PUT', { published }),
-  submitSchedule: (weekStart: string, approverId: number) =>
-    send<WeekSchedule>(`/api/schedule/${weekStart}/submit`, 'POST', { approverId }),
+  /** Pick when a reviewed week posts on its own; null cancels it. */
+  postScheduleAt: (weekStart: string, postAt: string | null) =>
+    send<WeekSchedule>(`/api/schedule/${weekStart}/post-at`, 'PUT', { postAt }),
+  submitSchedule: (weekStart: string) => send<WeekSchedule>(`/api/schedule/${weekStart}/submit`, 'POST'),
+  scheduleLooksGood: (weekStart: string) => send<WeekSchedule>(`/api/schedule/${weekStart}/looks-good`, 'POST'),
   sendBackSchedule: (weekStart: string, note: string) =>
     send<WeekSchedule>(`/api/schedule/${weekStart}/send-back`, 'POST', { note }),
   waitingSchedules: () => send<PendingWeek[]>('/api/schedule/waiting'),

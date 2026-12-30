@@ -146,21 +146,28 @@ public final class Dtos {
 		LocalDate weekEnd,
 		boolean published,
 		LocalDateTime publishedAt,
-		/** DRAFT, PENDING (sent for approval), or POSTED. */
+		/** DRAFT, PENDING (submitted, not posted yet), or POSTED. */
 		String state,
 		/** Viewer can build/save this week (always false for a posted week unless they can approve). */
 		boolean canEdit,
-		/** Viewer can approve, post, take down, or send back. */
+		/** Viewer can post (once it's reviewed), take down, and change posted weeks. */
 		boolean canApprove,
 		String submittedByName,
-		Long submittedToId,
-		String submittedToName,
 		LocalDateTime submittedAt,
-		/** Note from an approver who sent the week back, shown to builders. */
+		/** Note from a reviewer who sent the week back, shown to builders. */
 		String returnNote,
 		String returnedByName,
-		/** Who this week can be sent to for approval (for builders; excludes the viewer). */
-		List<Person> approvers,
+		/** The other roles that have to say it looks good before it can be posted (for builders). */
+		List<WeekReview> reviews,
+		/** Submitted, and it's this viewer's turn to say it looks good. */
+		boolean canSignOff,
+		/** Submitted by someone else, so this viewer can send it back with comments. */
+		boolean canSendBack,
+		/** This viewer can post it now. */
+		boolean canPost,
+		/** When it posts on its own (salon time), if someone picked a time. Only sent to builders. */
+		LocalDateTime postAt,
+		String postByName,
 		List<RosterEntry> roster,
 		List<ShiftView> shifts,
 		/** Every day this week someone is approved off (also merged into shifts as RO where the day is empty). */
@@ -204,6 +211,9 @@ public final class Dtos {
 	public record TemplateSave(List<TemplateShiftDay> shifts, Map<Long, String> notes, List<TemplateModDay> managersOnDuty) {}
 
 	public record WeekPublish(boolean published) {}
+
+	/** When to post on its own, in the salon's time. Null cancels it. */
+	public record WeekPostAt(LocalDateTime postAt) {}
 
 	/** What the signed-in person can do with the schedule (drives tabs and buttons). */
 	public record MyPermissions(boolean viewSchedule, boolean editSchedule, boolean approveSchedule, boolean approveTimeOff, boolean postUpdates,
@@ -353,9 +363,11 @@ public final class Dtos {
 	public record Person(Long userId, String name, Role role) {}
 
 	/** A week waiting for the viewer's approval (Home page card). */
-	public record PendingWeek(LocalDate weekStart, String submittedByName, LocalDateTime submittedAt) {}
+	/** {@code ready}: everyone has said it looks good, so it's waiting to be posted, not reviewed. */
+	public record PendingWeek(LocalDate weekStart, String submittedByName, LocalDateTime submittedAt, boolean ready) {}
 
-	public record WeekSubmit(Long approverId) {}
+	/** One role's review of a submitted week. {@code signedByName} is null until someone in it says it looks good. */
+	public record WeekReview(Role role, String roleLabel, String signedByName, LocalDateTime signedAt) {}
 
 	public record WeekSendBack(String note) {}
 

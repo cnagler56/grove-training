@@ -5,12 +5,12 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { api, type RosterEntry, type ShiftInput, type WeekSchedule } from '@/src/lib/api';
 import ScheduleGrid, { cellKey as key, templateCell, type Cell } from '@/src/components/ScheduleGrid';
+import DateField from '@/src/components/DateField';
 import { SALON } from '@/src/lib/salon';
-import { useUser } from '@/src/lib/UserContext';
 import { useDialogs } from '@/src/components/Dialogs';
 import { confirmLeave, useUnsavedChangesGuard } from '@/src/lib/leaveGuard';
 import {
-  addDays, hhmm, longDayLabel, maxAtOnce, todayIso, weekDates, weekRangeLabel, weekStartOf,
+  addDays, hhmm, longDayLabel, maxAtOnce, timeLabel, timeOptions, todayIso, weekDates, weekRangeLabel, weekStartOf,
 } from '@/src/lib/schedule';
 
 /** The note on a day that's RO because its time off was approved. */
@@ -39,13 +39,13 @@ function ScheduleEditor() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [approverId, setApproverId] = useState<number | null>(null);
   // Private notes by employee id: only people who build or approve the schedule see them.
   const [notes, setNotes] = useState<Record<number, string>>({});
   // The MOD row: the manager on duty's id by date.
   const [mods, setMods] = useState<Record<string, number>>({});
-  const { user } = useUser();
   const dialogs = useDialogs();
+  // What's picked for Post later (starting at tomorrow, 9am): null while it's closed.
+  const [later, setLater] = useState<{ date: string | null; time: string } | null>(null);
 
   // Load the week (its roster is the Name column) whenever the week changes.
   useEffect(() => {
@@ -67,10 +67,9 @@ function ScheduleEditor() {
         setCells(next);
         setNotes(w.builderNotes ?? {});
         setMods(Object.fromEntries((w.managersOnDuty ?? []).map((m) => [m.date, m.userId])));
-        // Default "send to": whoever it was last sent to, or the only approver.
-        setApproverId(w.submittedToId ?? (w.approvers.length === 1 ? w.approvers[0].userId : null));
         setDirty(false);
         setEditing(null);
+        setLater(null);
         setError(null);
         setNotice(null);
       })
@@ -218,8 +217,8 @@ function ScheduleEditor() {
   }
 
   async function setPosted(published: boolean) {
-    if (published && dirty && !(await save())) return;
     setBusy(true);
+    setError(null);
     try {
       setWeek(await api.publishSchedule(weekStart, published));
       setNotice(published ? 'Posted. Staff can see this week now.' : 'Taken down. Staff can’t see this week.');
@@ -230,18 +229,46 @@ function ScheduleEditor() {
     }
   }
 
-  /** Save (if needed) and send the week to the chosen approver. */
-  async function sendForApproval() {
-    if (!approverId) { setError('Pick who should approve it.'); return; }
+  /** Have it post on its own at a time, or (null) cancel that. */
+  async function postLater(at: string | null) {
+    setBusy(true);
+    setError(null);
+    try {
+      const w = await api.postScheduleAt(weekStart, at);
+      setWeek(w);
+      setLater(null);
+      setNotice(w.postAt ? `Scheduled. It posts ${dateTimeLabel(w.postAt)}.` : 'Cancelled. It won’t post until someone posts it.');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not schedule the post');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Save (if needed) and submit the week to the other two roles. */
+  async function submitDraft() {
     if (dirty && !(await save())) return;
     setBusy(true);
     setError(null);
     try {
-      const w = await api.submitSchedule(weekStart, approverId);
-      setWeek(w);
-      setNotice(`Sent to ${w.submittedToName} for approval.`);
+      setWeek(await api.submitSchedule(weekStart));
+      setNotice('Submitted. The others have been told it’s ready to review.');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not send');
+      setError(e instanceof Error ? e.message : 'Could not submit');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function looksGood() {
+    if (dirty && !(await save())) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setWeek(await api.scheduleLooksGood(weekStart));
+      setNotice('Saved that it looks good to you.');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save your review');
     } finally {
       setBusy(false);
     }
@@ -249,8 +276,8 @@ function ScheduleEditor() {
 
   async function sendBack() {
     const note = await dialogs.prompt({
-      title: 'Send back',
-      message: 'What should they change? They’ll see this note.',
+      title: 'Send back with comments',
+      message: 'What should they change? They’ll see your comments and submit it again.',
       placeholder: 'e.g. We need a closer on Monday',
       multiline: true,
       confirmLabel: 'Send back',
@@ -260,7 +287,7 @@ function ScheduleEditor() {
     setError(null);
     try {
       setWeek(await api.sendBackSchedule(weekStart, note));
-      setNotice('Sent back with your note.');
+      setNotice('Sent back with your comments.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not send back');
     } finally {
@@ -273,12 +300,14 @@ function ScheduleEditor() {
 
   const readOnly = !week.canEdit;
   const pending = week.state === 'PENDING';
-  const waitingOnMe = pending && week.submittedToId === user?.userId;
-  // Builders who can't approve send the week on; approvers post it themselves.
-  const canSend = week.canEdit && !week.canApprove && !week.published;
+  const missing = week.reviews.filter((r) => !r.signedByName).map((r) => r.roleLabel.toLowerCase());
+  const signed = week.reviews.filter((r) => r.signedByName);
+  const others = missing.join(' and ');
+  // With nobody else to review it, a draft goes straight to posting.
+  const canSubmit = !readOnly && week.state === 'DRAFT' && week.reviews.length > 0;
   const STATE_BADGE = {
     DRAFT: ['Draft', 'bg-amber-100 text-[var(--warn)]'],
-    PENDING: ['Waiting for approval', 'bg-[var(--accent-soft)] text-[var(--accent-strong)]'],
+    PENDING: [missing.length ? 'Submitted for review' : week.postAt ? 'Scheduled to post' : 'Ready to post', 'bg-[var(--accent-soft)] text-[var(--accent-strong)]'],
     POSTED: ['Posted', 'bg-[var(--success-soft)] text-[var(--success)]'],
   } as const;
   const [badgeText, badgeClass] = STATE_BADGE[week.state];
@@ -320,23 +349,21 @@ function ScheduleEditor() {
         <Link href="/schedule" className="text-sm opacity-70 hover:opacity-100">Back to salon schedule</Link>
       </div>
 
-      {/* Where this week stands in the approval process. */}
-      {waitingOnMe ? (
+      {/* Where this week stands: submitted, looked over by the others, then posted. */}
+      {pending ? (
         <Banner tone="accent">
-          <b>{week.submittedByName}</b> sent this week for your approval{week.submittedAt && ` on ${longDayLabel(week.submittedAt.slice(0, 10))}`}.
-          Review it, then approve and post it, or send it back with a note.
-        </Banner>
-      ) : pending ? (
-        <Banner tone="accent">
-          Waiting for approval from <b>{week.submittedToName}</b>
-          {week.submittedByName && <> (sent by {week.submittedByName})</>}. You can still make changes; they&apos;ll see the latest version.
+          <b>{week.submittedByName}</b> submitted this week{week.submittedAt && ` on ${longDayLabel(week.submittedAt.slice(0, 10))}`}.
+          {signed.map((r) => <span key={r.role}> <b>{r.signedByName}</b> ({r.roleLabel.toLowerCase()}) says it looks good.</span>)}
+          {missing.length > 0 ? ` Still needs a looks good from the ${others}.` 
+            : week.postAt ? ` It posts to staff ${dateTimeLabel(week.postAt)}${week.postByName ? ` (set by ${week.postByName})` : ''}.` : ' It can be posted now.'}
+          {signed.length > 0 && !readOnly && (week.postAt ? ' Changing it cancels that, and they have to look again.' : ' Changing it means they have to look again.')}
         </Banner>
       ) : week.returnNote && !week.published ? (
         <Banner tone="warn">
-          <b>{week.returnedByName ?? 'An approver'}</b> sent this back: &ldquo;{week.returnNote}&rdquo;
+          <b>{week.returnedByName ?? 'A reviewer'}</b> sent this back: &ldquo;{week.returnNote}&rdquo; Make the changes, then submit it again.
         </Banner>
       ) : week.published && readOnly ? (
-        <Banner tone="muted">This week is posted. Only someone who can approve the schedule can change it now.</Banner>
+        <Banner tone="muted">This week is posted. Only someone who can post the schedule can change it now.</Banner>
       ) : null}
 
       {overStations.length > 0 && (
@@ -378,39 +405,50 @@ function ScheduleEditor() {
           <span className="flex-1" />
           <button className="btn-ghost" onClick={() => void save()} disabled={busy || !dirty}>Save</button>
 
-          {canSend && (
+          {canSubmit && (
+            <button className="btn" onClick={() => void submitDraft()} disabled={busy}>
+              {dirty ? 'Save and submit draft' : 'Submit draft'}
+            </button>
+          )}
+          {week.canSendBack && (
+            <button className="btn-ghost" onClick={() => void sendBack()} disabled={busy}>Send back with comments</button>
+          )}
+          {week.canSignOff && (
+            <button className="btn" onClick={() => void looksGood()} disabled={busy}>
+              {dirty ? 'Save, looks good' : 'Looks good'}
+            </button>
+          )}
+          {week.canApprove && week.published && (
+            <button className="btn-ghost" onClick={() => void setPosted(false)} disabled={busy}>Take down</button>
+          )}
+          {/* Changes have to be saved first: they can send the week back for another look. */}
+          {week.canPost && (
             <>
-              <select
-                className="input w-auto"
-                aria-label="Send to"
-                value={approverId ?? ''}
-                onChange={(e) => setApproverId(e.target.value ? Number(e.target.value) : null)}
-              >
-                <option value="">Send to…</option>
-                {week.approvers.map((p) => <option key={p.userId} value={p.userId}>{p.name}</option>)}
-              </select>
-              <button className="btn" onClick={() => void sendForApproval()} disabled={busy || !approverId}>
-                {pending ? 'Send again' : dirty ? 'Save and send for approval' : 'Send for approval'}
+              {week.postAt && <button className="btn-ghost" onClick={() => void postLater(null)} disabled={busy}>Cancel time</button>}
+              <button className="btn-ghost" onClick={() => setLater(later ? null : { date: (week.postAt ?? addDays(todayIso(), 1)).slice(0, 10), time: week.postAt?.slice(11, 16) ?? '09:00' })} disabled={busy || dirty}>
+                {week.postAt ? 'Change time' : 'Post later'}
               </button>
+              <button className="btn" onClick={() => void setPosted(true)} disabled={busy || dirty}>{week.postAt ? 'Post now' : 'Post to staff'}</button>
             </>
           )}
-
-          {week.canApprove && pending && (
-            <button className="btn-ghost" onClick={() => void sendBack()} disabled={busy}>Send back</button>
-          )}
-          {week.canApprove && (week.published ? (
-            <button className="btn-ghost" onClick={() => void setPosted(false)} disabled={busy}>Take down</button>
-          ) : (
-            <button className="btn" onClick={() => void setPosted(true)} disabled={busy}>
-              {pending ? 'Approve and post' : dirty ? 'Save and post to staff' : 'Post to staff'}
-            </button>
-          ))}
         </div>
       )}
-      {canSend && week.approvers.length === 0 && (
-        <p className="mt-2 text-sm text-[var(--danger)]">
-          Nobody can approve the schedule yet. Ask the owner to give a role approval rights on the Settings page.
-        </p>
+      {week.canPost && later && (
+        <div className="card mt-2 flex flex-wrap items-end gap-3 p-4 text-sm">
+          <DateField label="Post to staff on" value={later.date} onChange={(date) => setLater({ ...later, date })} />
+          <label className="block">
+            <span className="mb-1 block font-semibold opacity-80">Time</span>
+            <select className="input w-auto" value={later.time} onChange={(e) => setLater({ ...later, time: e.target.value })}>
+              {timeOptions('00:00', '23:30').map((t) => <option key={t} value={t}>{timeLabel(t)}</option>)}
+            </select>
+          </label>
+          <button className="btn" onClick={() => void postLater(`${later.date}T${later.time}`)} disabled={busy || dirty || !later.date}>Schedule post</button>
+          <button className="btn-ghost" onClick={() => setLater(null)}>Never mind</button>
+          <span className="py-2 opacity-60">Staff are notified when it posts.</span>
+        </div>
+      )}
+      {canSubmit && (
+        <p className="mt-2 text-sm opacity-70">Submitting sends it to the {others} to look over. Once they say it looks good, it can be posted.</p>
       )}
       {week.published && dirty && (
         <p className="mt-2 text-sm opacity-70">This week is already posted. Staff will see your changes as soon as you save.</p>
@@ -438,6 +476,9 @@ function ScheduleEditor() {
     </div>
   );
 }
+
+/** "2027-01-02T18:00:00" → "Sat, Jan 2 at 6pm". */
+const dateTimeLabel = (at: string) => `${longDayLabel(at.slice(0, 10))} at ${timeLabel(at.slice(11, 16))}`;
 
 /** A one-line status message above the schedule grid. */
 function Banner({ tone, children }: { tone: 'accent' | 'warn' | 'muted'; children: React.ReactNode }) {

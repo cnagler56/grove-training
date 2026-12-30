@@ -13,7 +13,7 @@ public enum NotificationKind {
 	MY_REQUESTS("Answers to your requests",
 		"Your time off or paid time off is approved or sent back, or your paid time off is entered into payroll."),
 	SCHEDULE("Schedule",
-		"A new week is posted, or a week is sent to you to approve or sent back to you."),
+		"A new week is posted, or a draft needs your review, is ready to post, or is sent back to you."),
 	PAYROLL_NOTES("Payroll notes",
 		"A payroll note is added or changed, or one you wrote is acknowledged or entered into payroll."),
 	VIDEOS("Training videos",

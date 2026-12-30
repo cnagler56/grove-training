@@ -30,31 +30,34 @@ public class ScheduleWeek {
 	@Column(name = "updated_at")
 	private LocalDateTime updatedAt;
 
-	// Approval: a builder sends the week to one approver. All null when not pending.
+	// Review: whoever built the week submits it to the other roles, who each sign off
+	// (see ScheduleSignOff). Null until it's submitted. Kept once posted.
 	@Column(name = "submitted_by")
 	private Long submittedBy;
-
-	@Column(name = "submitted_to")
-	private Long submittedTo;
 
 	@Column(name = "submitted_at")
 	private LocalDateTime submittedAt;
 
-	/** Why an approver sent the week back; cleared when it's sent again or posted. */
+	/** Why a reviewer sent the week back; cleared when it's sent again or posted. */
 	@Column(name = "return_note", length = 500)
 	private String returnNote;
 
 	@Column(name = "returned_by")
 	private Long returnedBy;
 
-	/** Sent for approval and waiting on the approver. */
-	public boolean isPending() { return !published && submittedTo != null; }
+	/** When to post it on its own, in the salon's time. Null unless someone picked a time. */
+	@Column(name = "post_at")
+	private LocalDateTime postAt;
+
+	/** Who picked that time. */
+	@Column(name = "post_by")
+	private Long postBy;
+
+	/** Submitted, and not posted yet. */
+	public boolean isPending() { return !published && submittedBy != null; }
 
 	public Long getSubmittedBy() { return submittedBy; }
 	public void setSubmittedBy(Long submittedBy) { this.submittedBy = submittedBy; }
-
-	public Long getSubmittedTo() { return submittedTo; }
-	public void setSubmittedTo(Long submittedTo) { this.submittedTo = submittedTo; }
 
 	public LocalDateTime getSubmittedAt() { return submittedAt; }
 	public void setSubmittedAt(LocalDateTime submittedAt) { this.submittedAt = submittedAt; }
@@ -65,11 +68,20 @@ public class ScheduleWeek {
 	public Long getReturnedBy() { return returnedBy; }
 	public void setReturnedBy(Long returnedBy) { this.returnedBy = returnedBy; }
 
-	/** Back to a plain draft: no pending approval. Keeps any send-back note unless told otherwise. */
+	public LocalDateTime getPostAt() { return postAt; }
+	public Long getPostBy() { return postBy; }
+
+	/** Post on its own at this time, or (null) don't. */
+	public void postLater(LocalDateTime at, Long by) {
+		postAt = at;
+		postBy = at == null ? null : by;
+	}
+
+	/** Back to a plain draft: not submitted. Keeps any send-back note unless told otherwise. */
 	public void clearSubmission() {
 		submittedBy = null;
-		submittedTo = null;
 		submittedAt = null;
+		postLater(null, null);
 	}
 
 	public LocalDate getWeekStart() { return weekStart; }

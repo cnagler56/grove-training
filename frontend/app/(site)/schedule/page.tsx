@@ -28,12 +28,12 @@ export default function SalonSchedulePage() {
 
   const today = todayIso();
   const thisWeek = weekStartOf(today);
-  // Builders and approvers see drafts and can open the editor.
+  // Builders and reviewers see drafts and can open the editor.
   const manages = !!current && (current.canEdit || current.canApprove);
   const visible = current && (current.published || manages);
   const status = current && ({
     DRAFT: ['Draft (staff can’t see it yet)', 'bg-amber-100 text-[var(--warn)]'],
-    PENDING: [`Waiting for approval${current.submittedToName ? ` from ${current.submittedToName}` : ''}`, 'bg-[var(--accent-soft)] text-[var(--accent-strong)]'],
+    PENDING: [current.reviews.every((r) => r.signedByName) ? (current.postAt ? 'Scheduled to post' : 'Ready to post') : 'Submitted for review', 'bg-[var(--accent-soft)] text-[var(--accent-strong)]'],
     POSTED: ['Posted', 'bg-[var(--success-soft)] text-[var(--success)]'],
   } as const)[current.state];
 
@@ -50,7 +50,7 @@ export default function SalonSchedulePage() {
           )}
           {manages && (
             <Link href={`/schedule/edit?week=${weekStart}`} className="btn-ghost">
-              {current?.state === 'PENDING' && current.canApprove ? 'Review this week' : 'Edit this week'}
+              {current?.canSignOff ? 'Review this week' : 'Edit this week'}
             </Link>
           )}
         </div>

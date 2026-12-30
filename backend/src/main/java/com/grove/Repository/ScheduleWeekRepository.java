@@ -9,4 +9,7 @@ import com.grove.Domain.ScheduleWeek;
 
 @Repository
 public interface ScheduleWeekRepository extends JpaRepository<ScheduleWeek, LocalDate> {
+
+	/** Not posted, with a time to post on its own that has come. */
+	java.util.List<ScheduleWeek> findByPublishedFalseAndPostAtLessThanEqual(java.time.LocalDateTime now);
 }

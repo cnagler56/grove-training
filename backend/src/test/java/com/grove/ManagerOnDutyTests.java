@@ -58,6 +58,7 @@ class ManagerOnDutyTests {
 	private Cookie owner;
 	private Cookie gm;
 	private Cookie ava;
+	private Cookie max;
 	private long ownerId;
 	private long giaId;
 	private long maxId;
@@ -69,7 +70,7 @@ class ManagerOnDutyTests {
 		clear();
 		owner = signUp("owner@grove.test", "Owner", "Person");
 		gm = signUp("gia@grove.test", "Gia", "Ray");
-		signUp("max@grove.test", "Max", "Hart");
+		max = signUp("max@grove.test", "Max", "Hart");
 		signUp("lou@grove.test", "Lou", "Park");
 		ava = signUp("ava@grove.test", "Ava", "Stone");
 		ownerId = idOf("owner@grove.test");
@@ -105,6 +106,10 @@ class ManagerOnDutyTests {
 		mvc.perform(get("/api/schedule").param("date", week.toString()).cookie(ava))
 			.andExpect(jsonPath("$.managersOnDuty.length()").value(0))
 			.andExpect(jsonPath("$.modChoices.length()").value(0));
+		mvc.perform(post("/api/schedule/" + week + "/submit").cookie(owner)).andExpect(status().isOk());
+		for (Cookie c : new Cookie[] {gm, max}) {
+			mvc.perform(post("/api/schedule/" + week + "/looks-good").cookie(c)).andExpect(status().isOk());
+		}
 		mvc.perform(put("/api/schedule/" + week + "/published").cookie(owner).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"published\":true}"))
 			.andExpect(status().isOk());

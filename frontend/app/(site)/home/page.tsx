@@ -53,8 +53,8 @@ export default function StaffHomePage() {
   }, [isStaff, isOwner]);
 
   useEffect(() => {
-    if (perms.approveSchedule) api.waitingSchedules().then(setToApprove).catch(() => {});
-  }, [perms.approveSchedule]);
+    if (perms.editSchedule || perms.approveSchedule) api.waitingSchedules().then(setToApprove).catch(() => {});
+  }, [perms.editSchedule, perms.approveSchedule]);
 
   useEffect(() => {
     if (perms.approveTimeOff) api.timeOffQueue().then((q) => setTimeOffToAnswer(q.waiting)).catch(() => {});
@@ -133,15 +133,16 @@ export default function StaffHomePage() {
       {!isOwner && perms.viewGoals && <GoalsCard isOwner={false} />}
       {toApprove.length > 0 && (
         <section className="card border-2 border-[var(--accent)] bg-[var(--accent-soft)] p-5">
-          <h2 className="text-lg font-extrabold">Schedule waiting for your approval</h2>
+          <h2 className="text-lg font-extrabold">Schedules waiting for you</h2>
           <ul className="mt-3 divide-y divide-[var(--border)] text-sm">
             {toApprove.map((w) => (
               <li key={w.weekStart} className="flex flex-wrap items-center justify-between gap-3 py-2">
                 <span>
                   <b>Week of {weekRangeLabel(w.weekStart)}</b>
-                  {w.submittedByName && <span className="opacity-70"> from {w.submittedByName}</span>}
+                  {w.ready ? <span className="opacity-70">: everyone says it looks good</span>
+                    : w.submittedByName && <span className="opacity-70"> from {w.submittedByName}</span>}
                 </span>
-                <Link href={`/schedule/edit?week=${w.weekStart}`} className="btn">Review</Link>
+                <Link href={`/schedule/edit?week=${w.weekStart}`} className="btn">{w.ready ? 'Open to post' : 'Review'}</Link>
               </li>
             ))}
           </ul>

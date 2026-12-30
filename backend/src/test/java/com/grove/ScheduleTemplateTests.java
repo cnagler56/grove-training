@@ -102,12 +102,14 @@ class ScheduleTemplateTests {
 	@Test
 	void onlyPeopleWhoBuildOrApproveTheScheduleGetIt() throws Exception {
 		mvc.perform(get("/api/schedule/template")).andExpect(status().isUnauthorized());
-		for (Role role : new Role[] {Role.MANAGER, Role.LEAD, Role.STYLIST, Role.RECEPTIONIST, Role.CUSTOMER}) {
+		for (Role role : new Role[] {Role.LEAD, Role.STYLIST, Role.RECEPTIONIST, Role.CUSTOMER}) {
 			Cookie c = signUp(role.name().toLowerCase() + "2@grove.test", "Pat", "Two", role);
 			mvc.perform(get("/api/schedule/template").cookie(c)).andExpect(status().isForbidden());
 			save(c, "", "", "").andExpect(status().isForbidden());
 		}
-		// The owner lets managers build, so managers get the template too.
+		// Managers build the schedule, so they get the template too.
+		mvc.perform(get("/api/schedule/template").cookie(manager)).andExpect(status().isOk());
+		// It follows the owner's Settings.
 		mvc.perform(put("/api/owner/permissions").cookie(owner).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"roles\":{\"EDIT_SCHEDULE\":[\"MANAGER\"],\"APPROVE_SCHEDULE\":[]}}"))
 			.andExpect(status().isOk());

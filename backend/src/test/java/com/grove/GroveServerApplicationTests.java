@@ -455,18 +455,31 @@ class GroveServerApplicationTests {
 	}
 
 	@Test
-	void onlyOwnersAndGeneralManagersEditTheSchedule() throws Exception {
+	void ownersGeneralManagersAndManagersBuildTheSchedule() throws Exception {
 		signUp("owner@grove.test");
 		signUp("gm@grove.test");
 		signUp("manager@grove.test");
 		signUp("stylist@grove.test");
+		signUp("lead@grove.test");
+		signUp("desk@grove.test");
 		setRole("gm@grove.test", Role.GENERAL_MANAGER);
 		setRole("manager@grove.test", Role.MANAGER);
+		setRole("lead@grove.test", Role.LEAD);
+		setRole("desk@grove.test", Role.RECEPTIONIST);
 		Cookie gm = login("gm@grove.test");
-		Cookie manager = login("manager@grove.test");
 		String week = "{\"shifts\":[" + shiftJson(idOf("stylist@grove.test"), "2026-10-17", "10:00", "18:00") + "]}";
 
-		mvc.perform(put("/api/schedule/2026-10-17").cookie(manager).contentType(MediaType.APPLICATION_JSON).content(week))
+		for (String who : new String[] {"stylist", "lead", "desk"}) {
+			mvc.perform(put("/api/schedule/2026-10-17").cookie(login(who + "@grove.test")).contentType(MediaType.APPLICATION_JSON).content(week))
+				.andExpect(status().isForbidden());
+		}
+		for (String who : new String[] {"owner", "manager"}) {
+			mvc.perform(put("/api/schedule/2026-10-17").cookie(login(who + "@grove.test")).contentType(MediaType.APPLICATION_JSON).content(week))
+				.andExpect(status().isOk());
+		}
+		// Building isn't posting: a manager sends the week to someone who can approve it.
+		mvc.perform(put("/api/schedule/2026-10-17/published").cookie(login("manager@grove.test")).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"published\":true}"))
 			.andExpect(status().isForbidden());
 		mvc.perform(put("/api/schedule/2026-10-17").cookie(gm).contentType(MediaType.APPLICATION_JSON).content(week))
 			.andExpect(status().isOk())
@@ -548,15 +561,20 @@ class GroveServerApplicationTests {
 		Cookie manager = login("manager@grove.test");
 		Cookie desk = login("desk@grove.test");
 
-		// Only the owner sees or changes the settings. Defaults: GM builds and approves.
+		// Only the owner sees or changes the settings. Defaults: GMs and managers build, GMs approve.
 		mvc.perform(get("/api/owner/permissions").cookie(gm)).andExpect(status().isForbidden());
 		mvc.perform(get("/api/owner/permissions").cookie(owner))
 			.andExpect(jsonPath("$.length()").value(19))
 			.andExpect(jsonPath("$[1].permission").value("EDIT_SCHEDULE"))
-			.andExpect(jsonPath("$[1].roles").value(org.hamcrest.Matchers.containsInAnyOrder("OWNER", "GENERAL_MANAGER")));
+			.andExpect(jsonPath("$[1].roles").value(org.hamcrest.Matchers.containsInAnyOrder("OWNER", "GENERAL_MANAGER", "MANAGER")));
 		mvc.perform(get("/api/me/permissions").cookie(manager))
 			.andExpect(jsonPath("$.viewSchedule").value(true))
-			.andExpect(jsonPath("$.editSchedule").value(false));
+			.andExpect(jsonPath("$.editSchedule").value(true));
+
+		// The owner can take building away from managers.
+		mvc.perform(put("/api/owner/permissions").cookie(owner).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"roles\":{\"EDIT_SCHEDULE\":[\"GENERAL_MANAGER\"]}}"))
+			.andExpect(status().isOk());
 		mvc.perform(put("/api/schedule/2026-10-17").cookie(manager).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"shifts\":[]}"))
 			.andExpect(status().isForbidden());
@@ -579,78 +597,6 @@ class GroveServerApplicationTests {
 		mvc.perform(put("/api/owner/permissions").cookie(owner).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"roles\":{\"VIEW_SCHEDULE\":[\"CUSTOMER\"]}}"))
 			.andExpect(status().isBadRequest());
-	}
-
-	@Test
-	void buildersSendWeeksForApprovalAndApproversPostThem() throws Exception {
-		Cookie owner = signUp("owner@grove.test");
-		signUp("gm@grove.test");
-		signUp("manager@grove.test");
-		Cookie stylist = signUp("stylist@grove.test");
-		setRole("gm@grove.test", Role.GENERAL_MANAGER);
-		setRole("manager@grove.test", Role.MANAGER);
-		Cookie gm = login("gm@grove.test");
-		Cookie manager = login("manager@grove.test");
-		mvc.perform(put("/api/owner/permissions").cookie(owner).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"roles\":{\"EDIT_SCHEDULE\":[\"MANAGER\"],\"APPROVE_SCHEDULE\":[\"GENERAL_MANAGER\"]}}"))
-			.andExpect(status().isOk());
-		Long gmId = idOf("gm@grove.test");
-		String week = "{\"shifts\":[" + shiftJson(idOf("stylist@grove.test"), "2026-10-17", "10:00", "18:00") + "]}";
-
-		// The manager builds the week but can't post it.
-		mvc.perform(put("/api/schedule/2026-10-17").cookie(manager).contentType(MediaType.APPLICATION_JSON).content(week))
-			.andExpect(jsonPath("$.canApprove").value(false))
-			.andExpect(jsonPath("$.approvers[*].userId").value(org.hamcrest.Matchers.hasItem(gmId.intValue())));
-		mvc.perform(put("/api/schedule/2026-10-17/published").cookie(manager).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"published\":true}"))
-			.andExpect(status().isForbidden());
-		// Only someone who can approve can receive it.
-		mvc.perform(post("/api/schedule/2026-10-17/submit").cookie(manager).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"approverId\":" + idOf("stylist@grove.test") + "}"))
-			.andExpect(status().isBadRequest());
-
-		org.mockito.Mockito.clearInvocations(mailSender);
-		mvc.perform(post("/api/schedule/2026-10-17/submit").cookie(manager).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"approverId\":" + gmId + "}"))
-			.andExpect(jsonPath("$.state").value("PENDING"))
-			.andExpect(jsonPath("$.submittedToName").value("gm@grove.test"));
-		ArgumentCaptor<SimpleMailMessage> sent = ArgumentCaptor.forClass(SimpleMailMessage.class);
-		verify(mailSender, timeout(3000)).send(sent.capture());
-		assertThat(sent.getValue().getTo()).containsExactly("gm@grove.test");
-
-		mvc.perform(get("/api/schedule/waiting").cookie(gm))
-			.andExpect(jsonPath("$.length()").value(1))
-			.andExpect(jsonPath("$[0].weekStart").value("2026-10-17"));
-		mvc.perform(get("/api/schedule?date=2026-10-17").cookie(stylist)).andExpect(jsonPath("$.shifts.length()").value(0));
-
-		// Sent back needs a note; the builder then sees it.
-		mvc.perform(post("/api/schedule/2026-10-17/send-back").cookie(gm).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"note\":\"  \"}"))
-			.andExpect(status().isBadRequest());
-		mvc.perform(post("/api/schedule/2026-10-17/send-back").cookie(gm).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"note\":\"Need a closer Monday\"}"))
-			.andExpect(jsonPath("$.state").value("DRAFT"));
-		mvc.perform(get("/api/schedule?date=2026-10-17").cookie(manager))
-			.andExpect(jsonPath("$.returnNote").value("Need a closer Monday"))
-			.andExpect(jsonPath("$.returnedByName").value("gm@grove.test"));
-
-		// Resent and approved: posted for staff, approval cleared.
-		mvc.perform(post("/api/schedule/2026-10-17/submit").cookie(manager).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"approverId\":" + gmId + "}"))
-			.andExpect(jsonPath("$.returnNote").isEmpty());
-		mvc.perform(put("/api/schedule/2026-10-17/published").cookie(gm).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"published\":true}"))
-			.andExpect(jsonPath("$.state").value("POSTED"))
-			.andExpect(jsonPath("$.submittedToId").isEmpty());
-		mvc.perform(get("/api/schedule?date=2026-10-17").cookie(stylist)).andExpect(jsonPath("$.shifts.length()").value(1));
-		mvc.perform(get("/api/schedule/waiting").cookie(gm)).andExpect(jsonPath("$.length()").value(0));
-
-		// Posted weeks are locked to approvers.
-		mvc.perform(get("/api/schedule?date=2026-10-17").cookie(manager)).andExpect(jsonPath("$.canEdit").value(false));
-		mvc.perform(put("/api/schedule/2026-10-17").cookie(manager).contentType(MediaType.APPLICATION_JSON).content(week))
-			.andExpect(status().isForbidden());
-		mvc.perform(put("/api/schedule/2026-10-17").cookie(gm).contentType(MediaType.APPLICATION_JSON).content(week))
-			.andExpect(status().isOk());
 	}
 
 	@Test

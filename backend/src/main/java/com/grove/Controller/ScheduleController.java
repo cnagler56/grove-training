@@ -20,11 +20,11 @@ import com.grove.Domain.Dtos.PendingWeek;
 import com.grove.Domain.Dtos.ScheduleTemplate;
 import com.grove.Domain.Dtos.ShiftView;
 import com.grove.Domain.Dtos.TemplateSave;
+import com.grove.Domain.Dtos.WeekPostAt;
 import com.grove.Domain.Dtos.WeekPublish;
 import com.grove.Domain.Dtos.WeekSave;
 import com.grove.Domain.Dtos.WeekSchedule;
 import com.grove.Domain.Dtos.WeekSendBack;
-import com.grove.Domain.Dtos.WeekSubmit;
 import com.grove.Domain.Permission;
 import com.grove.Domain.User;
 import com.grove.Service.PermissionService;
@@ -32,7 +32,7 @@ import com.grove.Service.ScheduleService;
 import com.grove.Service.ScheduleTemplateService;
 import com.grove.Service.SessionService;
 
-/** Weekly schedule: view, build, send for approval, approve/post. Permissions are set by the owner. */
+/** Weekly schedule: view, build, submit, review, post. Permissions are set by the owner. */
 @RestController
 @RequestMapping("/api/schedule")
 public class ScheduleController {
@@ -67,7 +67,7 @@ public class ScheduleController {
 		return schedule.mine(user, today, ScheduleService.weekStart(today).plusDays(13));
 	}
 
-	/** Weeks waiting for my approval. */
+	/** Weeks waiting for my review, or reviewed and ready for me to post. */
 	@GetMapping("/waiting")
 	public List<PendingWeek> waiting(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
 		return schedule.waitingFor(sessions.requireUser(token));
@@ -94,9 +94,14 @@ public class ScheduleController {
 
 	@PostMapping("/{weekStart}/submit")
 	public WeekSchedule submit(@PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate weekStart,
-			@RequestBody WeekSubmit body,
 			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
-		return schedule.submit(sessions.requireUser(token), weekStart, body.approverId());
+		return schedule.submit(sessions.requireUser(token), weekStart);
+	}
+
+	@PostMapping("/{weekStart}/looks-good")
+	public WeekSchedule looksGood(@PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate weekStart,
+			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
+		return schedule.looksGood(sessions.requireUser(token), weekStart);
 	}
 
 	@PostMapping("/{weekStart}/send-back")
@@ -111,6 +116,14 @@ public class ScheduleController {
 			@RequestBody WeekPublish body,
 			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
 		return schedule.setPublished(sessions.requireUser(token), weekStart, body.published());
+	}
+
+	/** Pick a time for a reviewed week to post on its own, or cancel it. */
+	@PutMapping("/{weekStart}/post-at")
+	public WeekSchedule postAt(@PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate weekStart,
+			@RequestBody WeekPostAt body,
+			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
+		return schedule.postLater(sessions.requireUser(token), weekStart, body.postAt());
 	}
 
 	/** Viewing a week: the Schedule tab permission, or anyone who builds or approves it. */

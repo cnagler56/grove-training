@@ -104,6 +104,8 @@ class PushTests {
 
 	@Test
 	void postingAWeekTellsStaffOnlyTheFirstTime() throws Exception {
+		mvc.perform(post("/api/schedule/" + week + "/submit").cookie(owner)).andExpect(status().isOk());
+		mvc.perform(post("/api/schedule/" + week + "/looks-good").cookie(gm)).andExpect(status().isOk());
 		mvc.perform(put("/api/schedule/" + week + "/published").cookie(owner).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"published\":true}"))
 			.andExpect(status().isOk());
@@ -117,11 +119,10 @@ class PushTests {
 	}
 
 	@Test
-	void sendingAWeekTellsTheApproverAndSendingBackTellsTheBuilder() throws Exception {
-		mvc.perform(post("/api/schedule/" + week + "/submit").cookie(gm).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"approverId\":" + ownerId + "}"))
+	void submittingAWeekTellsTheReviewersAndSendingBackTellsTheBuilder() throws Exception {
+		mvc.perform(post("/api/schedule/" + week + "/submit").cookie(gm))
 			.andExpect(status().isOk());
-		verify(push).notify(eq(NotificationKind.SCHEDULE), to(ownerId), eq("Schedule to approve"), anyString(), anyString());
+		verify(push).notify(eq(NotificationKind.SCHEDULE), to(ownerId), eq("Schedule to review"), anyString(), anyString());
 
 		mvc.perform(post("/api/schedule/" + week + "/send-back").cookie(owner).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"note\":\"Fix Tuesday\"}"))

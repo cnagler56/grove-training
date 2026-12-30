@@ -3,6 +3,8 @@ package com.grove.Service;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.TemporalAdjusters;
 import java.util.Comparator;
@@ -13,7 +15,11 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -26,12 +32,14 @@ import com.grove.Domain.Dtos.RosterEntry;
 import com.grove.Domain.Dtos.ShiftInput;
 import com.grove.Domain.Dtos.ShiftView;
 import com.grove.Domain.Dtos.TimeOffDay;
+import com.grove.Domain.Dtos.WeekReview;
 import com.grove.Domain.Dtos.WeekSchedule;
 import com.grove.Domain.ManagerOnDuty;
 import com.grove.Domain.NotificationKind;
 import com.grove.Domain.Permission;
 import com.grove.Domain.Role;
 import com.grove.Domain.ScheduleNote;
+import com.grove.Domain.ScheduleSignOff;
 import com.grove.Domain.ScheduleWeek;
 import com.grove.Domain.Shift;
 import com.grove.Domain.ShiftType;
@@ -39,6 +47,7 @@ import com.grove.Domain.TimeOffRequest;
 import com.grove.Domain.User;
 import com.grove.Repository.ManagerOnDutyRepository;
 import com.grove.Repository.ScheduleNoteRepository;
+import com.grove.Repository.ScheduleSignOffRepository;
 import com.grove.Repository.ScheduleWeekRepository;
 import com.grove.Repository.ShiftRepository;
 import com.grove.Repository.TimeOffRequestRepository;
@@ -47,10 +56,12 @@ import com.grove.Repository.UserRepository;
 /**
  * The weekly salon schedule. Weeks run Saturday through Friday.
  *
- * Flow: a builder (EDIT_SCHEDULE) fills in a week and sends it to one approver
- * (APPROVE_SCHEDULE), who posts it or sends it back with a note. Approvers can
- * also post directly. Staff only see posted weeks, and once a week is posted
- * only approvers can change it. The owner decides which roles have each
+ * Flow: a manager, general manager, or owner (EDIT_SCHEDULE) fills in a week and
+ * submits the draft to the other two roles. One person in each says it looks good,
+ * or sends it back with comments. Once both have, someone with APPROVE_SCHEDULE
+ * (owners and general managers) can post it. Changing the week clears the reviews.
+ * Staff only see posted weeks, and once a week is posted only people who can post
+ * can change it. The owner decides which roles have each
  * permission on the Settings page.
  */
 @Service
@@ -58,7 +69,10 @@ public class ScheduleService {
 
 	private static final DayOfWeek WEEK_STARTS = DayOfWeek.SATURDAY;
 	private static final DateTimeFormatter EMAIL_DATE = DateTimeFormatter.ofPattern("MMM d");
+	private static final Logger log = LoggerFactory.getLogger(ScheduleService.class);
 	private static final int MAX_NOTE = 500;
+	/** The roles that go over each schedule. Whoever submits it stands for their own. */
+	private static final List<Role> REVIEW_ROLES = List.of(Role.OWNER, Role.GENERAL_MANAGER, Role.MANAGER);
 
 	private final ShiftRepository shifts;
 	private final ScheduleWeekRepository weeks;
@@ -70,10 +84,13 @@ public class ScheduleService {
 	private final PushService push;
 	private final ManagerOnDutyRepository mods;
 	private final ManagerOnDutyService modRules;
+	private final ScheduleSignOffRepository signOffs;
+	private final ZoneId zone;
 
 	public ScheduleService(ShiftRepository shifts, ScheduleWeekRepository weeks, UserRepository users,
 			PermissionService perms, Mailer mailer, TimeOffRequestRepository timeOff, ScheduleNoteRepository notes,
-			PushService push, ManagerOnDutyRepository mods, ManagerOnDutyService modRules) {
+			PushService push, ManagerOnDutyRepository mods, ManagerOnDutyService modRules,
+			ScheduleSignOffRepository signOffs, @Value("${app.time-zone:America/Chicago}") String zone) {
 		this.shifts = shifts;
 		this.weeks = weeks;
 		this.users = users;
@@ -84,6 +101,8 @@ public class ScheduleService {
 		this.push = push;
 		this.mods = mods;
 		this.modRules = modRules;
+		this.signOffs = signOffs;
+		this.zone = ZoneId.of(zone);
 	}
 
 	/** The Saturday on or before {@code day}. */
@@ -98,7 +117,7 @@ public class ScheduleService {
 		boolean published = w != null && w.isPublished();
 		boolean canApprove = perms.has(viewer, Permission.APPROVE_SCHEDULE);
 		boolean canBuild = perms.has(viewer, Permission.EDIT_SCHEDULE);
-		// Posted weeks are locked to approvers.
+		// Posted weeks are locked to people who can post.
 		boolean canEdit = canApprove || (canBuild && !published);
 		boolean seesDrafts = canApprove || canBuild;
 		List<Shift> weekShifts = shifts.findByDateBetweenOrderByDateAscStartAsc(start, end);
@@ -106,16 +125,19 @@ public class ScheduleService {
 		List<RosterEntry> roster = roster(weekShifts);
 		List<TimeOffDay> daysOff = visible ? approvedDaysOff(start, end, roster) : List.of();
 		List<ShiftView> list = visible ? withApprovedDays(toViews(weekShifts), daysOff, roster) : List.of();
-		String state = published ? "POSTED" : (w != null && w.isPending()) ? "PENDING" : "DRAFT";
+		boolean pending = w != null && w.isPending();
+		String state = published ? "POSTED" : pending ? "PENDING" : "DRAFT";
+		List<WeekReview> reviews = seesDrafts && !published ? reviews(w, start, viewer) : List.of();
 		return new WeekSchedule(start, end, published, w == null ? null : w.getPublishedAt(), state,
 			canEdit, canApprove,
 			w == null ? null : nameOf(w.getSubmittedBy()),
-			w == null ? null : w.getSubmittedTo(),
-			w == null ? null : nameOf(w.getSubmittedTo()),
 			w == null ? null : w.getSubmittedAt(),
 			w == null ? null : w.getReturnNote(),
 			w == null ? null : nameOf(w.getReturnedBy()),
-			seesDrafts ? approvers(viewer) : List.of(),
+			reviews, pending && canSignOff(w, viewer, reviews), pending && canSendBack(w, viewer),
+			canApprove && !published && isReviewed(pending, reviews),
+			seesDrafts && w != null ? w.getPostAt() : null,
+			seesDrafts && w != null ? nameOf(w.getPostBy()) : null,
 			roster, list, daysOff, seesDrafts ? builderNotes(start) : Map.of(),
 			visible ? managersOnDuty(start, end) : List.of(),
 			canEdit ? modRules.choices() : List.of());
@@ -184,13 +206,47 @@ public class ScheduleService {
 			.toList();
 	}
 
-	/** People who can approve, other than {@code viewer}: who a week can be sent to. */
-	private List<Person> approvers(User viewer) {
-		return users.findAll().stream()
-			.filter(u -> !u.getUserId().equals(viewer.getUserId()) && perms.has(u, Permission.APPROVE_SCHEDULE))
-			.sorted(Comparator.comparing(u -> name(u).toLowerCase()))
-			.map(u -> new Person(u.getUserId(), name(u), u.getRoles()))
-			.toList();
+	private boolean canBuildOrPost(User u) {
+		return perms.has(u, Permission.EDIT_SCHEDULE) || perms.has(u, Permission.APPROVE_SCHEDULE);
+	}
+
+	/** Everyone who can review a week submitted by {@code submitter}, by role. Their own role is left out. */
+	private Map<Role, List<User>> reviewers(User submitter) {
+		Map<Role, List<User>> byRole = new java.util.LinkedHashMap<>();
+		List<User> all = users.findAll();
+		for (Role role : REVIEW_ROLES) {
+			if (submitter != null && submitter.getRoles() == role) continue;
+			List<User> people = all.stream().filter(u -> u.getRoles() == role && canBuildOrPost(u)).toList();
+			if (!people.isEmpty()) byRole.put(role, people);
+		}
+		return byRole;
+	}
+
+	/** Who has to say this week looks good, and who has. Before it's submitted, as if the viewer submitted it. */
+	private List<WeekReview> reviews(ScheduleWeek w, LocalDate start, User viewer) {
+		boolean submitted = w != null && w.getSubmittedBy() != null;
+		User submitter = submitted ? users.findById(w.getSubmittedBy()).orElse(null) : viewer;
+		Map<Role, ScheduleSignOff> signed = submitted
+			? signOffs.findByWeekStart(start).stream().collect(Collectors.toMap(ScheduleSignOff::getRole, Function.identity()))
+			: Map.of();
+		return reviewers(submitter).keySet().stream().map(role -> {
+			ScheduleSignOff s = signed.get(role);
+			return new WeekReview(role, role.label(), s == null ? null : nameOf(s.getUserId()), s == null ? null : s.getSignedAt());
+		}).toList();
+	}
+
+	private boolean canSignOff(ScheduleWeek w, User viewer, List<WeekReview> reviews) {
+		return canBuildOrPost(viewer) && !viewer.getUserId().equals(w.getSubmittedBy())
+			&& reviews.stream().anyMatch(r -> r.role() == viewer.getRoles() && r.signedByName() == null);
+	}
+
+	private boolean canSendBack(ScheduleWeek w, User viewer) {
+		return canBuildOrPost(viewer) && !viewer.getUserId().equals(w.getSubmittedBy());
+	}
+
+	/** Submitted and everyone has signed off. With nobody else to review it, a draft can go straight up. */
+	private static boolean isReviewed(boolean pending, List<WeekReview> reviews) {
+		return (pending || reviews.isEmpty()) && reviews.stream().allMatch(r -> r.signedByName() != null);
 	}
 
 	/** The viewer's own shifts from {@code from} through {@code to}, from posted weeks only. */
@@ -205,14 +261,20 @@ public class ScheduleService {
 			.toList());
 	}
 
-	/** Weeks sent to {@code approver} that are still waiting (for the Home page). */
-	public List<PendingWeek> waitingFor(User approver) {
-		if (!perms.has(approver, Permission.APPROVE_SCHEDULE)) return List.of();
-		return weeks.findAll().stream()
-			.filter(w -> w.isPending() && approver.getUserId().equals(w.getSubmittedTo()))
-			.sorted(Comparator.comparing(ScheduleWeek::getWeekStart))
-			.map(w -> new PendingWeek(w.getWeekStart(), nameOf(w.getSubmittedBy()), w.getSubmittedAt()))
-			.toList();
+	/** Submitted weeks this person can review now, or that are reviewed and ready for them to post (for the Home page). */
+	public List<PendingWeek> waitingFor(User viewer) {
+		if (!canBuildOrPost(viewer)) return List.of();
+		boolean canPost = perms.has(viewer, Permission.APPROVE_SCHEDULE);
+		List<PendingWeek> waiting = new java.util.ArrayList<>();
+		for (ScheduleWeek w : weeks.findAll().stream().filter(ScheduleWeek::isPending)
+				.sorted(Comparator.comparing(ScheduleWeek::getWeekStart)).toList()) {
+			List<WeekReview> reviews = reviews(w, w.getWeekStart(), viewer);
+			boolean ready = isReviewed(true, reviews);
+			if (ready ? canPost && w.getPostAt() == null : canSignOff(w, viewer, reviews)) {
+				waiting.add(new PendingWeek(w.getWeekStart(), nameOf(w.getSubmittedBy()), w.getSubmittedAt(), ready));
+			}
+		}
+		return waiting;
 	}
 
 	/**
@@ -229,7 +291,7 @@ public class ScheduleService {
 			perms.require(editor, Permission.EDIT_SCHEDULE, "You don't have permission to build the schedule");
 			if (existing != null && existing.isPublished()) {
 				throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-					"This week is already posted. Only someone who can approve the schedule can change it.");
+					"This week is already posted. Only someone who can post the schedule can change it.");
 			}
 		}
 		LocalDate end = start.plusDays(6);
@@ -256,6 +318,7 @@ public class ScheduleService {
 		}
 		Map<LocalDate, Long> modPicks = managersOnDuty == null ? null : checkManagersOnDuty(start, end, managersOnDuty);
 
+		boolean changed = existing != null && existing.isPending() && isChange(start, end, list, modPicks);
 		if (builderNotes != null) saveNotes(start, builderNotes);
 		shifts.deleteByDateBetween(start, end);
 		shifts.flush();
@@ -273,52 +336,107 @@ public class ScheduleService {
 		if (modPicks != null) saveManagersOnDuty(start, end, modPicks);
 		ScheduleWeek w = existing != null ? existing : newWeek(start);
 		w.setUpdatedAt(LocalDateTime.now());
+		Long scheduledBy = w.getPostBy();
+		if (changed) w.postLater(null, null);
 		weeks.save(w);
+		if (changed) clearSignOffs(editor, start, scheduledBy);
 		return week(editor, start);
 	}
 
-	/** A builder sends the (saved) week to one approver, who's emailed about it. */
-	public WeekSchedule submit(User builder, LocalDate start, Long approverId) {
+	/** Whoever built the (saved) week submits it to the other roles, who are told about it. */
+	public WeekSchedule submit(User builder, LocalDate start) {
 		requireSaturday(start);
-		perms.require(builder, Permission.EDIT_SCHEDULE, "You don't have permission to build the schedule");
+		if (!canBuildOrPost(builder)) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You don't have permission to build the schedule");
+		}
 		ScheduleWeek w = weeks.findById(start).orElseGet(() -> newWeek(start));
 		if (w.isPublished()) throw bad("This week is already posted");
-		User approver = approverId == null ? null : users.findById(approverId).orElse(null);
-		if (approver == null || !perms.has(approver, Permission.APPROVE_SCHEDULE)) {
-			throw bad("Pick someone who can approve the schedule");
-		}
-		if (approver.getUserId().equals(builder.getUserId())) {
-			throw bad("Send it to someone else, or post it yourself");
-		}
+		if (w.isPending()) throw bad("This week is already submitted");
+		signOffs.deleteAll(signOffs.findByWeekStart(start));
 		w.setSubmittedBy(builder.getUserId());
-		w.setSubmittedTo(approver.getUserId());
 		w.setSubmittedAt(LocalDateTime.now());
 		w.setReturnNote(null);
 		w.setReturnedBy(null);
 		weeks.save(w);
 
-		String range = range(start);
-		push.notify(NotificationKind.SCHEDULE, List.of(approver.getUserId()), "Schedule to approve",
-			name(builder) + " sent you the week of " + range + ".", "/schedule/edit?week=" + start);
-		mailer.send(List.of(approver.getEmail()), "Schedule to approve: week of " + range, String.join("\n",
-			name(builder) + " sent you the schedule for the week of " + range + " to approve.",
-			"",
-			"Review it, then approve and post it to staff or send it back:",
-			mailer.link("/schedule/edit?week=" + start)));
+		tell(reviewers(builder).values().stream().flatMap(List::stream).toList(), start, "Schedule to review",
+			name(builder) + " submitted the schedule for the week of " + range(start)
+				+ ". Say it looks good, or send it back with comments.");
 		return week(builder, start);
 	}
 
-	/** Approver posts a week for staff (clearing any pending approval), or takes it down. */
+	/** One person signs off for their role. Once every role has, the people who can post it are told. */
+	public WeekSchedule looksGood(User reviewer, LocalDate start) {
+		requireSaturday(start);
+		if (!canBuildOrPost(reviewer)) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You don't have permission to review the schedule");
+		}
+		ScheduleWeek w = weeks.findById(start).filter(ScheduleWeek::isPending)
+			.orElseThrow(() -> bad("This week isn't waiting for review"));
+		if (!canSignOff(w, reviewer, reviews(w, start, reviewer))) throw bad("This week isn't waiting for your review");
+		signOffs.save(new ScheduleSignOff(start, reviewer.getRoles(), reviewer.getUserId()));
+
+		if (isReviewed(true, reviews(w, start, reviewer))) {
+			tell(users.findAll().stream()
+				.filter(u -> !u.getUserId().equals(reviewer.getUserId())
+					&& (perms.has(u, Permission.APPROVE_SCHEDULE) || (u.isActive() && u.getUserId().equals(w.getSubmittedBy()))))
+				.toList(), start, "Schedule ready to post",
+				"Everyone says the week of " + range(start) + " looks good. It's ready to post.");
+		}
+		return week(reviewer, start);
+	}
+
+	/** Post a reviewed week for staff, or take it down. */
 	public WeekSchedule setPublished(User approver, LocalDate start, boolean published) {
 		requireSaturday(start);
-		perms.require(approver, Permission.APPROVE_SCHEDULE, "Only people who can approve the schedule can post it");
+		perms.require(approver, Permission.APPROVE_SCHEDULE, "Only people who can post the schedule can do that");
 		ScheduleWeek w = weeks.findById(start).orElseGet(() -> newWeek(start));
-		Long builderId = w.getSubmittedBy();
 		boolean newlyPosted = published && !w.isPublished();
+		if (newlyPosted) requireReviewed(w, start, approver);
+		return publish(w, approver, published, newlyPosted);
+	}
+
+	/** Pick a time for a reviewed week to post on its own, or (null) cancel it. */
+	public WeekSchedule postLater(User approver, LocalDate start, LocalDateTime at) {
+		requireSaturday(start);
+		perms.require(approver, Permission.APPROVE_SCHEDULE, "Only people who can post the schedule can do that");
+		ScheduleWeek w = weeks.findById(start).orElseGet(() -> newWeek(start));
+		if (w.isPublished()) throw bad("This week is already posted");
+		if (at != null) {
+			requireReviewed(w, start, approver);
+			if (!at.isAfter(LocalDateTime.now(zone))) throw bad("Pick a time that hasn't passed yet");
+		}
+		w.postLater(at, approver.getUserId());
+		weeks.save(w);
+		return week(approver, start);
+	}
+
+	/** Every minute: post the weeks whose picked time has come. */
+	@Scheduled(cron = "0 * * * * *")
+	public void postDue() {
+		postDue(LocalDateTime.now(zone));
+	}
+
+	void postDue(LocalDateTime now) {
+		for (ScheduleWeek w : weeks.findByPublishedFalseAndPostAtLessThanEqual(now)) {
+			try {
+				// A change or a send back cancels the time, so what's here is what everyone reviewed.
+				User by = users.findById(w.getPostBy()).orElse(null);
+				if (by != null) publish(w, by, true, true);
+			} catch (Exception e) {
+				log.warn("Posting the week of {} on its own failed", w.getWeekStart(), e);
+			}
+		}
+	}
+
+	private WeekSchedule publish(ScheduleWeek w, User approver, boolean published, boolean newlyPosted) {
+		LocalDate start = w.getWeekStart();
+		Long builderId = w.getSubmittedBy();
 		w.setPublished(published);
 		w.setPublishedAt(published ? LocalDateTime.now() : null);
+		w.postLater(null, null);
 		if (published) {
-			w.clearSubmission();
+			// The submission and its reviews stay, so a week taken down can go back up.
 			w.setReturnNote(null);
 			w.setReturnedBy(null);
 		}
@@ -332,44 +450,102 @@ public class ScheduleService {
 		}
 
 		// Let the builder know their week went up.
-		if (published && builderId != null && !builderId.equals(approver.getUserId())) {
+		if (newlyPosted && builderId != null && !builderId.equals(approver.getUserId())) {
 			users.findById(builderId).ifPresent(b -> mailer.send(List.of(b.getEmail()),
 				"Schedule posted: week of " + range(start),
-				name(approver) + " approved and posted the schedule for the week of " + range(start) + "."));
+				name(approver) + " posted the schedule for the week of " + range(start) + "."));
 		}
 		return week(approver, start);
 	}
 
-	/** Approver returns a pending week to its builder with a note. */
-	public WeekSchedule sendBack(User approver, LocalDate start, String note) {
+	/** A reviewer returns a submitted week to whoever built it, with comments. */
+	public WeekSchedule sendBack(User reviewer, LocalDate start, String note) {
 		requireSaturday(start);
-		perms.require(approver, Permission.APPROVE_SCHEDULE, "Only people who can approve the schedule can send it back");
-		ScheduleWeek w = weeks.findById(start).orElseThrow(() -> bad("This week hasn't been sent for approval"));
-		if (!w.isPending()) throw bad("This week isn't waiting for approval");
+		if (!canBuildOrPost(reviewer)) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You don't have permission to review the schedule");
+		}
+		ScheduleWeek w = weeks.findById(start).filter(ScheduleWeek::isPending)
+			.orElseThrow(() -> bad("This week isn't waiting for review"));
+		if (!canSendBack(w, reviewer)) throw bad("You submitted this week. Change it and save instead.");
 		String trimmed = note == null ? "" : note.trim();
 		if (trimmed.isEmpty()) throw bad("Add a note so they know what to change");
 		if (trimmed.length() > 500) throw bad("Keep the note under 500 characters");
 		Long builderId = w.getSubmittedBy();
 		w.clearSubmission();
 		w.setReturnNote(trimmed);
-		w.setReturnedBy(approver.getUserId());
+		w.setReturnedBy(reviewer.getUserId());
 		weeks.save(w);
+		signOffs.deleteAll(signOffs.findByWeekStart(start));
 
 		if (builderId != null) {
 			push.notify(NotificationKind.SCHEDULE, List.of(builderId), "Schedule sent back",
-				name(approver) + ": " + trimmed, "/schedule/edit?week=" + start);
+				name(reviewer) + ": " + trimmed, "/schedule/edit?week=" + start);
 			users.findById(builderId).ifPresent(b -> mailer.send(List.of(b.getEmail()),
 				"Schedule sent back: week of " + range(start), String.join("\n",
-					name(approver) + " sent back the schedule for the week of " + range(start) + ":",
+					name(reviewer) + " sent back the schedule for the week of " + range(start) + ":",
 					"",
 					trimmed,
 					"",
 					mailer.link("/schedule/edit?week=" + start))));
 		}
-		return week(approver, start);
+		return week(reviewer, start);
 	}
 
 	// ---- helpers -------------------------------------------------------------
+
+	private void requireReviewed(ScheduleWeek w, LocalDate start, User poster) {
+		List<WeekReview> reviews = reviews(w, start, poster);
+		if (isReviewed(w.isPending(), reviews)) return;
+		if (!w.isPending()) throw bad("Submit this draft first, so the others can say it looks good");
+		throw bad("Still waiting for a looks good from: " + reviews.stream().filter(r -> r.signedByName() == null)
+			.map(r -> r.roleLabel().toLowerCase()).collect(Collectors.joining(", ")));
+	}
+
+	/** The week isn't the one people said looks good anymore: they have to look again. */
+	private void clearSignOffs(User editor, LocalDate start, Long scheduledBy) {
+		List<ScheduleSignOff> old = signOffs.findByWeekStart(start);
+		if (old.isEmpty()) return;
+		signOffs.deleteAll(old);
+		Set<Long> signers = old.stream().map(ScheduleSignOff::getUserId).collect(Collectors.toSet());
+		signers.remove(editor.getUserId());
+		if (scheduledBy != null && !scheduledBy.equals(editor.getUserId())) {
+			tell(users.findAllById(List.of(scheduledBy)).stream().filter(this::canBuildOrPost).toList(), start, "Schedule won't post on its own",
+				name(editor) + " changed the week of " + range(start) + ", so the time you picked was cancelled. It needs to be reviewed again first.");
+		}
+		tell(users.findAllById(signers).stream().filter(this::canBuildOrPost).toList(), start, "Schedule changed",
+			name(editor) + " changed the week of " + range(start) + " after you said it looks good. Please look again.");
+	}
+
+	/**
+	 * Whether saving this would change the shifts or managers on duty. Private notes don't
+	 * count, and neither do approved days off, which the editor sends back as RO on its own.
+	 */
+	private boolean isChange(LocalDate start, LocalDate end, List<ShiftInput> input, Map<LocalDate, Long> modPicks) {
+		Set<List<Object>> before = shifts.findByDateBetweenOrderByDateAscStartAsc(start, end).stream()
+			.map(s -> entry(s.getUserId(), s.getDate(), s.isRequestedOff(), s.getStart(), s.getEnd(), s.getNote()))
+			.filter(java.util.Objects::nonNull).collect(Collectors.toSet());
+		Set<List<Object>> after = input.stream()
+			.map(s -> entry(s.userId(), s.date(), s.type() == ShiftType.REQUESTED_OFF, s.start(), s.end(), s.note()))
+			.filter(java.util.Objects::nonNull).collect(Collectors.toSet());
+		if (!before.equals(after)) return true;
+		return modPicks != null && !modPicks.equals(mods.findByDateBetweenOrderByDateAsc(start, end).stream()
+			.collect(Collectors.toMap(ManagerOnDuty::getDate, ManagerOnDuty::getUserId)));
+	}
+
+	private static List<Object> entry(Long userId, LocalDate date, boolean off, LocalTime from, LocalTime to, String note) {
+		String text = note == null ? "" : note.trim();
+		if (off && text.equals(TimeOffService.APPROVED_NOTE)) return null;
+		return off ? List.of(userId, date, "RO", text) : List.of(userId, date, from, to, text);
+	}
+
+	/** Push and email about a week in the editor. */
+	private void tell(List<User> people, LocalDate start, String title, String message) {
+		if (people.isEmpty()) return;
+		String page = "/schedule/edit?week=" + start;
+		push.notify(NotificationKind.SCHEDULE, people.stream().map(User::getUserId).toList(), title, message, page);
+		mailer.send(people.stream().map(User::getEmail).toList(), title + ": week of " + range(start),
+			String.join("\n", message, "", mailer.link(page)));
+	}
 
 	/**
 	 * The MOD row from the editor, by day. Each pick has to be someone the owner allows
