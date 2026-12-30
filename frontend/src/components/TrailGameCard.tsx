@@ -17,7 +17,7 @@ const inSentence = (place: string) => place.replace(/^The /, 'the ');
 
 const firstNames = (p: TrailParty) => p.members.map((m) => m.name.split(' ')[0]).join(' and ');
 
-/** One game: the map, then the viewer's turn. Standings and the log are tucked away below. */
+/** One game: the viewer's turn first, then the map. Standings, the log, and the manager's buttons are below. */
 export default function TrailGameCard({ game: g, viewerId, isManager, onChange, onDelete }: {
   game: TrailGame;
   viewerId: number | undefined;
@@ -70,26 +70,13 @@ export default function TrailGameCard({ game: g, viewerId, isManager, onChange, 
           </p>
         )}
         {g.checkProblem && <p className="mt-2 text-sm text-[var(--danger)]">Coins couldn&apos;t be counted: {g.checkProblem}</p>}
-        {isManager && (
-          <div className="mt-3 flex flex-wrap gap-2">
-            {g.status !== 'FINISHED' && g.startDate <= new Date().toLocaleDateString('en-CA') && (
-              <button className="btn-ghost" disabled={busy} onClick={() => void act(() => api.trailUnlock(g.id))}>
-                Unlock the next turn now
-              </button>
-            )}
-            {g.status !== 'FINISHED' && (
-              <button className="btn-ghost" disabled={busy} onClick={() => void end()}>End the game now</button>
-            )}
-            <button className="text-sm font-bold text-[var(--danger)] hover:underline" onClick={onDelete}>Delete</button>
-          </div>
-        )}
       </div>
 
       {error && <p className="text-sm text-[var(--danger)]">{error}</p>}
 
-      <TrailMap game={g} myPartyId={g.me?.party.id} />
-
       {g.me && myParty && <MyTurn game={g} me={g.me} party={myParty} busy={busy} act={act} />}
+
+      <TrailMap game={g} myPartyId={g.me?.party.id} />
 
       <details className="text-sm">
         <summary className="cursor-pointer font-extrabold">Standings</summary>
@@ -120,6 +107,20 @@ export default function TrailGameCard({ game: g, viewerId, isManager, onChange, 
             ))}
           </ul>
         </details>
+      )}
+
+      {isManager && (
+        <div className="flex flex-wrap items-center gap-2">
+          {g.status !== 'FINISHED' && g.startDate <= new Date().toLocaleDateString('en-CA') && (
+            <button className="btn-ghost" disabled={busy} onClick={() => void act(() => api.trailUnlock(g.id))}>
+              Unlock the next turn now
+            </button>
+          )}
+          {g.status !== 'FINISHED' && (
+            <button className="btn-ghost" disabled={busy} onClick={() => void end()}>End the game now</button>
+          )}
+          <button className="text-sm font-bold text-[var(--danger)] hover:underline" onClick={onDelete}>Delete</button>
+        </div>
       )}
     </section>
   );
@@ -255,7 +256,7 @@ function Standings({ game: g, viewerId }: { game: TrailGame; viewerId: number | 
   );
 }
 
-/** The viewer's turn: what just happened, anything to answer, four choices and Go, and a trading post when there is one. */
+/** The viewer's turn: what just happened, anything to answer, four choices and Go, then coins and provisions, and a trading post when there is one. */
 function MyTurn({ game: g, me, party, busy, act }: {
   game: TrailGame;
   me: TrailMe;
@@ -299,27 +300,6 @@ function MyTurn({ game: g, me, party, busy, act }: {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3">
-        <div className="rounded-xl bg-[var(--surface-2)] p-4">
-          <div className="text-4xl font-extrabold leading-none">{me.coins.toLocaleString('en-US')}</div>
-          <div className="mt-1 text-sm font-bold uppercase tracking-wide opacity-70">Coins</div>
-        </div>
-        <div className={`rounded-xl p-4 ${p.hunger ? 'bg-[var(--danger)] text-white' : 'bg-[var(--surface-2)]'}`}>
-          <div className="text-4xl font-extrabold leading-none">{p.food}</div>
-          <div className="mt-1 text-sm font-bold uppercase tracking-wide opacity-80">Provisions</div>
-          {p.hunger && <div className="mt-1 text-sm font-bold">{p.hunger}</div>}
-        </div>
-      </div>
-      <p className="text-sm">
-        {party.travel}
-        {together && `, with ${p.members.filter((m) => m.userId !== me.userId).map((m) => m.name).join(', ')}`}
-      </p>
-      {p.oddities.length > 0 && (
-        <p className="text-sm">
-          <span className="font-semibold">From the snake oil salesman:</span> {p.oddities.join(', ')}
-        </p>
-      )}
-
       {me.lastResult.length > 0 && (
         <div className="rounded-xl border-l-8 border-[var(--accent)] bg-[var(--accent-soft)] p-5" aria-live="polite">
           {me.lastResult.map((line, i) => <p key={i} className={`text-xl font-bold leading-snug ${i > 0 ? 'mt-2' : ''}`}>{line}</p>)}
@@ -394,6 +374,27 @@ function MyTurn({ game: g, me, party, busy, act }: {
             <button className="btn-ghost" disabled={busy} onClick={() => void abandon()}>Abandon the wagon</button>
           </div>
         </div>
+      )}
+
+      <div className="grid grid-cols-2 gap-3">
+        <div className="rounded-xl bg-[var(--surface-2)] p-4">
+          <div className="text-4xl font-extrabold leading-none">{me.coins.toLocaleString('en-US')}</div>
+          <div className="mt-1 text-sm font-bold uppercase tracking-wide opacity-70">Coins</div>
+        </div>
+        <div className={`rounded-xl p-4 ${p.hunger ? 'bg-[var(--danger)] text-white' : 'bg-[var(--surface-2)]'}`}>
+          <div className="text-4xl font-extrabold leading-none">{p.food}</div>
+          <div className="mt-1 text-sm font-bold uppercase tracking-wide opacity-80">Provisions</div>
+          {p.hunger && <div className="mt-1 text-sm font-bold">{p.hunger}</div>}
+        </div>
+      </div>
+      <p className="text-sm">
+        {party.travel}
+        {together && `, with ${p.members.filter((m) => m.userId !== me.userId).map((m) => m.name).join(', ')}`}
+      </p>
+      {p.oddities.length > 0 && (
+        <p className="text-sm">
+          <span className="font-semibold">From the snake oil salesman:</span> {p.oddities.join(', ')}
+        </p>
       )}
 
       {me.store && <Store game={g} me={me} busy={busy} act={act} />}
