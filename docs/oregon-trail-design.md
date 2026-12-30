@@ -252,6 +252,36 @@ Outcomes are in `TrailScenarios.java`.
 - **Somebody ate most of the bacon.** Investigate [50%] / Let it go [90%] (safe) / Accuse the dog [60%] / Ration everything from now on [70%]
 - **Everyone trims each other's hair by the campfire.** Everyone trims everyone [60%] / Just a little off the ends [90%] (safe) / Matching hairstyles [45%] / Sell the clippings to a wigmaker [always]
 
+## The snake oil salesman and crazy things
+
+Now and then (15% of turns, not before turn 3, at most once every 6 turns) a snake oil salesman takes a turn's
+place: Professor Thaddeus Quackenbush, Madame Zelda, or Doc Bartholomew Fizz. He offers three oddities (two that
+guard against something, one dud; never-offered ones first, and the first visit always includes Alien Abduction
+Insurance) plus "No thank you". Prices scale like the trading post. What you own shows under your party line.
+
+Something crazy can only happen once the salesman has offered its cure, each at most once per party, 15% of
+turns, at least 4 turns apart and 2 turns after his last visit. Own the cure and every choice ends well (the
+oddity is used up); otherwise the four choices play out like any scenario, and most go badly.
+
+| Oddity | Price | What it's for |
+|---|---|---|
+| Alien Abduction Insurance | 150 | A UFO. Without it: dropped 200 miles back east, or kept aboard (below). With it: 80 miles west and a 400 coin payout |
+| Sasquatch Repellent | 100 | Bigfoot raiding provisions. With it: +4 provisions |
+| Ghost-B-Gone Powder | 90 | A ghost town. With it: a strongbox, +300 coins |
+| Sea Serpent Whistle | 80 | A river monster. With it: a 70 mile ride west |
+| Full Moon Fur Tonic | 70 | A werewolf with a thinning coat. With it: he pulls you 80 miles west |
+| Pocket Watch That Runs Backward | 120 | A time traveler in a glowing outhouse. With it: +100 miles |
+| Tornado Anchor | 110 | A tornado. With it: +5 provisions |
+| Left-Handed Comb, Bottled Moonlight, Invisible Hat, Jackalope Antler Hair Tonic | 40 to 75 | Nothing at all |
+
+**Kept aboard the saucer.** When a UFO abduction goes badly, 40% of the time they keep you instead of dropping you off.
+Each turn aboard is a "talk your way out" scenario (a cold metal table, a rubber glove, and a lot of talk about a probe;
+then glowing paste and a "second, more thorough examination"; then being measured for a jar). Two good answers get
+you released; after 4 turns they let you go regardless. Aboard, nobody moves, eats, meets anyone, or finds a trader.
+Released, you land in a cornfield 200 miles back east. The whole party goes along.
+
+All the text is in `TrailScenarios` (`Oddity`, `SELLERS`, `WEIRD`, `ABOARD_TURNS`); the odds are in `TrailOdds`.
+
 ## Build plan once this is agreed
 
 - Backend: new tables (`trail_games`, `trail_players`, `trail_parties`, `trail_ledger`, `trail_events`,

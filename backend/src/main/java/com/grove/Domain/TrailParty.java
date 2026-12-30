@@ -1,5 +1,10 @@
 package com.grove.Domain;
 
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -102,6 +107,14 @@ public class TrailParty {
 	@Column(length = 2000)
 	private String seen;
 
+	/**
+	 * The snake oil salesman's oddities, comma separated: {@code +CODE} owned, {@code ?CODE} offered at
+	 * least once, {@code !key} a crazy thing that already happened, {@code s:N} / {@code e:N} the
+	 * turn of the last salesman / crazy thing.
+	 */
+	@Column(length = 500)
+	private String oddities;
+
 	public Long getId() { return id; }
 
 	public Long getGameId() { return gameId; }
@@ -170,4 +183,83 @@ public class TrailParty {
 
 	public String getSeen() { return seen; }
 	public void setSeen(String seen) { this.seen = seen; }
+
+	public String getOddities() { return oddities; }
+	public void setOddities(String oddities) { this.oddities = oddities; }
+
+	private Set<String> oddityTags() {
+		Set<String> tags = new LinkedHashSet<>();
+		if (oddities != null) for (String t : oddities.split(",")) if (!t.isBlank()) tags.add(t.trim());
+		return tags;
+	}
+
+	private void oddityTags(Set<String> tags) {
+		oddities = tags.isEmpty() ? null : String.join(",", tags);
+	}
+
+	public boolean hasTag(String tag) { return oddityTags().contains(tag); }
+
+	public void addTag(String tag) {
+		Set<String> tags = oddityTags();
+		tags.add(tag);
+		oddityTags(tags);
+	}
+
+	public void removeTag(String tag) {
+		Set<String> tags = oddityTags();
+		tags.remove(tag);
+		oddityTags(tags);
+	}
+
+	/** Codes of the oddities the party owns, in the order bought. */
+	public List<String> ownedOddities() {
+		List<String> out = new ArrayList<>();
+		for (String t : oddityTags()) if (t.startsWith("+")) out.add(t.substring(1));
+		return out;
+	}
+
+	/** The turn stored under {@code s} (last salesman) or {@code e} (last crazy thing), or long ago. */
+	public int tagTurn(String prefix) {
+		for (String t : oddityTags()) {
+			if (t.startsWith(prefix + ":")) {
+				try { return Integer.parseInt(t.substring(prefix.length() + 1)); } catch (NumberFormatException e) { return -1000; }
+			}
+		}
+		return -1000;
+	}
+
+	public void setTagTurn(String prefix, int turn) {
+		Set<String> tags = oddityTags();
+		tags.removeIf(t -> t.startsWith(prefix + ":"));
+		tags.add(prefix + ":" + turn);
+		oddityTags(tags);
+	}
+
+	public void clearTagTurn(String prefix) {
+		Set<String> tags = oddityTags();
+		tags.removeIf(t -> t.startsWith(prefix + ":"));
+		oddityTags(tags);
+	}
+
+	/** Being held aboard the flying saucer ({@code a:} good answers so far, {@code t:} turns aboard). */
+	public boolean isAboard() { return tagTurn("a") >= 0; }
+
+	/** Joining up: everything either party owned, was offered, or went through. */
+	public void mergeOddities(TrailParty other) {
+		Set<String> tags = oddityTags();
+		for (String t : other.oddityTags()) {
+			// Being held aboard the saucer stays with the party it happened to.
+			if (t.startsWith("a:") || t.startsWith("t:")) continue;
+			if (t.startsWith("s:") || t.startsWith("e:")) {
+				String prefix = t.substring(0, 1);
+				if (other.tagTurn(prefix) > tagTurn(prefix)) {
+					tags.removeIf(x -> x.startsWith(prefix + ":"));
+					tags.add(t);
+				}
+			} else {
+				tags.add(t);
+			}
+		}
+		oddityTags(tags);
+	}
 }

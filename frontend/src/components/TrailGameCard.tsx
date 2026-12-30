@@ -314,6 +314,11 @@ function MyTurn({ game: g, me, party, busy, act }: {
         {party.travel}
         {together && `, with ${p.members.filter((m) => m.userId !== me.userId).map((m) => m.name).join(', ')}`}
       </p>
+      {p.oddities.length > 0 && (
+        <p className="text-sm">
+          <span className="font-semibold">From the snake oil salesman:</span> {p.oddities.join(', ')}
+        </p>
+      )}
 
       {me.lastResult.length > 0 && (
         <div className="rounded-xl border-l-8 border-[var(--accent)] bg-[var(--accent-soft)] p-5" aria-live="polite">

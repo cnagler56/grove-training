@@ -9,6 +9,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -93,7 +94,7 @@ public class TrailService {
 
 	/** {@code hunger}: how bad going without food has gotten, or null when fed. */
 	public record MyParty(Long id, int food, String hunger, boolean wagon, boolean wagonBroken, int spareWheels,
-		int horseshoes, int carrots, int playlists, boolean puppy, List<MyMember> members) {}
+		int horseshoes, int carrots, int playlists, boolean puppy, List<String> oddities, List<MyMember> members) {}
 
 	/** One of the four choices. No odds or outcomes: you find out when you press Go. */
 	public record OptionView(String value, String label, boolean available) {}
@@ -445,7 +446,7 @@ public class TrailService {
 			}
 			settleMeeting(turn, p, options.stream().anyMatch(o -> o.value().equals(answer)) ? answer : "WAVE", player);
 		} else if (p.getScenarioKey() != null) {
-			Scenario sc = TrailScenarios.BY_KEY.get(p.getScenarioKey());
+			Scenario sc = TrailScenarios.find(p.getScenarioKey(), turn.game.getPriceScale());
 			Integer option = input == null ? null : input.option();
 			if (sc != null && option != null) {
 				if (option < 0 || option >= sc.options().size()) throw bad("Pick one of the options");
@@ -522,6 +523,19 @@ public class TrailService {
 		if (!available(sc.options().get(index), p)) index = sc.defaultOption();
 		Option op = sc.options().get(index);
 
+		TrailScenarios.Weird weird = TrailScenarios.WEIRD_BY_KEY.get(sc.key());
+		if (weird != null) {
+			p.addTag("!" + sc.key());
+			if (p.hasTag("+" + weird.guard().name())) {
+				// The salesman was right: whatever you picked, the oddity saves the day (once).
+				p.removeTag("+" + weird.guard().name());
+				p.setLuck(0);
+				String effects = apply(turn, p, members, weird.saved());
+				turn.story(p, TrailLog.Kind.STORY, (weird.saved().text + effects).trim());
+				return;
+			}
+		}
+
 		boolean good;
 		String paid = "";
 		if (op.cost > 0) {
@@ -539,7 +553,27 @@ public class TrailService {
 		}
 		p.setLuck(0);
 		Fx fx = good ? op.good : op.bad;
+		Fx after = null;
+		if ("ufo".equals(sc.key()) && !good && random.nextDouble() < TrailOdds.UFO_KEEP) {
+			// Instead of a plain drop-off, they keep you, and you have to talk your way out.
+			fx = TrailScenarios.KEPT_ABOARD;
+			p.setTagTurn("a", 0);
+			p.setTagTurn("t", 0);
+			push.notify(turn.ids(p), turn.game.getName(), "You've been taken aboard a flying saucer. Talk your way out.", PAGE);
+		} else if (TrailScenarios.ABOARD_BY_KEY.containsKey(sc.key())) {
+			int won = Math.max(0, p.tagTurn("a")) + (good ? 1 : 0);
+			int turns = Math.max(0, p.tagTurn("t")) + 1;
+			if (won >= TrailOdds.UFO_TALKS_NEEDED || turns >= TrailOdds.UFO_MAX_TURNS) {
+				p.clearTagTurn("a");
+				p.clearTagTurn("t");
+				after = TrailScenarios.RELEASED;
+			} else {
+				p.setTagTurn("a", won);
+				p.setTagTurn("t", turns);
+			}
+		}
 		String effects = apply(turn, p, members, fx);
+		if (after != null) effects += " " + after.text + apply(turn, p, members, after);
 		// Just what happened: that's what the player sees after Go, then how far they got.
 		String result = (paid + " " + fx.text + effects).trim();
 		if (!result.isEmpty()) turn.story(p, TrailLog.Kind.STORY, result);
@@ -558,6 +592,7 @@ public class TrailService {
 		if (fx.shoes != 0) p.setHorseshoes(Math.max(0, p.getHorseshoes() + fx.shoes));
 		if (fx.carrots != 0) p.setCarrots(Math.max(0, p.getCarrots() + fx.carrots));
 		if (fx.puppy) p.setPuppy(true);
+		if (fx.gain != null) p.addTag("+" + fx.gain.name());
 		if (fx.cureHangry) p.setHangry(false);
 		if (fx.horseForDonkey) members.stream().filter(pl -> pl.getMount() == Mount.DONKEY).forEach(pl -> pl.setMount(Mount.HORSE));
 		if (fx.throwShoe && !p.isWagon()) {
@@ -585,6 +620,7 @@ public class TrailService {
 	 * starving (a quarter speed, much worse luck), then too weak to travel at all until there's food.
 	 */
 	private void eat(Turn turn, TrailParty p) {
+		if (p.isAboard()) return; // They feed you a glowing paste.
 		int need = turn.members(p).size() * TrailOdds.paceFood(p.getPace()) + (p.isPuppy() ? 1 : 0);
 		if (p.getFood() >= need) {
 			p.setFood(p.getFood() - need);
@@ -634,7 +670,7 @@ public class TrailService {
 				break;
 			}
 		}
-		if (p.getStoreName() == null && !coast && random.nextDouble() < TrailOdds.PEDDLER) p.setStoreName(PEDDLER);
+		if (p.getStoreName() == null && !coast && !p.isAboard() && random.nextDouble() < TrailOdds.PEDDLER) p.setStoreName(PEDDLER);
 		if (to <= from) return;
 
 		String place = TrailOdds.LANDMARKS.get(to).name();
@@ -667,7 +703,7 @@ public class TrailService {
 	/** The next turn: sometimes running into someone on the same stretch of trail, otherwise a scenario. */
 	private void next(Turn turn, TrailParty p) {
 		int stretch = TrailOdds.landmarkAt(p.getMiles());
-		List<TrailParty> near = p.getMiles() == 0 ? List.of() : turn.onTrail().stream()
+		List<TrailParty> near = p.getMiles() == 0 || p.isAboard() ? List.of() : turn.onTrail().stream()
 			.filter(o -> !o.getId().equals(p.getId()) && o.getMiles() > 0 && TrailOdds.landmarkAt(o.getMiles()) == stretch)
 			.filter(o -> !recentlyMet(turn, p, o))
 			.toList();
@@ -702,6 +738,7 @@ public class TrailService {
 
 	/** Pick an unseen scenario this party can get. */
 	private void deal(Turn turn, TrailParty p) {
+		if (dealOddity(turn, p)) return;
 		List<TrailPlayer> members = turn.members(p);
 		Set<Who> fits = new HashSet<>();
 		fits.add(Who.ANY);
@@ -727,6 +764,69 @@ public class TrailService {
 		p.setScenarioKey(sc.key());
 		p.setEncounterPartyId(null);
 		p.setSeen(String.join(",", seen));
+	}
+
+	/**
+	 * Now and then, instead of a regular scenario: something crazy that the snake oil salesman
+	 * warned about (only once he's offered the thing that guards against it, and each only once),
+	 * or the salesman himself with three oddities. Returns whether one was dealt.
+	 */
+	private boolean dealOddity(Turn turn, TrailParty p) {
+		int n = p.getTurnsPlayed();
+		if (p.isAboard()) {
+			List<Scenario> aboard = TrailScenarios.ABOARD_TURNS;
+			p.setScenarioKey(aboard.get(Math.min(Math.max(0, p.tagTurn("t")), aboard.size() - 1)).key());
+			p.setEncounterPartyId(null);
+			return true;
+		}
+		if (n >= TrailOdds.WEIRD_FIRST_TURN && n - p.tagTurn("e") >= TrailOdds.WEIRD_EVERY
+				&& n - p.tagTurn("s") >= TrailOdds.WEIRD_AFTER_PITCH) {
+			List<TrailScenarios.Weird> due = TrailScenarios.WEIRD.stream()
+				.filter(w -> p.hasTag("?" + w.guard().name()) && !p.hasTag("!" + w.scenario().key()))
+				.filter(w -> w.scenario().options().stream().allMatch(o -> available(o, p)))
+				.toList();
+			if (!due.isEmpty() && random.nextDouble() < TrailOdds.WEIRD_CHANCE) {
+				TrailScenarios.Weird w = due.get(random.nextInt(due.size()));
+				p.setTagTurn("e", n);
+				p.setScenarioKey(w.scenario().key());
+				p.setEncounterPartyId(null);
+				return true;
+			}
+		}
+		if (n >= TrailOdds.PITCH_FIRST_TURN && n - p.tagTurn("s") >= TrailOdds.PITCH_EVERY) {
+			List<TrailScenarios.Oddity> items = pitchItems(p);
+			if (items.size() == 3 && random.nextDouble() < TrailOdds.PITCH_CHANCE) {
+				p.setTagTurn("s", n);
+				items.forEach(o -> p.addTag("?" + o.name()));
+				p.setScenarioKey(TrailScenarios.pitch(random.nextInt(TrailScenarios.SELLERS.size()), items, 1).key());
+				p.setEncounterPartyId(null);
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Three oddities the party doesn't own: two that guard against something (ones never offered
+	 * first; the first visit always includes Alien Abduction Insurance) and one dud, in a mixed-up order.
+	 */
+	private List<TrailScenarios.Oddity> pitchItems(TrailParty p) {
+		List<TrailScenarios.Oddity> useful = new ArrayList<>(), duds = new ArrayList<>();
+		for (TrailScenarios.Oddity o : TrailScenarios.Oddity.values()) {
+			if (p.hasTag("+" + o.name())) continue;
+			(o.guards ? useful : duds).add(o);
+		}
+		Collections.shuffle(useful, random);
+		Collections.shuffle(duds, random);
+		// Never offered before goes first, and the insurance leads the very first visit.
+		useful.sort(Comparator.comparing((TrailScenarios.Oddity o) -> p.hasTag("?" + o.name()))
+			.thenComparing(o -> o != TrailScenarios.Oddity.UFO));
+		List<TrailScenarios.Oddity> pick = new ArrayList<>();
+		for (int i = 0; i < 2 && i < useful.size(); i++) pick.add(useful.get(i));
+		for (int i = 0; pick.size() < 3 && i < duds.size(); i++) pick.add(duds.get(i));
+		for (int i = 2; pick.size() < 3 && i < useful.size(); i++) pick.add(useful.get(i));
+		Collections.shuffle(pick, random);
+		return pick;
 	}
 
 	private void finish(Turn turn) {
@@ -1079,6 +1179,7 @@ public class TrailService {
 		into.setCarrots(into.getCarrots() + from.getCarrots());
 		into.setPlaylists(into.getPlaylists() + from.getPlaylists());
 		into.setPuppy(into.isPuppy() || from.isPuppy());
+		into.mergeOddities(from);
 		if (into.getStoreName() == null) into.setStoreName(from.getStoreName());
 		if (from.isWagon() && into.isWagon()) {
 			int back = (int) Math.round(TrailOdds.price(Item.WAGON, g.getPriceScale()) * TrailOdds.WAGON_RESALE);
@@ -1512,7 +1613,7 @@ public class TrailService {
 		TrailParty p = turn.partyById.get(me.getPartyId());
 		List<TrailPlayer> members = turn.members(p);
 		MyParty party = new MyParty(p.getId(), p.getFood(), TrailOdds.hungerLabel(p.getHungryTurns()), p.isWagon(), p.isWagonBroken(),
-			p.getSpareWheels(), p.getHorseshoes(), p.getCarrots(), p.getPlaylists(), p.isPuppy(),
+			p.getSpareWheels(), p.getHorseshoes(), p.getCarrots(), p.getPlaylists(), p.isPuppy(), oddityLabels(p),
 			members.stream().map(pl -> new MyMember(pl.getUserId(), turn.nameOf(pl.getUserId()), pl.getCoins(), pl.getMount().name(), pl.isShoeThrown()))
 				.sorted(Comparator.comparing(m -> m.name().toLowerCase())).toList());
 		boolean ready = g.getFinishedAt() == null && p.getArrivedTurn() == null
@@ -1527,8 +1628,8 @@ public class TrailService {
 				next = new TurnView("MEETING", "You come upon " + who + "'s camp near " + where
 					+ (them != null && them.isWagonBroken() ? ". Their wagon is broken down." : ".") + " What do you do?",
 					meetingOptions(turn, p));
-			} else if (p.getScenarioKey() != null && TrailScenarios.BY_KEY.containsKey(p.getScenarioKey())) {
-				Scenario sc = TrailScenarios.BY_KEY.get(p.getScenarioKey());
+			} else if (p.getScenarioKey() != null && TrailScenarios.find(p.getScenarioKey(), g.getPriceScale()) != null) {
+				Scenario sc = TrailScenarios.find(p.getScenarioKey(), g.getPriceScale());
 				List<OptionView> options = new ArrayList<>();
 				for (int i = 0; i < sc.options().size(); i++) {
 					Option op = sc.options().get(i);
@@ -1564,6 +1665,19 @@ public class TrailService {
 			.toList();
 		return new MeView(me.getUserId(), me.getCoins(), me.getMount().name(), me.isShoeThrown(), me.getNoJoinUntil(),
 			p.getTurnsPlayed(), ready, party, next, store, turn.price(Item.REPAIR), mine, lastResult, purchases);
+	}
+
+	/** What the party bought from the snake oil salesman and still has, by name. */
+	private static List<String> oddityLabels(TrailParty p) {
+		List<String> out = new ArrayList<>();
+		for (String code : p.ownedOddities()) {
+			try {
+				out.add(TrailScenarios.Oddity.valueOf(code).label);
+			} catch (IllegalArgumentException e) {
+				// An oddity that's since been taken out of the game.
+			}
+		}
+		return out;
 	}
 
 	private ChoiceView choiceView(Turn turn, TrailChoice c, TrailParty p, TrailPlayer me) {

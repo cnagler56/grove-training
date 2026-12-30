@@ -216,6 +216,28 @@ public final class TrailOdds {
 	/** Chance a traveling trader turns up on a turn that doesn't pass a trading post. */
 	public static final double PEDDLER = 0.15;
 
+	// The snake oil salesman, and the crazy things his oddities are for.
+
+	/** Chance the salesman takes a turn's place, once he's allowed to come. */
+	public static final double PITCH_CHANCE = 0.15;
+	/** He doesn't come before this many turns have been played, */
+	public static final int PITCH_FIRST_TURN = 2;
+	/** or within this many turns of his last visit. */
+	public static final int PITCH_EVERY = 6;
+	/** Chance something crazy takes a turn's place, once one is due (the salesman offered its cure). */
+	public static final double WEIRD_CHANCE = 0.15;
+	public static final int WEIRD_FIRST_TURN = 4;
+	/** At least this many turns between crazy things, */
+	public static final int WEIRD_EVERY = 4;
+	/** and between the salesman's visit and the next crazy thing. */
+	public static final int WEIRD_AFTER_PITCH = 2;
+	/** Chance an abduction gone wrong keeps you aboard the saucer instead of just dropping you off. */
+	public static final double UFO_KEEP = 0.4;
+	/** Good answers it takes to talk your way off the saucer, */
+	public static final int UFO_TALKS_NEEDED = 2;
+	/** and they let you go after this many turns aboard regardless. */
+	public static final int UFO_MAX_TURNS = 4;
+
 	// Meeting someone on the trail.
 
 	/** Chance of running into another party on the same stretch of trail (since the same landmark). */

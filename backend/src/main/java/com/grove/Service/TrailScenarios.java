@@ -31,6 +31,8 @@ public final class TrailScenarios {
 		public double move = 1;
 		public int miles, food, coins, luck, wheels, shoes, carrots;
 		public boolean breakWagon, throwShoe, puppy, cureHangry, horseForDonkey;
+		/** An oddity from the snake oil salesman, now the party's. */
+		public Oddity gain;
 
 		Fx(String text) { this.text = text; }
 
@@ -47,6 +49,7 @@ public final class TrailScenarios {
 		Fx puppy() { puppy = true; return this; }
 		Fx cureHangry() { cureHangry = true; return this; }
 		Fx horseForDonkey() { horseForDonkey = true; return this; }
+		Fx gain(Oddity o) { gain = o; return this; }
 	}
 
 	/** {@code cost} is paid up front (by each person when {@code costEach}); without the coins, the bad outcome happens. */
@@ -326,4 +329,229 @@ public final class TrailScenarios {
 			sure("Sell the clippings to a wigmaker", fx("+30 coins.").coins(30))));
 
 	public static final Map<String, Scenario> BY_KEY = ALL.stream().collect(Collectors.toMap(Scenario::key, Function.identity()));
+
+	// The snake oil salesman and the crazy things his wares are for.
+
+	/**
+	 * What the snake oil salesman sells. Most of it is good for exactly one crazy thing on the
+	 * trail (see {@link #WEIRD}); the rest ({@code guards} false) is good for nothing at all.
+	 * Players can't tell which is which. The codes are short: they're stored in the scenario key.
+	 */
+	public enum Oddity {
+		UFO("Alien Abduction Insurance", 150, true,
+			"He hands you a very official-looking certificate with a gold seal. \"You'll thank me.\""),
+		YETI("Sasquatch Repellent", 100, true, "A jar of something that smells like cloves and wet dog."),
+		GHOST("Ghost-B-Gone Powder", 90, true, "A pouch of glittery powder. It hums faintly."),
+		SERPENT("Sea Serpent Whistle", 80, true, "A bone whistle. When you blow it, nothing happens. \"Not yet,\" he says."),
+		MOON("Full Moon Fur Tonic", 70, true, "A bottle labeled \"For Gentlemen With Hairy Problems.\""),
+		WATCH("Pocket Watch That Runs Backward", 120, true, "It does run backward. That seems to be all it does."),
+		TWISTER("Tornado Anchor", 110, true, "A very heavy anchor. Everyone groans."),
+		COMB("Left-Handed Comb", 40, false, "It's an ordinary comb. He insists it isn't."),
+		BOTTLE("Bottled Moonlight", 60, false, "It's an empty bottle with a cork in it."),
+		HAT("Invisible Hat", 75, false, "He hands you nothing and says, \"It suits you.\""),
+		ANTLER("Jackalope Antler Hair Tonic", 50, false, "It smells like turpentine and regret.");
+
+		public final String label;
+		public final int price;
+		/** Saves you from one of the crazy things. False: it's a dud. */
+		public final boolean guards;
+		public final String bought;
+
+		Oddity(String label, int price, boolean guards, String bought) {
+			this.label = label;
+			this.price = price;
+			this.guards = guards;
+			this.bought = bought;
+		}
+
+		/** Scaled like the trading post, so it costs about the same share of a day's sales. */
+		public int price(double scale) {
+			return Math.max(5, (int) Math.round(price * scale / 5.0) * 5);
+		}
+	}
+
+	record Seller(String intro, String goodbye) {}
+
+	static final List<Seller> SELLERS = List.of(
+		new Seller("A painted wagon rattles up and out steps Professor Thaddeus Quackenbush, Purveyor of Marvels. "
+			+ "\"Step right up! Three wonders no traveler should be without!\"", "\"Your loss, friend. Your loss.\""),
+		new Seller("A woman in a feathered hat and a cape covered in stars blocks the trail. "
+			+ "\"Madame Zelda sees danger in your future. Madame Zelda also has things for sale.\"",
+			"Madame Zelda shakes her head slowly. \"I have seen how this ends.\""),
+		new Seller("A man with a waxed mustache waves you down from a cart full of clinking bottles. "
+			+ "\"Doc Bartholomew Fizz! Cures, charms, and certainties!\"", "\"Suit yourself. Fizz'll be around.\""));
+
+	/** Scenario keys for a salesman's visit start with this: {@code pitch:<seller>:<code>,<code>,<code>}. */
+	public static final String PITCH = "pitch:";
+
+	/** A salesman offering these three oddities, plus "No thank you". */
+	public static Scenario pitch(int seller, List<Oddity> items, double scale) {
+		Seller who = SELLERS.get(Math.floorMod(seller, SELLERS.size()));
+		List<Option> options = new java.util.ArrayList<>();
+		for (Oddity o : items) {
+			int price = o.price(scale);
+			options.add(o("Buy the " + o.label + ", " + price + " coins", 100,
+				fx("You now own the " + o.label + ". " + o.bought).gain(o),
+				fx("He counts your coins twice, sniffs, and moves on to the next wagon.")).cost(price));
+		}
+		options.add(sure("No thank you", fx(who.goodbye())).def());
+		String key = PITCH + Math.floorMod(seller, SELLERS.size()) + ":" + items.stream().map(Enum::name).collect(Collectors.joining(","));
+		return new Scenario(key, Who.ANY, who.intro(), List.copyOf(options));
+	}
+
+	/**
+	 * Something crazy that one oddity protects you from. With it, every choice ends in
+	 * {@code saved} (and the oddity is used up); without it, the choices play out as usual,
+	 * and most of them go badly.
+	 */
+	public record Weird(Oddity guard, Fx saved, Scenario scenario) {}
+
+	private static Weird weird(Oddity guard, Fx saved, String key, String text, Option... options) {
+		return new Weird(guard, saved, s(key, Who.ANY, text, options));
+	}
+
+	public static final List<Weird> WEIRD = List.of(
+		weird(Oddity.UFO, fx("The beam lifts you, then stops. A tiny alien reads your Alien Abduction Insurance, groans, and sets you down "
+				+ "80 miles further west. The insurance company pays 400 coins for your trouble.").miles(80).coins(400),
+			"ufo", "A glowing saucer hums down out of the night sky. A beam of light lifts you clean off your feet.",
+			o("Wave hello", 20, fx("They wave back, decide you aren't interesting, and set you down 40 miles west.").miles(40),
+				fx("Abducted. They return you three days later, 200 miles back east, with a very strange haircut.").move(0).miles(-200)),
+			o("Hide under the bedroll", 25, fx("The beam misses you. It takes the bedroll instead."),
+				fx("The beam takes you, the bedroll, and 2 provisions. You turn up a week later, 200 miles back east.").move(0).miles(-200).food(-2)).def(),
+			o("Offer them a haircut", 35, fx("The captain loves his new fade. They drop you 100 miles west as a tip.").miles(100),
+				fx("They hate it. You wake up 200 miles back east with no eyebrows.").move(0).miles(-200)),
+			o("Run", 15, fx("You're faster than a flying saucer. Who knew.").miles(20),
+				fx("You are not faster than a flying saucer. They drop you 200 miles back east.").move(0).miles(-200))),
+		weird(Oddity.YETI, fx("One whiff of Sasquatch Repellent and Bigfoot leaves at a dead run, dropping a sack of huckleberries. +4 provisions.").food(4),
+			"bigfoot", "Something huge, hairy, and eight feet tall is going through your provisions in the moonlight.",
+			o("Yell at it", 40, fx("It drops everything and lopes off into the pines."),
+				fx("It yells back. You lose 4 provisions and most of your nerve.").food(-4).move(0.5)),
+			o("Offer it a trim", 30, fx("It sits very still for a trim and leaves you a sack of huckleberries. +3 provisions.").food(3),
+				fx("It does not want a trim. -4 provisions.").food(-4)),
+			o("Play dead", 60, fx("It takes 2 provisions and pats you on the head.").food(-2),
+				fx("It takes 5 provisions and your hat.").food(-5)).def(),
+			o("Take its picture", 25, fx("Nobody will ever believe you, but you feel great. Your luck is looking up.").luck(15),
+				fx("Blurry. And it ate 4 provisions while you fiddled with the camera.").food(-4))),
+		weird(Oddity.GHOST, fx("You sprinkle Ghost-B-Gone Powder. Every ghost in town flees, and one drops a strongbox on the way out. +300 coins.").coins(300),
+			"ghosttown", "A ghost town. Every door creaks open at once, and the saloon piano starts playing by itself.",
+			o("Spend the night in the saloon", 30, fx("The ghosts deal you in at cards, and lose. +150 coins.").coins(150),
+				fx("You wake up on the roof at noon, 2 provisions lighter.").move(0).food(-2)),
+			o("Ride through fast", 60, fx("Nothing follows you. Probably.").miles(10),
+				fx("Something follows you. Everything takes longer, and your luck turns.").move(0.5).luck(-15)).def(),
+			o("Ask the ghosts the way west", 40, fx("A polite ghost in a bowler hat shows you a shortcut.").miles(50),
+				fx("They point in four different directions.").move(0)),
+			o("Give the piano player a haircut", 35, fx("He weeps with joy and vanishes for good, leaving you his tips. +100 coins.").coins(100),
+				fx("Your scissors go right through him. He's very offended, and your luck turns.").move(0.5).luck(-15))),
+		weird(Oddity.SERPENT, fx("You blow the Sea Serpent Whistle. It glides over, lets everyone climb on, and swims you 70 miles west.").miles(70),
+			"serpent", "Something with a very long neck rises out of the river and looks at you thoughtfully.",
+			o("Cross anyway", 35, fx("It's only curious. Across safely."),
+				fx("It's hungry. It eats 3 provisions and the raft.").move(0).food(-3)),
+			o("Wait for it to leave", 70, fx("It sinks back down after a while.").move(0.5),
+				fx("It never leaves. You go the long way around.").miles(-40)).def(),
+			o("Throw it some bacon", 60, fx("It likes bacon. It nudges you across. -1 provision.").food(-1).miles(30),
+				fx("It likes bacon very much, and wants all of it. -3 provisions.").food(-3)),
+			o("Sing to it", 30, fx("It sings back. It's beautiful. Your luck is looking up.").luck(15),
+				fx("It does not care for your singing.").move(0))),
+		weird(Oddity.MOON, fx("You rub Full Moon Fur Tonic into his coat. By midnight it's thick and glossy, and he's so grateful he pulls you 80 miles west before sunrise.").miles(80),
+			"werewolf", "Full moon. A werewolf limps into camp, embarrassed about his patchy, thinning coat.",
+			o("Climb a tree", 70, fx("He sulks below until sunrise, then shuffles off.").move(0.5),
+				fx("He waits all night and eats 3 provisions.").move(0).food(-3)).def(),
+			o("Compliment his coat", 40, fx("He brightens right up and guards camp all night. Your luck is looking up.").luck(15),
+				fx("He knows you're lying. He chews up 2 provisions and a wagon wheel.").food(-2).breakWagon()),
+			o("Give him a comb-over", 35, fx("It's a triumph. He trots off howling happily.").miles(20),
+				fx("It is not a triumph. -3 provisions and some of your dignity.").food(-3)),
+			o("Run", 30, fx("You're faster than you look.").miles(20),
+				fx("He's faster than he looks. -3 provisions.").food(-3).move(0))),
+		weird(Oddity.WATCH, fx("He sees your Pocket Watch That Runs Backward, gasps, and trades you a map from the future: a road that won't be built for a hundred years. +100 miles.").miles(100),
+			"timetraveler", "A glowing outhouse appears out of thin air. A man in a shiny silver suit steps out and asks what year it is.",
+			o("Tell him the truth", 50, fx("He thanks you and leaves a strange, crinkly packet of food. +3 provisions.").food(3),
+				fx("He panics, borrows 100 coins \"for the future,\" and vanishes.").coins(-100)),
+			o("Ask who wins the next election", 40, fx("He tells you. You win a bet at the next fort. +150 coins.").coins(150),
+				fx("He tells you. You lose a bet at the next fort. -100 coins.").coins(-100)),
+			o("Ask him for a ride", 25, fx("The outhouse lurches. You step out 120 miles west.").miles(120),
+				fx("The outhouse lurches. You step out 120 miles east, two days ago.").move(0).miles(-120)),
+			o("Back away slowly", 80, fx("He shrugs and steps back into the outhouse."),
+				fx("The outhouse vanishes, and so does your cook pot. -1 provision.").food(-1)).def()),
+		weird(Oddity.TWISTER, fx("You drop the Tornado Anchor. It holds you fast while the tornado empties a general store's shelves at your feet. +5 provisions.").food(5),
+			"tornado", "The sky turns green. A tornado is coming straight for camp.",
+			o("Lie flat in a ditch", 70, fx("It passes right over you.").move(0.5),
+				fx("It takes 3 provisions with it.").move(0.5).food(-3)).def(),
+			o("Tie everything down", 50, fx("Everything holds."),
+				fx("Nothing holds. -3 provisions.").food(-3).breakWagon()),
+			o("Outrun it", 30, fx("You actually outrun a tornado.").miles(30),
+				fx("It picks you up and sets you down 100 miles back east.").move(0).miles(-100)),
+			o("Let it take you", 35, fx("Wheee! It sets you down 120 miles west.").miles(120),
+				fx("Wheee! It sets you down 120 miles east.").move(0).miles(-120))));
+
+	public static final Map<String, Weird> WEIRD_BY_KEY = WEIRD.stream().collect(Collectors.toMap(w -> w.scenario().key(), Function.identity()));
+
+	// Kept aboard the saucer: sometimes, instead of dropping you off, they keep you, and you have
+	// to talk your way out over a few turns. Nobody moves while aboard; they feed you.
+
+	/** What happens instead of a plain abduction when they decide to keep you. */
+	public static final Fx KEPT_ABOARD = fx("The beam pulls you all the way up and the door seals behind you. "
+		+ "A tall gray alien looks you over, checks a clipboard, and says one word: \"probe.\"").move(0);
+
+	/** Talked your way out (or they got bored): set down far back east. */
+	public static final Fx RELEASED = fx("They've had enough of you. The beam lowers you gently into a cornfield, 200 miles back east.").move(0).miles(-200);
+
+	/** Scenario keys while aboard start with this. One a turn, in order; the last repeats. */
+	public static final String ABOARD = "aboard";
+
+	public static final List<Scenario> ABOARD_TURNS = List.of(
+		s("aboard1", Who.ANY, "You're strapped to a cold metal table. A tall gray alien snaps on a long rubber glove and says \"probe\" again, "
+				+ "more cheerfully this time. You need to talk your way out of here.",
+			o("Explain that you're a licensed cosmetologist", 45, fx("They confer. One of them touches its own bald head thoughtfully. The glove comes off, for now.").move(0),
+				fx("They don't know what a cosmetologist is. The glove stays on.").move(0)),
+			o("Offer to cut their hair", 30, fx("The captain studies his reflection, then you. Nobody has ever offered him that before.").move(0),
+				fx("They have no hair. They find this very offensive.").move(0)),
+			o("Fake a terrible cough", 40, fx("They back away fast. Earth germs.").move(0),
+				fx("They hand you a glowing lozenge. It tastes like pennies. The probe is back on.").move(0)),
+			o("Ask to speak to the manager", 50, fx("A smaller, more tired alien arrives and agrees this has gone too far.").move(0),
+				fx("There is no manager. There's never a manager.").move(0)).def()),
+		s("aboard2", Who.ANY, "Another day aboard the saucer. They've fed you a glowing paste and keep talking about a "
+				+ "\"second, more thorough examination.\"",
+			o("Tell them all about Haystack Rock", 50, fx("They've been looking for a good landmark for years. They take a lot of notes and soften right up.").move(0),
+				fx("They aren't interested in rocks.").move(0)).def(),
+			o("Give the navigator a perm", 35, fx("They've never seen anything like it. The whole crew wants one.").move(0),
+				fx("The perm solution melts a hole in the floor. Everyone is upset.").move(0)),
+			o("Pretend you're the probe", 25, fx("They're confused enough to leave you alone all afternoon.").move(0),
+				fx("They are not confused.").move(0)),
+			o("Sing until they let you go", 40, fx("Nobody aboard can take any more of it.").move(0),
+				fx("They love it. They want an encore. Then another.").move(0))),
+		s("aboard3", Who.ANY, "They've started measuring you for a very large jar. This might be your last good chance.",
+			o("Promise to tell everyone on Earth they're friendly", 55, fx("They like the sound of good press.").move(0),
+				fx("They've heard that one before.").move(0)).def(),
+			o("Give the captain a fade", 45, fx("He looks incredible, and he knows it.").move(0),
+				fx("Your hand slips. You decide not to mention it.").move(0)),
+			o("Tell them you taste terrible", 35, fx("They check. You do.").move(0),
+				fx("They'd like to find out for themselves.").move(0)),
+			o("Bribe them, 50 coins", 70, fx("Earth money! They've never had any.").move(0),
+				fx("They eat the coins.").move(0)).cost(50)));
+
+	public static final Map<String, Scenario> ABOARD_BY_KEY = ABOARD_TURNS.stream().collect(Collectors.toMap(Scenario::key, Function.identity()));
+
+	/** The crazy thing an oddity protects you from, or null for a dud. */
+	public static Weird weirdFor(Oddity o) {
+		return WEIRD.stream().filter(w -> w.guard() == o).findFirst().orElse(null);
+	}
+
+	/** Any scenario by its key: the regular ones, the crazy ones, and a salesman's visit. Null if unknown. */
+	public static Scenario find(String key, double scale) {
+		if (key == null) return null;
+		if (key.startsWith(PITCH)) {
+			String[] parts = key.split(":");
+			if (parts.length != 3) return null;
+			try {
+				List<Oddity> items = java.util.Arrays.stream(parts[2].split(",")).map(Oddity::valueOf).toList();
+				return pitch(Integer.parseInt(parts[1]), items, scale);
+			} catch (IllegalArgumentException e) {
+				return null;
+			}
+		}
+		Weird w = WEIRD_BY_KEY.get(key);
+		if (w != null) return w.scenario();
+		Scenario aboard = ABOARD_BY_KEY.get(key);
+		return aboard != null ? aboard : BY_KEY.get(key);
+	}
 }

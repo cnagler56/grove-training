@@ -614,6 +614,8 @@ export interface TrailMe {
     carrots: number;
     playlists: number;
     puppy: boolean;
+    /** Bought from the snake oil salesman and not used up yet, by name. */
+    oddities: string[];
     members: { userId: number; name: string; coins: number; mount: TrailMount; shoeThrown: boolean }[];
   };
   /** The next turn: a scenario, or someone you ran into. Null at the coast. */

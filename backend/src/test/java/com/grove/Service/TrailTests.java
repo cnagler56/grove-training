@@ -34,6 +34,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.grove.Domain.Role;
+import com.grove.Domain.TrailParty;
 import com.grove.Domain.TrailPlayer;
 import com.grove.Repository.TeamPostRepository;
 import com.grove.Repository.TrailChoiceRepository;
@@ -453,6 +454,144 @@ class TrailTests {
 		assertThat(posts.findAll().stream().skip(postsBefore).map(p -> p.getBody()))
 			.anyMatch(b -> b.startsWith("Grove Trail is over"));
 		mvc.perform(post("/api/trail/" + id + "/unlock").cookie(manager)).andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void theSalesmanSellsAlienAbductionInsuranceAndItPaysOffWhenTheSaucerComes() throws Exception {
+		service.setPractice(true);
+		long id = create(game("Odd", avaId, miaId));
+		go(ava, id, Map.of());
+		go(ava, id, Map.of());
+		// Everything rare happens on the next deal: the salesman turns up, and leads with the insurance.
+		dice.chance = 0.0;
+		go(ava, id, Map.of());
+		dice.chance = 0.99;
+		JsonNode pitch = view(ava, id).at("/me/turn");
+		List<String> labels = pitch.get("options").findValuesAsText("label");
+		assertThat(labels).hasSize(4).last().isEqualTo("No thank you");
+		int insurance = labels.indexOf(labels.stream().filter(l -> l.startsWith("Buy the Alien Abduction Insurance")).findFirst().orElseThrow());
+		// Two that guard against something crazy and one dud.
+		assertThat(labels.stream().filter(l -> l.contains("Left-Handed Comb") || l.contains("Bottled Moonlight")
+			|| l.contains("Invisible Hat") || l.contains("Jackalope Antler")).count()).isEqualTo(1);
+		int coins = view(ava, id).at("/me/coins").asInt();
+		go(ava, id, Map.of("option", insurance));
+		JsonNode bought = view(ava, id);
+		assertThat(bought.at("/me/coins").asInt()).isLessThan(coins);
+		assertThat(bought.at("/me/party/oddities").get(0).asText()).isEqualTo("Alien Abduction Insurance");
+		assertThat(bought.at("/me/lastResult").get(0).asText()).startsWith("You now own the Alien Abduction Insurance");
+
+		// A turn later, the saucer comes.
+		dice.chance = 0.0;
+		go(ava, id, Map.of());
+		dice.chance = 0.99;
+		JsonNode saucer = view(ava, id);
+		assertThat(saucer.at("/me/turn/text").asText()).startsWith("A glowing saucer");
+		int before = saucer.at("/me/coins").asInt();
+		int miles = party(saucer, avaId).get("miles").asInt();
+		dice.roll = 99;
+		go(ava, id, Map.of("option", 0));
+		JsonNode after = view(ava, id);
+		assertThat(after.at("/me/lastResult").get(0).asText()).contains("insurance company pays 400 coins");
+		assertThat(after.at("/me/coins").asInt()).isEqualTo(before + 400);
+		assertThat(party(after, avaId).get("miles").asInt()).isGreaterThan(miles + 80);
+		// The insurance is used up, and the saucer never comes back.
+		assertThat(after.at("/me/party/oddities").size()).isZero();
+		assertThat(parties.findById(party(after, avaId).get("id").asLong()).orElseThrow().hasTag("!ufo")).isTrue();
+	}
+
+	@Test
+	void withoutTheInsuranceTheSaucerDropsYouFarBackEast() throws Exception {
+		service.setPractice(true);
+		long id = create(game("Odd", avaId, miaId));
+		TrailParty p = parties.findById(player(id, avaId).getPartyId()).orElseThrow();
+		p.setMiles(500);
+		p.addTag("?UFO");
+		p.setScenarioKey("ufo");
+		parties.save(p);
+		dice.roll = 99;
+		go(ava, id, Map.of("option", 0));
+		JsonNode after = view(ava, id);
+		assertThat(after.at("/me/lastResult").get(0).asText()).startsWith("Abducted.");
+		assertThat(party(after, avaId).get("miles").asInt()).isEqualTo(300);
+	}
+
+	@Test
+	void sometimesTheyKeepYouAboardUntilYouTalkYourWayOut() throws Exception {
+		service.setPractice(true);
+		long id = create(game("Odd", avaId, miaId));
+		TrailParty p = parties.findById(player(id, avaId).getPartyId()).orElseThrow();
+		p.setMiles(500);
+		p.addTag("?UFO");
+		p.setScenarioKey("ufo");
+		parties.save(p);
+		// The abduction goes wrong, and they decide to keep you.
+		dice.roll = 99;
+		dice.chance = 0.0;
+		go(ava, id, Map.of("option", 0));
+		dice.chance = 0.99;
+		JsonNode taken = view(ava, id);
+		assertThat(taken.at("/me/lastResult").get(0).asText()).contains("probe");
+		assertThat(taken.at("/me/turn/text").asText()).startsWith("You're strapped to a cold metal table");
+		assertThat(party(taken, avaId).get("miles").asInt()).isEqualTo(500);
+		int food = taken.at("/me/party/food").asInt();
+
+		// A good answer isn't enough on its own, and a bad one doesn't count.
+		dice.roll = 0;
+		go(ava, id, Map.of("option", 0));
+		dice.roll = 99;
+		go(ava, id, Map.of("option", 0));
+		JsonNode still = view(ava, id);
+		assertThat(still.at("/me/turn/text").asText()).startsWith("They've started measuring you");
+		assertThat(party(still, avaId).get("miles").asInt()).isEqualTo(500);
+		// They feed you aboard: no provisions used.
+		assertThat(still.at("/me/party/food").asInt()).isEqualTo(food);
+
+		// The second good answer gets you set down, far back east.
+		dice.roll = 0;
+		go(ava, id, Map.of("option", 0));
+		JsonNode free = view(ava, id);
+		assertThat(String.join(" ", free.at("/me/lastResult").toString())).contains("200 miles back east");
+		assertThat(party(free, avaId).get("miles").asInt()).isEqualTo(300);
+		assertThat(free.at("/me/turn/text").asText()).doesNotStartWith("They've started measuring");
+		assertThat(parties.findById(p.getId()).orElseThrow().isAboard()).isFalse();
+	}
+
+	@Test
+	void theyLetYouGoAfterFourTurnsAboardNoMatterWhat() throws Exception {
+		service.setPractice(true);
+		long id = create(game("Odd", avaId, miaId));
+		TrailParty p = parties.findById(player(id, avaId).getPartyId()).orElseThrow();
+		p.setMiles(500);
+		p.setTagTurn("a", 0);
+		p.setTagTurn("t", 0);
+		p.setScenarioKey("aboard1");
+		parties.save(p);
+		dice.roll = 99;
+		for (int i = 0; i < 3; i++) {
+			go(ava, id, Map.of("option", 0));
+			assertThat(parties.findById(p.getId()).orElseThrow().isAboard()).as("after turn " + (i + 1)).isTrue();
+		}
+		go(ava, id, Map.of("option", 0));
+		assertThat(parties.findById(p.getId()).orElseThrow().isAboard()).isFalse();
+		assertThat(party(view(ava, id), avaId).get("miles").asInt()).isEqualTo(300);
+	}
+
+	@Test
+	void crazyThingsOnlyComeOnceTheSalesmanHasOfferedTheirCure() throws Exception {
+		service.setPractice(true);
+		long id = create(game("Odd", avaId, miaId));
+		TrailParty p = parties.findById(player(id, avaId).getPartyId()).orElseThrow();
+		// He's not due again for a while and has offered nothing, so nothing crazy can come.
+		p.setTagTurn("s", 0);
+		parties.save(p);
+		dice.chance = 0.0;
+		for (int i = 0; i < 5; i++) {
+			go(ava, id, Map.of());
+			String key = parties.findById(p.getId()).orElseThrow().getScenarioKey();
+			assertThat(key == null ? "" : key).as("turn " + (i + 1)).doesNotMatch("ufo|bigfoot|ghosttown|serpent|werewolf|timetraveler|tornado");
+		}
+		assertThat(TrailScenarios.WEIRD).allSatisfy(w -> assertThat(w.scenario().options()).hasSize(4));
+		assertThat(TrailScenarios.WEIRD.stream().map(TrailScenarios.Weird::guard).distinct().count()).isEqualTo(TrailScenarios.WEIRD.size());
 	}
 
 	// Helpers.
