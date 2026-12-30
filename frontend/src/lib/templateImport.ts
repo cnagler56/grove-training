@@ -1,17 +1,17 @@
 /**
- * Reads a schedule copied out of a spreadsheet: a name, then Saturday through
+ * Reads a schedule saved from a spreadsheet as a CSV file: a name, then Saturday through
  * Friday, then an optional note. Cells look like "9-5", "2-C" (to close),
  * "10-3r", "RO", or "-" for off. The "r" some shifts end with is ignored.
  */
 
 type Named = { userId: number; name: string };
-type PastedCell = { start: string; end: string; note: string; off?: boolean };
+type ImportedCell = { start: string; end: string; note: string; off?: boolean };
 
-export interface PastedTemplate {
-  /** Everyone found in the paste. Their whole row comes from it. */
+export interface ImportedTemplate {
+  /** Everyone found in the file. Their whole row comes from it. */
   people: number[];
   /** By "userId|day", where day 0 is Saturday. */
-  cells: Record<string, PastedCell>;
+  cells: Record<string, ImportedCell>;
   notes: Record<number, string>;
   /** Manager on duty's id by day. */
   mods: Record<number, number>;
@@ -23,8 +23,9 @@ const DAYS = ['Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday'
 const NOTE_COLUMN = 8;
 const MAX_NOTE = 500;
 
-/** Rows of cells. Spreadsheets quote a cell that has a line break in it. */
+/** Rows of cells, split on commas, or on tabs if the file uses those. Cells with a comma or line break are quoted. */
 function toRows(text: string): string[][] {
+  const separator = text.includes('\t') ? '\t' : ',';
   const rows: string[][] = [[]];
   let cell = '';
   let quoted = false;
@@ -35,7 +36,7 @@ function toRows(text: string): string[][] {
       if (ch !== '"') cell += ch;
       else if (text[i + 1] === '"') { cell += '"'; i++; } else quoted = false;
     } else if (ch === '"' && !cell) quoted = true;
-    else if (ch === '\t') endCell();
+    else if (ch === separator) endCell();
     else if (ch === '\n') { endCell(); rows.push([]); } else if (ch !== '\r') cell += ch;
   }
   endCell();
@@ -62,9 +63,19 @@ function findPerson(short: string, people: Named[]): Named | null {
 
 const time = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+/** Excel turns a typed "10-3" into the date "3-Oct". Turn it back. */
+function undoDate(text: string) {
+  const m = /^(\d{1,2})-([a-z]{3})$/i.exec(text);
+  const month = m ? MONTHS.indexOf(m[2].toLowerCase()) + 1 : 0;
+  return m && month ? `${month}-${m[1]}` : text;
+}
+
 /** "1:30-Cr" → 13:30 to closing. Starts from 1 to 7 are afternoon. Null if it isn't a shift. */
-function readShift(text: string, close: string): PastedCell | null {
-  const m = /^(\d{1,2})(?::([0-5]\d))?\s*[-–]\s*(?:c|(\d{1,2})(?::([0-5]\d))?)\s*r?$/i.exec(text);
+function readShift(cell: string, close: string): ImportedCell | null {
+  const text = undoDate(cell);
+  const m = /^(\d{1,2})(?::([0-5]\d))?\s*[-–\uFFFD]\s*(?:c|(\d{1,2})(?::([0-5]\d))?)\s*r?$/i.exec(text);
   if (!m) return null;
   const hour = Number(m[1]);
   if (hour < 1 || hour > 12 || (m[3] && (Number(m[3]) < 1 || Number(m[3]) > 12))) return null;
@@ -76,8 +87,8 @@ function readShift(text: string, close: string): PastedCell | null {
 }
 
 /** `closes` is each day's closing time, Saturday first. */
-export function readTemplatePaste(text: string, staff: Named[], modChoices: Named[], closes: string[]): PastedTemplate {
-  const out: PastedTemplate = { people: [], cells: {}, notes: {}, mods: {}, problems: [] };
+export function readTemplateFile(text: string, staff: Named[], modChoices: Named[], closes: string[]): ImportedTemplate {
+  const out: ImportedTemplate = { people: [], cells: {}, notes: {}, mods: {}, problems: [] };
   const modNames: Record<number, string> = {};
   for (const row of toRows(text)) {
     const [name, ...rest] = row;

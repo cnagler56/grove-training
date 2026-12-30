@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { api, type ScheduleTemplate } from '@/src/lib/api';
@@ -9,7 +9,7 @@ import { openCloseList } from '@/src/lib/homeContent';
 import { useHomeContent } from '@/src/lib/useHomeContent';
 import { useUnsavedChangesGuard } from '@/src/lib/leaveGuard';
 import { weekDates, weekday } from '@/src/lib/schedule';
-import { readTemplatePaste } from '@/src/lib/templatePaste';
+import { readTemplateFile } from '@/src/lib/templateImport';
 
 /** The template has weekdays, not dates. Any Saturday-to-Friday week stands in for them in the grid. */
 const DAYS = weekDates('2026-01-03');
@@ -38,8 +38,7 @@ function TemplateEditor() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [pasting, setPasting] = useState(false);
-  const [pasted, setPasted] = useState('');
+  const fileRef = useRef<HTMLInputElement>(null);
   const [problems, setProblems] = useState<string[]>([]);
   const openClose = openCloseList(useHomeContent().hours);
 
@@ -91,14 +90,14 @@ function TemplateEditor() {
     }
   }
 
-  /** Fill in the rows found in the pasted spreadsheet. People who aren't in it keep what they have. */
-  function fillFromPaste() {
+  /** Fill in the rows found in a CSV file. People who aren't in it keep what they have. */
+  async function importFile(file: File) {
     if (!template) return;
-    const read = readTemplatePaste(pasted, template.roster, template.modChoices, DAYS.map((d) => openClose[weekday(d)][1]));
+    const read = readTemplateFile(await file.text(), template.roster, template.modChoices, DAYS.map((d) => openClose[weekday(d)][1]));
     setProblems(read.problems);
     if (!read.people.length) {
       setNotice(null);
-      setError('No one on the schedule was found in that. Copy the whole table, names included.');
+      setError('No one on the schedule was found in that file. It needs names in the first column, then Saturday through Friday.');
       return;
     }
     const replaced = new Set(read.people);
@@ -114,8 +113,6 @@ function TemplateEditor() {
     setDirty(true);
     setEditing(null);
     setError(null);
-    setPasting(false);
-    setPasted('');
     setNotice(`Filled in ${read.people.length} ${read.people.length === 1 ? 'person' : 'people'}. Review it, then save.`);
   }
 
@@ -134,22 +131,25 @@ function TemplateEditor() {
         Your usual week. Apply template on a week fills in the days that are still empty. Leave a day Off if it changes from week to week.
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <button className="btn-ghost" onClick={() => setPasting(!pasting)} disabled={busy}>
-          {pasting ? 'Cancel paste' : 'Paste from a spreadsheet'}
-        </button>
+        <button className="btn-ghost" onClick={() => fileRef.current?.click()} disabled={busy}>Import CSV file</button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".csv,.txt,text/csv"
+          className="hidden"
+          aria-label="CSV file"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            // Cleared so picking the same file again still counts as a change.
+            e.target.value = '';
+            if (file) void importFile(file).catch(() => setError('Could not read that file.'));
+          }}
+        />
+        <span className="text-xs opacity-60">One row per person: name, Saturday through Friday, then notes.</span>
         <span className="flex-1" />
         <button className="btn" onClick={() => void save()} disabled={busy || !dirty}>Save template</button>
       </div>
 
-      {pasting && (
-        <div className="card mt-2 p-4">
-          <label className="text-sm font-semibold" htmlFor="template-paste">
-            Copy the whole table from your spreadsheet and paste it here: names, Saturday through Friday, then notes.
-          </label>
-          <textarea id="template-paste" className="input mt-2 text-xs" rows={6} value={pasted} onChange={(e) => setPasted(e.target.value)} />
-          <button className="btn mt-2" onClick={fillFromPaste} disabled={!pasted.trim()}>Fill in the template</button>
-        </div>
-      )}
       {problems.length > 0 && (
         <div className="mt-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm">
           <b>Check these by hand:</b>
