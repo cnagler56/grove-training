@@ -12,8 +12,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.grove.Domain.Dtos.DailySalesView;
+import com.grove.Domain.Permission;
 import com.grove.Service.DailySalesService;
 import com.grove.Service.SalesHistoryService;
+import com.grove.Service.PermissionService;
 import com.grove.Service.SessionService;
 
 /** The owner's daily business card on Home. */
@@ -23,11 +25,14 @@ public class DailySalesController {
 	private final DailySalesService dailySales;
 	private final SalesHistoryService history;
 	private final SessionService sessions;
+	private final PermissionService perms;
 
-	public DailySalesController(DailySalesService dailySales, SalesHistoryService history, SessionService sessions) {
+	public DailySalesController(DailySalesService dailySales, SalesHistoryService history, SessionService sessions,
+			PermissionService perms) {
 		this.dailySales = dailySales;
 		this.history = history;
 		this.sessions = sessions;
+		this.perms = perms;
 	}
 
 	/** Which owners get the daily sales summary notification (Settings). */
@@ -46,11 +51,11 @@ public class DailySalesController {
 		return dailySales.setRecipient(body == null ? null : body.userId(), body != null && body.on());
 	}
 
-	/** The ten highest sales days on record. */
+	/** The ten highest sales days on record, for the roles the owner picks on Settings. */
 	@GetMapping("/api/owner/best-days")
 	public SalesHistoryService.BestDays bestDays(
 			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
-		sessions.requireOwner(token);
+		perms.require(sessions.requireUser(token), Permission.VIEW_BEST_DAYS, "You don't have access to the Top 10 days");
 		return history.bestDays();
 	}
 

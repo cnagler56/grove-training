@@ -227,6 +227,8 @@ export interface MyPermissions {
   viewLoyalty: boolean;
   /** The Missed appointments page (no-shows and late cancellations). */
   viewMissed: boolean;
+  /** The Top 10 days page. */
+  viewBestDays: boolean;
   /** The Employee info pages, and which parts of them. */
   viewFavorites: boolean;
   viewPersonalInfo: boolean;
@@ -441,7 +443,7 @@ export interface VacationPayQueue {
 
 export type PermissionKey = 'VIEW_SCHEDULE' | 'EDIT_SCHEDULE' | 'APPROVE_SCHEDULE' | 'APPROVE_TIME_OFF' | 'CALL_INS' | 'POST_UPDATES'
   | 'PAYROLL_NOTES' | 'VIEW_PAYROLL' | 'TIMECARD_ALERTS' | 'VIEW_GOALS' | 'VIEW_MARKETING' | 'MANAGE_MARKETING'
-  | 'VIEW_LOYALTY' | 'VIEW_MISSED' | 'VIEW_FAVORITES' | 'VIEW_PERSONAL_INFO' | 'VIEW_HIRING_TERMS'
+  | 'VIEW_LOYALTY' | 'VIEW_MISSED' | 'VIEW_BEST_DAYS' | 'VIEW_FAVORITES' | 'VIEW_PERSONAL_INFO' | 'VIEW_HIRING_TERMS'
   | 'EMPLOYMENT_RECORDS';
 
 /** A month's goals; null = no goal for that one. */

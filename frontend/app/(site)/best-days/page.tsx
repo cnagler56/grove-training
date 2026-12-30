@@ -30,7 +30,7 @@ import { formatDate, money } from '@/src/lib/format';
 const weekday = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long' });
 
 /**
- * Owners only (Numbers menu): the ten highest sales days on record, from Salon Ultimate,
+ * Numbers menu, for owners and the roles they pick on Settings: the ten highest sales days on record, from Salon Ultimate,
  * and the ten best Sundays on their own (shorter hours, so they never make the main list).
  */
 export default function BestDaysPage() {

@@ -14,7 +14,7 @@ import { confirmLeave, leavingNow } from './leaveGuard';
 
 const NO_PERMISSIONS: MyPermissions = { viewSchedule: false, editSchedule: false, approveSchedule: false, approveTimeOff: false, postUpdates: false,
   payrollNotes: false, viewPayroll: false, viewGoals: false, callIns: false,
-  viewMarketing: false, manageMarketing: false, viewLoyalty: false, viewMissed: false,
+  viewMarketing: false, manageMarketing: false, viewLoyalty: false, viewMissed: false, viewBestDays: false,
   viewFavorites: false, viewPersonalInfo: false, viewHiringTerms: false, employmentRecords: false };
 
 interface UserContextValue {

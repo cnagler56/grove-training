@@ -110,7 +110,7 @@ function Header() {
     { label: 'Numbers', items: [
       ...page(hasMyWeek(role), '/my-week', 'My week'),
       ...page(manages, '/admin/stats', 'Leaderboards'),
-      ...page(isOwner, '/best-days', 'Top 10 days'),
+      ...page(perms.viewBestDays, '/best-days', 'Top 10 days'),
       ...page(isOwner, '/team-guesses', 'Team guesses'),
       ...page(perms.viewMissed, '/missed', 'Missed appointments'),
       ...page(isOwner, '/payroll-cost', 'Payroll cost'),
@@ -282,7 +282,7 @@ function Gate({ children }: { children: React.ReactNode }) {
   // Applicants, Settings, and an owner's own visits are for owners only.
   const needsOwner = pathname.startsWith('/admin/applicants')
     || pathname.startsWith('/admin/settings') || pathname.startsWith('/my-visits')
-    || pathname.startsWith('/best-days') || pathname.startsWith('/payroll-cost')
+    || pathname.startsWith('/payroll-cost')
     || pathname.startsWith('/team-guesses');
   const needsStaff = pathname.startsWith('/videos') || pathname.startsWith('/account') || pathname.startsWith('/contests')
     || pathname.startsWith('/notifications') || pathname.startsWith('/meetings') || pathname.startsWith('/onboarding');
@@ -298,6 +298,7 @@ function Gate({ children }: { children: React.ReactNode }) {
   const needsCallIns = pathname.startsWith('/call-ins');
   const needsLoyalty = pathname.startsWith('/loyalty');
   const needsMissed = pathname.startsWith('/missed');
+  const needsBestDays = pathname.startsWith('/best-days');
   // Schedule access follows the owner's Settings.
   const needsScheduleView = pathname.startsWith('/schedule');
   const needsScheduleEdit = pathname.startsWith('/schedule/edit');
@@ -316,6 +317,7 @@ function Gate({ children }: { children: React.ReactNode }) {
     || (needsCallIns && !perms.callIns)
     || (needsLoyalty && !perms.viewLoyalty)
     || (needsMissed && !perms.viewMissed)
+    || (needsBestDays && !perms.viewBestDays)
     || (needsEmployeeInfo && !canManageSite(user.roles) && !seesEmployeeInfo(perms))
     || (pathname.startsWith('/employee-info/new') && !canManageSite(user.roles))
     || (needsScheduleView && !seesSchedule(perms))

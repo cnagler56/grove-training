@@ -6,6 +6,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -15,6 +18,7 @@ import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,11 +30,18 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.ResultActions;
 
 import com.grove.Repository.AppSettingRepository;
 import com.grove.Repository.SalesHistoryRepository;
+import com.grove.Repository.UserRepository;
+import com.grove.Repository.UserSessionRepository;
+import com.grove.Domain.Role;
+import com.grove.Domain.User;
+import jakarta.servlet.http.Cookie;
 
-/** The owner's ten best days. Made-up sales only. */
+/** The ten best days. Made-up sales only. */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -42,6 +53,8 @@ class SalesHistoryTest {
 	@Autowired SalesHistoryRepository history;
 	@Autowired AppSettingRepository settings;
 	@Autowired MockMvc mvc;
+	@Autowired UserRepository users;
+	@Autowired UserSessionRepository sessions;
 	@MockBean SalonUltimateClient salonUltimate;
 	@MockBean JavaMailSender mailSender;
 
@@ -57,7 +70,8 @@ class SalesHistoryTest {
 	@AfterEach
 	void clear() {
 		history.deleteAll();
-		settings.deleteAll(settings.findAll().stream().filter(s -> s.getKey().startsWith("sales-history.")).toList());
+		settings.deleteAll(settings.findAll().stream().filter(s -> s.getKey().startsWith("sales-history.")
+			|| s.getKey().equals("permission.VIEW_BEST_DAYS")).toList());
 	}
 
 	private String report(LocalDate from, LocalDate to) {
@@ -126,7 +140,52 @@ class SalesHistoryTest {
 	}
 
 	@Test
-	void onlyForOwners() throws Exception {
+	void theOwnerDecidesWhoSeesIt() throws Exception {
 		mvc.perform(get("/api/owner/best-days")).andExpect(status().isUnauthorized());
+		sessions.deleteAll();
+		users.deleteAll();
+		Cookie owner = signUp("owner", Role.OWNER);
+		Cookie gia = signUp("gia", Role.GENERAL_MANAGER);
+		Cookie max = signUp("max", Role.MANAGER);
+		Cookie lea = signUp("lea", Role.LEAD);
+		Cookie ava = signUp("ava", Role.STYLIST);
+		Cookie rae = signUp("rae", Role.RECEPTIONIST);
+		Cookie cus = signUp("cus", Role.CUSTOMER);
+
+		// Owners only, until an owner picks more roles.
+		sees(owner, true);
+		for (Cookie who : List.of(gia, max, lea, ava, rae, cus)) sees(who, false);
+
+		share(gia, "\"STYLIST\"").andExpect(status().isForbidden());
+		share(owner, "\"CUSTOMER\"").andExpect(status().isBadRequest());
+		share(owner, "\"GENERAL_MANAGER\",\"STYLIST\"").andExpect(status().isOk());
+		for (Cookie who : List.of(owner, gia, ava)) sees(who, true);
+		for (Cookie who : List.of(max, lea, rae, cus)) sees(who, false);
+		// The other owner sales numbers stay with owners.
+		mvc.perform(get("/api/owner/daily-sales").cookie(gia)).andExpect(status().isForbidden());
+
+		share(owner, "").andExpect(status().isOk());
+		sees(gia, false);
+		sees(owner, true);
+	}
+
+	private void sees(Cookie who, boolean yes) throws Exception {
+		mvc.perform(get("/api/me/permissions").cookie(who)).andExpect(jsonPath("$.viewBestDays").value(yes));
+		mvc.perform(get("/api/owner/best-days").cookie(who)).andExpect(yes ? status().isOk() : status().isForbidden());
+	}
+
+	private ResultActions share(Cookie who, String roles) throws Exception {
+		return mvc.perform(put("/api/owner/permissions").cookie(who).contentType(MediaType.APPLICATION_JSON)
+			.content("{\"roles\":{\"VIEW_BEST_DAYS\":[" + roles + "]}}"));
+	}
+
+	private Cookie signUp(String who, Role role) throws Exception {
+		Cookie c = mvc.perform(post("/register").contentType(MediaType.APPLICATION_JSON).content("{\"email\":\"" + who
+				+ "@grove.test\",\"password\":\"password123\",\"firstName\":\"" + who + "\",\"lastName\":\"Test\",\"teamCode\":\"test-code\"}"))
+			.andReturn().getResponse().getCookie(SessionService.COOKIE_NAME);
+		User u = users.findByEmail(who + "@grove.test").orElseThrow();
+		u.setRoles(role);
+		users.save(u);
+		return c;
 	}
 }
