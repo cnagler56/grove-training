@@ -75,6 +75,7 @@ public class UserService {
 	private final MeetingAssignmentRepository meetingAssignmentRepo;
 	private final com.grove.Repository.MeetingTopicRepository meetingTopicRepo;
 	private final com.grove.Repository.MeetingTopicDoneRepository meetingTopicDoneRepo;
+	private final com.grove.Repository.TeamGuessRepository teamGuessRepo;
 	private final EmployeeMeetingRepository meetingRepo;
 	private final com.grove.Repository.OpenMeetingRepository openMeetingRepo;
 	private final com.grove.Repository.MeetingGoalRepository meetingGoalRepo;
@@ -95,7 +96,7 @@ public class UserService {
 			PushSubscriptionRepository pushRepo, TodoAssignmentRepository todoRepo, ContestEntryRepository contestEntryRepo,
 			UserNotificationRepository notificationRepo, ManagerOnDutyRepository modRepo, CallInRepository callInRepo,
 			MeetingAssignmentRepository meetingAssignmentRepo, EmployeeMeetingRepository meetingRepo,
-			com.grove.Repository.MeetingTopicRepository meetingTopicRepo, com.grove.Repository.MeetingTopicDoneRepository meetingTopicDoneRepo,
+			com.grove.Repository.MeetingTopicRepository meetingTopicRepo, com.grove.Repository.MeetingTopicDoneRepository meetingTopicDoneRepo, com.grove.Repository.TeamGuessRepository teamGuessRepo,
 			com.grove.Repository.OpenMeetingRepository openMeetingRepo, com.grove.Repository.MeetingGoalRepository meetingGoalRepo,
 			com.grove.Repository.EmployeeInfoRepository employeeInfoRepo,
 			com.grove.Repository.NewHireChecklistRepository checklistRepo, com.grove.Repository.ChecklistMarkRepository checklistMarkRepo,
@@ -122,6 +123,7 @@ public class UserService {
 		this.meetingAssignmentRepo = meetingAssignmentRepo;
 		this.meetingTopicRepo = meetingTopicRepo;
 		this.meetingTopicDoneRepo = meetingTopicDoneRepo;
+		this.teamGuessRepo = teamGuessRepo;
 		this.meetingRepo = meetingRepo;
 		this.openMeetingRepo = openMeetingRepo;
 		this.meetingGoalRepo = meetingGoalRepo;
@@ -308,6 +310,7 @@ public class UserService {
 		meetingAssignmentRepo.deleteByEmployeeId(user.getUserId());
 		meetingTopicRepo.deleteByEmployeeId(user.getUserId());
 		meetingTopicDoneRepo.deleteByEmployeeId(user.getUserId());
+		teamGuessRepo.deleteByPerson(user.getUserId());
 		openMeetingRepo.deleteByEmployeeId(user.getUserId());
 		meetingGoalRepo.deleteByEmployeeId(user.getUserId());
 		employeeInfoRepo.deleteByUserId(user.getUserId());

@@ -1625,6 +1625,32 @@ function todosChanged<T>(result: T): T {
   return result;
 }
 
+export type GuessForm = { ask: boolean; year: number; questions: { key: string; label: string }[]; people: Person[] };
+
+export type GuessQuestionResult = {
+  key: string;
+  label: string;
+  /** From Salon Ultimate; otherwise an owner picks the answer. */
+  counted: boolean;
+  answerId: number | null;
+  top: { userId: number; name: string; rank: number; value: number | null }[];
+  picks: { name: string; picked: string; points: number }[];
+};
+
+export type GuessResults = {
+  year: number;
+  /** The last day the numbers cover. */
+  through: string | null;
+  /** Months (the 1st) whose numbers aren't in yet. */
+  missing: string[];
+  /** Questions with a real answer so far. */
+  answered: number;
+  scores: { name: string; right: number; points: number }[];
+  questions: GuessQuestionResult[];
+  notAnswered: string[];
+  people: Person[];
+};
+
 export const api = {
   getMe: () => send<User>('/me'),
   login: (c: Credentials) => send<User>('/login', 'POST', c),
@@ -1830,6 +1856,11 @@ export const api = {
   updateMeeting: (id: number, date: string, notes: string) => send<Meeting>(`/api/meetings/${id}`, 'PUT', { date, notes }),
   deleteMeeting: (id: number) => send<void>(`/api/meetings/${id}`, 'DELETE'),
   meetingRecord: () => send<MeetingRecord>('/api/meetings/record'),
+  /** The year's guesses: what to ask (ask is false once answered), and sending them. */
+  guessForm: () => send<GuessForm>('/api/team-guesses'),
+  sendGuesses: (picks: Record<string, number>) => send<void>('/api/team-guesses', 'POST', { picks }),
+  guessResults: () => send<GuessResults>('/api/team-guesses/results'),
+  setGuessAnswer: (question: string, userId: number | null) => send<GuessResults>('/api/team-guesses/answer', 'PUT', { question, userId }),
   meetingTopics: () => send<{ topics: MeetingTopic[]; people: Person[] }>('/api/meetings/topics'),
   addMeetingTopic: (text: string, employeeId: number | null) => send<MeetingTopic>('/api/meetings/topics', 'POST', { text, employeeId }),
   deleteMeetingTopic: (id: number) => send<void>(`/api/meetings/topics/${id}`, 'DELETE'),

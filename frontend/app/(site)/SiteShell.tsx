@@ -9,6 +9,7 @@ import { assignsMeetings, canManageSite, hasTodos, onSchedule, seesEmployeeInfo 
 import { useOpenTodos } from '@/src/lib/useOpenTodos';
 import { clearDelivered } from '@/src/lib/push';
 import AdpEmailPopup from '@/src/components/AdpEmailPopup';
+import TeamGuessPopup from '@/src/components/TeamGuessPopup';
 import TodoPopup from '@/src/components/TodoPopup';
 
 /** One page in the menu. `count` shows as a small number beside it (new applicants). */
@@ -110,6 +111,7 @@ function Header() {
       ...page(hasMyWeek(role), '/my-week', 'My week'),
       ...page(manages, '/admin/stats', 'Leaderboards'),
       ...page(isOwner, '/best-days', 'Top 10 days'),
+      ...page(isOwner, '/team-guesses', 'Team guesses'),
       ...page(perms.viewMissed, '/missed', 'Missed appointments'),
       ...page(isOwner, '/payroll-cost', 'Payroll cost'),
       // iVision: kiosk visits by phone, coupon results, the text list.
@@ -280,7 +282,8 @@ function Gate({ children }: { children: React.ReactNode }) {
   // Applicants, Settings, and an owner's own visits are for owners only.
   const needsOwner = pathname.startsWith('/admin/applicants')
     || pathname.startsWith('/admin/settings') || pathname.startsWith('/my-visits')
-    || pathname.startsWith('/best-days') || pathname.startsWith('/payroll-cost');
+    || pathname.startsWith('/best-days') || pathname.startsWith('/payroll-cost')
+    || pathname.startsWith('/team-guesses');
   const needsStaff = pathname.startsWith('/videos') || pathname.startsWith('/account') || pathname.startsWith('/contests')
     || pathname.startsWith('/notifications') || pathname.startsWith('/meetings') || pathname.startsWith('/onboarding');
   const needsEmployeeInfo = pathname.startsWith('/employee-info');
@@ -356,6 +359,7 @@ export default function SiteShell({ children }: { children: React.ReactNode }) {
       {!bare && <Header />}
       <Main>{children}</Main>
       {!bare && <TodoPopup />}
+      {!bare && <TeamGuessPopup />}
       {!bare && <AdpEmailPopup />}
     </UserProvider>
   );
