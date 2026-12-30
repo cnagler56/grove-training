@@ -65,6 +65,9 @@ public class UserService {
 	private final VacationPayRequestRepository vacationPayRepo;
 	private final PayrollNoteRepository payrollNoteRepo;
 	private final ScheduleNoteRepository scheduleNoteRepo;
+	private final com.grove.Repository.TemplateShiftRepository templateShiftRepo;
+	private final com.grove.Repository.TemplateNoteRepository templateNoteRepo;
+	private final com.grove.Repository.TemplateModRepository templateModRepo;
 	private final TeamPostLikeRepository teamLikeRepo;
 	private final PushSubscriptionRepository pushRepo;
 	private final TodoAssignmentRepository todoRepo;
@@ -93,6 +96,8 @@ public class UserService {
 			TimeOffRequestRepository timeOffRepo, VacationPayRequestRepository vacationPayRepo,
 			PayrollNoteRepository payrollNoteRepo,
 			ScheduleNoteRepository scheduleNoteRepo, TeamPostLikeRepository teamLikeRepo,
+			com.grove.Repository.TemplateShiftRepository templateShiftRepo, com.grove.Repository.TemplateNoteRepository templateNoteRepo,
+			com.grove.Repository.TemplateModRepository templateModRepo,
 			PushSubscriptionRepository pushRepo, TodoAssignmentRepository todoRepo, ContestEntryRepository contestEntryRepo,
 			UserNotificationRepository notificationRepo, ManagerOnDutyRepository modRepo, CallInRepository callInRepo,
 			MeetingAssignmentRepository meetingAssignmentRepo, EmployeeMeetingRepository meetingRepo,
@@ -114,6 +119,9 @@ public class UserService {
 		this.payrollNoteRepo = payrollNoteRepo;
 		this.scheduleNoteRepo = scheduleNoteRepo;
 		this.teamLikeRepo = teamLikeRepo;
+		this.templateShiftRepo = templateShiftRepo;
+		this.templateNoteRepo = templateNoteRepo;
+		this.templateModRepo = templateModRepo;
 		this.pushRepo = pushRepo;
 		this.todoRepo = todoRepo;
 		this.contestEntryRepo = contestEntryRepo;
@@ -297,6 +305,9 @@ public class UserService {
 		vacationPayRepo.deleteByUserId(user.getUserId());
 		payrollNoteRepo.deleteByUserId(user.getUserId());
 		scheduleNoteRepo.deleteByUserId(user.getUserId());
+		templateShiftRepo.deleteByUserId(user.getUserId());
+		templateNoteRepo.deleteByUserId(user.getUserId());
+		templateModRepo.deleteByUserId(user.getUserId());
 		// Their posts and comments stay on the board, shown as a former employee.
 		teamLikeRepo.deleteByUserId(user.getUserId());
 		pushRepo.deleteByUserId(user.getUserId());

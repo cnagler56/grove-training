@@ -680,6 +680,26 @@ export interface PermissionRule {
   roles: UserRole[];
 }
 
+/** One person's usual day in the schedule template. `day` counts from the week's Saturday: 0 is Saturday, 6 is Friday. */
+export interface TemplateShift {
+  userId: number;
+  day: number;
+  type: ShiftType;
+  start: string | null;
+  end: string | null;
+  note: string | null;
+}
+
+/** The salon's usual week, which the schedule editor fills weeks in from. */
+export interface ScheduleTemplate {
+  roster: RosterEntry[];
+  shifts: TemplateShift[];
+  /** Private notes by employee id. */
+  notes: Record<number, string>;
+  managersOnDuty: { day: number; userId: number }[];
+  modChoices: Person[];
+}
+
 export interface ShiftInput {
   userId: number;
   date: string;
@@ -1682,6 +1702,9 @@ export const api = {
   saveSchedule: (weekStart: string, shifts: ShiftInput[], notes: Record<number, string>,
     managersOnDuty: { date: string; userId: number }[]) =>
     send<WeekSchedule>(`/api/schedule/${weekStart}`, 'PUT', { shifts, notes, managersOnDuty }),
+  scheduleTemplate: () => send<ScheduleTemplate>('/api/schedule/template'),
+  saveScheduleTemplate: (t: Pick<ScheduleTemplate, 'shifts' | 'notes' | 'managersOnDuty'>) =>
+    send<ScheduleTemplate>('/api/schedule/template', 'PUT', t),
   publishSchedule: (weekStart: string, published: boolean) =>
     send<WeekSchedule>(`/api/schedule/${weekStart}/published`, 'PUT', { published }),
   submitSchedule: (weekStart: string, approverId: number) =>

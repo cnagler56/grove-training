@@ -17,7 +17,9 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.grove.Domain.Dtos.PendingWeek;
+import com.grove.Domain.Dtos.ScheduleTemplate;
 import com.grove.Domain.Dtos.ShiftView;
+import com.grove.Domain.Dtos.TemplateSave;
 import com.grove.Domain.Dtos.WeekPublish;
 import com.grove.Domain.Dtos.WeekSave;
 import com.grove.Domain.Dtos.WeekSchedule;
@@ -27,6 +29,7 @@ import com.grove.Domain.Permission;
 import com.grove.Domain.User;
 import com.grove.Service.PermissionService;
 import com.grove.Service.ScheduleService;
+import com.grove.Service.ScheduleTemplateService;
 import com.grove.Service.SessionService;
 
 /** Weekly schedule: view, build, send for approval, approve/post. Permissions are set by the owner. */
@@ -35,11 +38,14 @@ import com.grove.Service.SessionService;
 public class ScheduleController {
 
 	private final ScheduleService schedule;
+	private final ScheduleTemplateService template;
 	private final SessionService sessions;
 	private final PermissionService perms;
 
-	public ScheduleController(ScheduleService schedule, SessionService sessions, PermissionService perms) {
+	public ScheduleController(ScheduleService schedule, ScheduleTemplateService template, SessionService sessions,
+			PermissionService perms) {
 		this.schedule = schedule;
+		this.template = template;
 		this.sessions = sessions;
 		this.perms = perms;
 	}
@@ -65,6 +71,18 @@ public class ScheduleController {
 	@GetMapping("/waiting")
 	public List<PendingWeek> waiting(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
 		return schedule.waitingFor(sessions.requireUser(token));
+	}
+
+	/** The usual week, for people who build or approve the schedule. */
+	@GetMapping("/template")
+	public ScheduleTemplate template(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
+		return template.get(sessions.requireUser(token));
+	}
+
+	@PutMapping("/template")
+	public ScheduleTemplate saveTemplate(@RequestBody TemplateSave body,
+			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
+		return template.save(sessions.requireUser(token), body);
 	}
 
 	@PutMapping("/{weekStart}")

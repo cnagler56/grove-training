@@ -189,6 +189,20 @@ public final class Dtos {
 	/** {@code managersOnDuty}: the MOD row. Left out, the saved managers on duty stay as they are. */
 	public record WeekSave(List<ShiftInput> shifts, Map<Long, String> notes, List<ModInput> managersOnDuty) {}
 
+	/**
+	 * The salon's usual week, which the schedule editor fills weeks in from. {@code day} is
+	 * days after the week's Saturday: 0 is Saturday, 6 is Friday.
+	 */
+	public record ScheduleTemplate(List<RosterEntry> roster, List<TemplateShiftDay> shifts, Map<Long, String> notes,
+		List<TemplateModDay> managersOnDuty, List<Person> modChoices) {}
+
+	public record TemplateShiftDay(Long userId, Integer day, ShiftType type, LocalTime start, LocalTime end, String note) {}
+
+	public record TemplateModDay(Integer day, Long userId) {}
+
+	/** The whole template from its editor; replaces whatever was saved before. */
+	public record TemplateSave(List<TemplateShiftDay> shifts, Map<Long, String> notes, List<TemplateModDay> managersOnDuty) {}
+
 	public record WeekPublish(boolean published) {}
 
 	/** What the signed-in person can do with the schedule (drives tabs and buttons). */

@@ -1,41 +1,20 @@
 'use client';
 
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { api, type RosterEntry, type ShiftInput, type WeekSchedule } from '@/src/lib/api';
-import CoverageRows from '@/src/components/CoverageRows';
+import ScheduleGrid, { cellKey as key, templateCell, type Cell } from '@/src/components/ScheduleGrid';
 import { SALON } from '@/src/lib/salon';
-import { dayHoursLabel, openCloseList } from '@/src/lib/homeContent';
-import { useHomeContent } from '@/src/lib/useHomeContent';
 import { useUser } from '@/src/lib/UserContext';
 import { useDialogs } from '@/src/components/Dialogs';
 import { confirmLeave, useUnsavedChangesGuard } from '@/src/lib/leaveGuard';
 import {
-  addDays, addMinutes, dayLabel, maxAtOnce, hhmm, hoursLabel, shiftHours, shiftLabel, startsReceptionists, TIME_STEP_MINUTES, timeLabel,
-  longDayLabel, timeOptions, todayIso, weekDates, weekRangeLabel, weekStartOf, weekday,
+  addDays, hhmm, longDayLabel, maxAtOnce, todayIso, weekDates, weekRangeLabel, weekStartOf,
 } from '@/src/lib/schedule';
 
-/** A day for one person: a shift, or RO (requested off: no times). */
-type Cell = { start: string; end: string; note: string; off?: boolean };
-const key = (userId: number, date: string) => `${userId}|${date}`;
 /** The note on a day that's RO because its time off was approved. */
 const APPROVED_NOTE = 'Approved time off';
-/** Room left under the grid for the hint line and page margin. */
-const GRID_BOTTOM_SPACE = 96;
-/** On a very short screen, keep the grid usable and let the page scroll instead. */
-const GRID_MIN_HEIGHT = 340;
-
-/** Shift color: green opens, red closes, blue does both, gray neither. Same rule as the Openers and Closers counts. */
-function shiftShade(openClose: [string, string][], date: string, start: string, end: string) {
-  const [open, close] = openClose[weekday(date)];
-  const opens = start <= open;
-  const closes = end >= close;
-  if (opens && closes) return 'bg-blue-100';
-  if (opens) return 'bg-green-100';
-  if (closes) return 'bg-red-100';
-  return 'bg-gray-200';
-}
 
 export default function EditSchedulePage() {
   // useSearchParams needs a Suspense boundary in the app router.
@@ -66,25 +45,7 @@ function ScheduleEditor() {
   // The MOD row: the manager on duty's id by date.
   const [mods, setMods] = useState<Record<string, number>>({});
   const { user } = useUser();
-  // The hours the owner set on the public home page (a closed day allows the week's widest hours).
-  const salonHours = useHomeContent().hours;
-  const openClose = openCloseList(salonHours);
   const dialogs = useDialogs();
-
-  // Size the grid to end at the bottom of the window, whatever banners sit above it,
-  // so the dates and coverage rows are always on screen. Re-checked after every render.
-  const gridRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const fit = () => {
-      const grid = gridRef.current;
-      if (!grid) return;
-      const top = grid.getBoundingClientRect().top + window.scrollY;
-      grid.style.maxHeight = `${Math.max(GRID_MIN_HEIGHT, window.innerHeight - top - GRID_BOTTOM_SPACE)}px`;
-    };
-    fit();
-    window.addEventListener('resize', fit);
-    return () => window.removeEventListener('resize', fit);
-  });
 
   // Load the week (its roster is the Name column) whenever the week changes.
   useEffect(() => {
@@ -146,51 +107,7 @@ function ScheduleEditor() {
     setNotice(null);
   }
 
-  /** The most stylists on at once that day, with one person's shift swapped for the given times. */
-  function peakOn(date: string, userId: number, shift: { start: string; end: string } | null) {
-    const others = (staff ?? []).filter((m) => m.role !== 'RECEPTIONIST' && m.userId !== userId).flatMap((m) => {
-      const c = cells[key(m.userId, date)];
-      return c && !c.off ? [{ start: c.start, end: c.end }] : [];
-    });
-    return maxAtOnce(shift ? [...others, shift] : others);
-  }
-
-  /**
-   * Before a shift goes in: if it would add to the most stylists on at once and
-   * pass the number of stations, ask first. Receptionists don't use a station.
-   */
-  async function roomFor(userId: number, date: string, shift: { start: string; end: string }) {
-    const person = (staff ?? []).find((m) => m.userId === userId);
-    if (!person || person.role === 'RECEPTIONIST') return true;
-    const existing = cells[key(userId, date)];
-    const before = peakOn(date, userId, existing && !existing.off ? existing : null);
-    const after = peakOn(date, userId, shift);
-    if (after <= SALON.stations || after <= before) return true;
-    return dialogs.confirm({
-      title: `That's ${after} stylists at once`,
-      message: `${person.name} from ${shiftLabel(shift.start, shift.end)} would put ${after} stylists on at the same time on ${longDayLabel(date)}, and there are only ${SALON.stations} stations.`,
-      confirmLabel: 'Assign anyway',
-      cancelLabel: 'Keep it as it was',
-      danger: true,
-    });
-  }
-
-  /** Change a shift's times, once any over-the-stations question is answered. */
-  async function setShift(userId: number, date: string, c: Cell) {
-    if (await roomFor(userId, date, c)) update(key(userId, date), c);
-  }
-
-  async function openCell(userId: number, date: string) {
-    const k = key(userId, date);
-    if (!cells[k]) {
-      const [open, close] = openClose[weekday(date)];
-      if (!(await roomFor(userId, date, { start: open, end: close }))) return;
-      update(k, { start: open, end: close, note: '' });
-    }
-    setEditing(k);
-  }
-
-  /** Days this week with approved time off, which stay RO through Copy last week and Clear week. */
+  /** Days this week with approved time off, which stay RO through Copy last week, Apply template, and Clear week. */
   function approvedDays() {
     const ids = new Set((staff ?? []).map((m) => m.userId));
     const days: Record<string, Cell> = {};
@@ -227,6 +144,52 @@ function ScheduleEditor() {
       setNotice(prev.shifts.length ? 'Copied last week. Review it, then save.' : 'Last week had no shifts to copy.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not copy last week');
+    }
+  }
+
+  /** Fill the days that are still empty from the saved template. Anything already on the week stays. */
+  async function applyTemplate() {
+    setBusy(true);
+    setError(null);
+    try {
+      const t = await api.scheduleTemplate();
+      const ids = new Set((staff ?? []).map((m) => m.userId));
+      const next: Record<string, Cell> = { ...approvedDays(), ...cells };
+      let added = 0;
+      for (const s of t.shifts) {
+        const k = key(s.userId, addDays(weekStart, s.day));
+        if (!ids.has(s.userId) || next[k]) continue;
+        next[k] = templateCell(s);
+        added++;
+      }
+      const nextMods = { ...mods };
+      for (const m of t.managersOnDuty) {
+        const date = addDays(weekStart, m.day);
+        if (nextMods[date]) continue;
+        nextMods[date] = m.userId;
+        added++;
+      }
+      const nextNotes = { ...notes };
+      for (const [id, note] of Object.entries(t.notes)) {
+        if (!ids.has(Number(id)) || nextNotes[Number(id)]?.trim()) continue;
+        nextNotes[Number(id)] = note;
+        added++;
+      }
+      if (!added) {
+        setNotice(t.shifts.length ? 'Nothing to add: every day in the template already has something on this week.'
+          : 'The template is empty. Click Edit template to fill it in.');
+        return;
+      }
+      setCells(next);
+      setMods(nextMods);
+      setNotes(nextNotes);
+      setDirty(true);
+      setEditing(null);
+      setNotice('Filled the empty days from the template. Review the week, then save.');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not apply the template');
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -331,8 +294,6 @@ function ScheduleEditor() {
     const c = cells[key(d.userId, d.date)];
     return c && !c.off;
   });
-  // The MOD row's picker lists only people the owner allows as manager on duty.
-  const modChoiceIds = new Set(week.modChoices.map((p) => p.userId));
   const modName = (id: number) => week.modChoices.find((p) => p.userId === id)?.name
     ?? week.managersOnDuty.find((m) => m.userId === id)?.name
     ?? staff.find((m) => m.userId === id)?.name
@@ -399,6 +360,7 @@ function ScheduleEditor() {
 
       {!readOnly && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
+          <button className="btn-ghost" onClick={() => void applyTemplate()} disabled={busy}>Apply template</button>
           <button className="btn-ghost" onClick={() => void copyLastWeek()} disabled={busy}>Copy last week</button>
           <button
             className="btn-ghost"
@@ -412,6 +374,7 @@ function ScheduleEditor() {
           >
             Clear week
           </button>
+          <Link href={`/schedule/edit/template?week=${weekStart}`} className="text-sm opacity-70 hover:opacity-100">Edit template</Link>
           <span className="flex-1" />
           <button className="btn-ghost" onClick={() => void save()} disabled={busy || !dirty}>Save</button>
 
@@ -456,190 +419,23 @@ function ScheduleEditor() {
       {error && <p className="mt-2 text-sm text-[var(--danger)]">{error}</p>}
       {notice && <p className="mt-2 text-sm font-semibold text-[var(--success)]">{notice}</p>}
 
-      {/* Dates and coverage stay pinned; only the employee rows scroll between them. */}
-      <div ref={gridRef} className="card mt-2 scroll-pb-28 scroll-pt-16 overflow-auto">
-        <table className="w-full min-w-[1060px] text-left text-sm">
-          <thead className="sticky top-0 z-20 text-xs uppercase tracking-wide [&_th]:bg-[var(--surface)] [&_th]:shadow-[0_1px_0_var(--border)]">
-            <tr>
-              <th className="sticky left-0 z-30 px-4 py-2 font-semibold"><span className="opacity-60">Name</span></th>
-              {days.map((d) => (
-                <th key={d} className="px-2 py-2 font-semibold">
-                  <div className="opacity-60">
-                    {dayLabel(d)}
-                    <div className="font-normal normal-case">{dayHoursLabel(salonHours[weekday(d)]) || 'Closed'}</div>
-                  </div>
-                </th>
-              ))}
-              <th className="px-3 py-2 text-right font-semibold"><span className="opacity-60">Hours</span></th>
-              <th className="w-44 px-2 py-2 font-semibold">
-                <span className="opacity-60">Notes</span>
-                <div className="font-normal normal-case opacity-60">Not on the posted schedule</div>
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[var(--border)]">
-            {/* The MOD row: one manager on duty per day, picked from the owner's list. */}
-            <tr className="border-b-2 border-b-[var(--accent)]/40 bg-[var(--accent-soft)]">
-              <td className="sticky left-0 z-10 whitespace-nowrap bg-[var(--accent-soft)] px-4 py-1">
-                <div className="font-bold">MOD</div>
-                <div className="text-xs opacity-60">Manager on duty</div>
-              </td>
-              {days.map((d) => {
-                const id = mods[d];
-                return (
-                  <td key={d} className="px-1 py-1 align-middle">
-                    {readOnly ? (
-                      <span className="px-2 text-xs font-bold">{id ? modName(id) : ''}</span>
-                    ) : (
-                      <select
-                        className="input px-2 py-1 text-xs"
-                        aria-label={`Manager on duty, ${longDayLabel(d)}`}
-                        value={id ?? ''}
-                        onChange={(e) => setMod(d, e.target.value ? Number(e.target.value) : null)}
-                      >
-                        <option value="">No MOD</option>
-                        {/* Someone saved earlier who's no longer on the list stays shown so they aren't lost. */}
-                        {id && !modChoiceIds.has(id) && <option value={id}>{modName(id)} (not on the MOD list)</option>}
-                        {week.modChoices.map((p) => <option key={p.userId} value={p.userId}>{p.name}</option>)}
-                      </select>
-                    )}
-                  </td>
-                );
-              })}
-              <td />
-              <td className="px-2 py-1 text-xs opacity-60">
-                {!readOnly && week.modChoices.length === 0 && 'No one can be MOD yet. The owner picks who on the Settings page.'}
-              </td>
-            </tr>
-            {staff.map((m, i) => {
-              const total = days.reduce((h, d) => {
-                const c = cells[key(m.userId, d)];
-                return h + (c && !c.off ? shiftHours(c.start, c.end) : 0);
-              }, 0);
-              return (
-                <tr key={m.userId} className={startsReceptionists(staff, i) ? 'border-t-2 border-t-[var(--accent)]/40' : ''}>
-                  <td className="sticky left-0 z-10 whitespace-nowrap bg-[var(--surface)] px-4 py-1 font-bold">{m.name}</td>
-                  {days.map((d) => {
-                    const k = key(m.userId, d);
-                    const c = cells[k];
-                    if (editing === k && c) {
-                      // Only times the salon is open that day; the end always comes after the start.
-                      const [open, close] = openClose[weekday(d)];
-                      const startChoices = timeOptions(open, addMinutes(close, -TIME_STEP_MINUTES));
-                      const endChoices = c.off ? [] : timeOptions(addMinutes(c.start, TIME_STEP_MINUTES), close);
-                      return (
-                        <td key={d} ref={(el) => el?.scrollIntoView({ block: 'nearest' })} className="bg-[var(--surface-2)] px-2 py-2 align-top">
-                          <div className="flex flex-col gap-1">
-                            {c.off ? (
-                              <div className="rounded-lg bg-amber-100 px-2 py-1.5 text-center text-xs font-bold text-[var(--warn)]">RO: requested off</div>
-                            ) : (
-                              <>
-                                <TimeSelect label="Start" value={c.start} choices={startChoices}
-                                  onChange={(v) => void setShift(m.userId, d, { ...c, start: v, end: c.end > v ? c.end : close })} />
-                                <TimeSelect label="End" value={c.end} choices={endChoices}
-                                  onChange={(end) => void setShift(m.userId, d, { ...c, end })} />
-                              </>
-                            )}
-                            <input className="input px-2 py-1 text-xs" value={c.note} placeholder="Note" maxLength={100}
-                              aria-label="Note" onChange={(e) => update(k, { ...c, note: e.target.value })} />
-                            <button className="rounded-full bg-[var(--accent)] px-2 py-1 text-xs font-bold text-white"
-                              onClick={() => setEditing(null)}>Done</button>
-                            <div className="flex gap-1">
-                              {c.off ? (
-                                <button className="flex-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs font-bold"
-                                  onClick={() => void setShift(m.userId, d, { ...c, off: false, start: open, end: close })}>Times</button>
-                              ) : (
-                                <button className="flex-1 rounded-full bg-amber-100 px-2 py-1 text-xs font-bold text-[var(--warn)]"
-                                  onClick={() => { update(k, { ...c, off: true }); setEditing(null); }}>RO</button>
-                              )}
-                              <button className="flex-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs font-bold"
-                                onClick={() => { update(k, null); setEditing(null); }}>Off</button>
-                            </div>
-                          </div>
-                        </td>
-                      );
-                    }
-                    const invalid = c && !c.off && shiftHours(c.start, c.end) <= 0;
-                    return (
-                      <td key={d} className="px-1 py-0.5 align-top">
-                        <button
-                          onClick={() => { if (!readOnly) void openCell(m.userId, d); }}
-                          disabled={readOnly}
-                          className={`w-full rounded-lg px-2 py-1 text-left hover:brightness-95 ${
-                            c ? (c.off ? 'bg-amber-100 text-[var(--warn)]' : invalid ? 'bg-red-50 text-[var(--danger)]' : shiftShade(openClose, d, c.start, c.end)) : 'hover:bg-[var(--surface-2)]'
-                          }`}
-                        >
-                          {c ? (
-                            <>
-                              <div className="whitespace-nowrap text-xs font-bold">{c.off ? 'RO' : shiftLabel(c.start, c.end)}</div>
-                              {c.note && <div className="truncate text-xs opacity-60">{c.note}</div>}
-                            </>
-                          ) : (
-                            <span className="text-xs opacity-30">Off</span>
-                          )}
-                        </button>
-                      </td>
-                    );
-                  })}
-                  <td className="px-3 py-1 text-right font-semibold">{total ? hoursLabel(total) : ''}</td>
-                  <td className="px-2 py-0.5 align-top">
-                    <textarea
-                      className="input min-h-0 resize-y px-2 py-1 text-xs"
-                      rows={1}
-                      maxLength={500}
-                      aria-label={`Notes about ${m.name}`}
-                      value={notes[m.userId] ?? ''}
-                      disabled={readOnly}
-                      onChange={(e) => {
-                        setNotes({ ...notes, [m.userId]: e.target.value });
-                        setDirty(true);
-                        setNotice(null);
-                      }}
-                    />
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-          <CoverageRows
-            extraColumn
-            days={days}
-            shiftsOn={(d) => staff.flatMap((m) => {
-              const c = cells[key(m.userId, d)];
-              return c && !c.off ? [{ name: m.name, role: m.role, start: c.start, end: c.end }] : [];
-            })}
-          />
-        </table>
-      </div>
-      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
-        <span className="rounded bg-green-100 px-2 py-0.5">Opens</span>
-        <span className="rounded bg-red-100 px-2 py-0.5">Closes</span>
-        <span className="rounded bg-blue-100 px-2 py-0.5">Opens and closes</span>
-        <span className="rounded bg-gray-200 px-2 py-0.5">Mid-day</span>
-        <span className="rounded bg-amber-100 px-2 py-0.5 text-[var(--warn)]">RO</span>
-      </div>
-      <p className="mt-1 text-xs opacity-60">
-        Click a day to add or change a shift. New shifts start with the salon&apos;s hours for that day. Click RO for a day someone requested off. Approved time off shows as RO on its own. Pick each day&apos;s manager on duty in the MOD row.
-      </p>
+      <ScheduleGrid
+        hint="Click a day to add or change a shift. New shifts start with the salon's hours for that day. Click RO for a day someone requested off. Approved time off shows as RO on its own. Pick each day's manager on duty in the MOD row."
+        days={days}
+        staff={staff}
+        cells={cells}
+        notes={notes}
+        mods={mods}
+        modChoices={week.modChoices}
+        modName={modName}
+        readOnly={readOnly}
+        editing={editing}
+        setEditing={setEditing}
+        onCell={update}
+        onMod={setMod}
+        onNote={(userId, note) => { setNotes({ ...notes, [userId]: note }); setDirty(true); setNotice(null); }}
+      />
     </div>
-  );
-}
-
-/**
- * A time dropdown limited to the salon's open hours. A value outside them (say
- * a shift saved before the hours changed) stays listed so it isn't silently lost.
- */
-function TimeSelect({ label, value, choices, onChange }: {
-  label: string;
-  value: string;
-  choices: string[];
-  onChange: (v: string) => void;
-}) {
-  const options = choices.includes(value) ? choices : [value, ...choices];
-  return (
-    <select className="input px-2 py-1 text-xs" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
-      {options.map((t) => <option key={t} value={t}>{timeLabel(t)}</option>)}
-    </select>
   );
 }
 
