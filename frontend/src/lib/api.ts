@@ -746,6 +746,8 @@ export interface ScheduleTemplate {
   notes: Record<number, string>;
   managersOnDuty: { day: number; userId: number }[];
   modChoices: Person[];
+  /** People on the roster who were taken off the template. */
+  removed: number[];
 }
 
 export interface ShiftInput {
@@ -1810,7 +1812,7 @@ export const api = {
     managersOnDuty: { date: string; userId: number }[]) =>
     send<WeekSchedule>(`/api/schedule/${weekStart}`, 'PUT', { shifts, notes, managersOnDuty }),
   scheduleTemplate: () => send<ScheduleTemplate>('/api/schedule/template'),
-  saveScheduleTemplate: (t: Pick<ScheduleTemplate, 'shifts' | 'notes' | 'managersOnDuty'>) =>
+  saveScheduleTemplate: (t: Pick<ScheduleTemplate, 'shifts' | 'notes' | 'managersOnDuty' | 'removed'>) =>
     send<ScheduleTemplate>('/api/schedule/template', 'PUT', t),
   publishSchedule: (weekStart: string, published: boolean) =>
     send<WeekSchedule>(`/api/schedule/${weekStart}/published`, 'PUT', { published }),

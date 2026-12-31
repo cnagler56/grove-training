@@ -201,14 +201,15 @@ public final class Dtos {
 	 * days after the week's Saturday: 0 is Saturday, 6 is Friday.
 	 */
 	public record ScheduleTemplate(List<RosterEntry> roster, List<TemplateShiftDay> shifts, Map<Long, String> notes,
-		List<TemplateModDay> managersOnDuty, List<Person> modChoices) {}
+		List<TemplateModDay> managersOnDuty, List<Person> modChoices, List<Long> removed) {}
 
 	public record TemplateShiftDay(Long userId, Integer day, ShiftType type, LocalTime start, LocalTime end, String note) {}
 
 	public record TemplateModDay(Integer day, Long userId) {}
 
 	/** The whole template from its editor; replaces whatever was saved before. */
-	public record TemplateSave(List<TemplateShiftDay> shifts, Map<Long, String> notes, List<TemplateModDay> managersOnDuty) {}
+	public record TemplateSave(List<TemplateShiftDay> shifts, Map<Long, String> notes, List<TemplateModDay> managersOnDuty,
+		List<Long> removed) {}
 
 	public record WeekPublish(boolean published) {}
 

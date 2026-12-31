@@ -146,6 +146,27 @@ class ScheduleTemplateTests {
 		assertThat(templateShifts.count() + templateNotes.count() + templateMods.count()).isZero();
 	}
 
+	@Test
+	void someoneCanBeTakenOffAndAddedBack() throws Exception {
+		save(owner, work(avaId, 0, "09:00", "17:00") + "," + work(maxId, 0, "09:00", "17:00"), "\"" + maxId + "\":\"Weekends\"", "")
+			.andExpect(jsonPath("$.removed").isEmpty());
+		mvc.perform(put("/api/schedule/template").cookie(gm).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"shifts\":[" + work(avaId, 0, "09:00", "17:00") + "],\"notes\":{\"" + maxId + "\":\"Weekends\"},\"managersOnDuty\":[],\"removed\":[" + maxId + ",999999]}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.removed").value(contains((int) maxId)))
+			.andExpect(jsonPath("$.shifts.length()").value(1))
+			.andExpect(jsonPath("$.notes").isEmpty());
+		// Someone new still gets a row, and a save that doesn't mention it keeps him off.
+		signUp("lou@grove.test", "Lou", "Park", Role.STYLIST);
+		save(owner, "", "", "").andExpect(jsonPath("$.removed").value(contains((int) maxId)))
+			.andExpect(jsonPath("$.roster.length()").value(4));
+		save(owner, work(maxId, 0, "09:00", "17:00"), "", "").andExpect(status().isBadRequest());
+
+		mvc.perform(put("/api/schedule/template").cookie(owner).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"shifts\":[" + work(maxId, 0, "09:00", "17:00") + "],\"notes\":{},\"managersOnDuty\":[],\"removed\":[]}"))
+			.andExpect(jsonPath("$.removed").isEmpty()).andExpect(jsonPath("$.shifts.length()").value(1));
+	}
+
 	private static String work(long userId, int day, String start, String end) {
 		return "{\"userId\":" + userId + ",\"day\":" + day + ",\"type\":\"WORK\",\"start\":\"" + start + "\",\"end\":\"" + end + "\"}";
 	}
@@ -171,7 +192,7 @@ class ScheduleTemplateTests {
 		templateMods.deleteAll();
 		templateNotes.deleteAll();
 		templateShifts.deleteAll();
-		settings.findAll().stream().filter(s -> s.getKey().startsWith("permission.")).forEach(settings::delete);
+		settings.findAll().stream().filter(s -> s.getKey().startsWith("permission.") || s.getKey().startsWith("schedule.")).forEach(settings::delete);
 		sessions.deleteAll();
 		users.deleteAll();
 	}

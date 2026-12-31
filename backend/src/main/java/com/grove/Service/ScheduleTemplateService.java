@@ -1,5 +1,6 @@
 package com.grove.Service;
 
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.grove.Domain.AppSetting;
 import com.grove.Domain.Dtos.RosterEntry;
 import com.grove.Domain.Dtos.ScheduleTemplate;
 import com.grove.Domain.Dtos.TemplateModDay;
@@ -26,6 +28,7 @@ import com.grove.Domain.TemplateMod;
 import com.grove.Domain.TemplateNote;
 import com.grove.Domain.TemplateShift;
 import com.grove.Domain.User;
+import com.grove.Repository.AppSettingRepository;
 import com.grove.Repository.TemplateModRepository;
 import com.grove.Repository.TemplateNoteRepository;
 import com.grove.Repository.TemplateShiftRepository;
@@ -43,6 +46,8 @@ public class ScheduleTemplateService {
 	private static final int DAYS = 7;
 	private static final int MAX_NOTE = 500;
 	private static final int MAX_SHIFT_NOTE = 100;
+	/** User ids taken off the template ("3,7"). Everyone else on the schedule has a row, so new people show up on their own. */
+	private static final String REMOVED = "schedule.templateRemoved";
 
 	private final TemplateShiftRepository shifts;
 	private final TemplateNoteRepository notes;
@@ -50,15 +55,17 @@ public class ScheduleTemplateService {
 	private final UserRepository users;
 	private final PermissionService perms;
 	private final ManagerOnDutyService modRules;
+	private final AppSettingRepository settings;
 
 	public ScheduleTemplateService(TemplateShiftRepository shifts, TemplateNoteRepository notes, TemplateModRepository mods,
-			UserRepository users, PermissionService perms, ManagerOnDutyService modRules) {
+			UserRepository users, PermissionService perms, ManagerOnDutyService modRules, AppSettingRepository settings) {
 		this.shifts = shifts;
 		this.notes = notes;
 		this.mods = mods;
 		this.users = users;
 		this.perms = perms;
 		this.modRules = modRules;
+		this.settings = settings;
 	}
 
 	public ScheduleTemplate get(User viewer) {
@@ -77,10 +84,10 @@ public class ScheduleTemplateService {
 			mods.findAll().stream().filter(m -> modRules.isEligible(people.get(m.getUserId())))
 				.sorted(Comparator.comparing(TemplateMod::getDay))
 				.map(m -> new TemplateModDay(m.getDay(), m.getUserId())).toList(),
-			modRules.choices());
+			modRules.choices(), removed().stream().filter(ids::contains).sorted().toList());
 	}
 
-	/** Replace the whole template with what the editor sent. */
+	/** Replace the whole template with what the editor sent. {@code removed} people have no row; null leaves that as it was. */
 	@Transactional
 	public ScheduleTemplate save(User editor, TemplateSave input) {
 		requireBuilder(editor);
@@ -89,10 +96,14 @@ public class ScheduleTemplateService {
 		List<TemplateModDay> modInput = input.managersOnDuty() == null ? List.of() : input.managersOnDuty();
 		Map<Long, User> staff = staff().stream().collect(Collectors.toMap(User::getUserId, Function.identity()));
 
+		Set<Long> removed = input.removed() == null ? removed()
+			: input.removed().stream().filter(staff::containsKey).collect(Collectors.toSet());
+
 		Set<String> seen = new HashSet<>();
 		for (TemplateShiftDay s : list) {
 			User u = s.userId() == null ? null : staff.get(s.userId());
 			if (u == null) throw bad("One of the people on this template isn't on the schedule");
+			if (removed.contains(s.userId())) throw bad(name(u) + " was removed from the template. Add them back first.");
 			requireDay(s.day());
 			if (s.type() != ShiftType.REQUESTED_OFF) {
 				if (s.start() == null || s.end() == null) throw bad("Every shift needs a start and end time");
@@ -125,10 +136,16 @@ public class ScheduleTemplateService {
 				off ? null : s.start(), off ? null : s.end(), s.note() == null || s.note().isBlank() ? null : s.note().trim());
 		}).toList());
 		notes.saveAll(noteInput.entrySet().stream()
-			.filter(e -> e.getValue() != null && !e.getValue().isBlank() && staff.containsKey(e.getKey()))
+			.filter(e -> e.getValue() != null && !e.getValue().isBlank() && staff.containsKey(e.getKey()) && !removed.contains(e.getKey()))
 			.map(e -> new TemplateNote(e.getKey(), e.getValue().trim())).toList());
 		mods.saveAll(modPicks.entrySet().stream().map(e -> new TemplateMod(e.getKey(), e.getValue())).toList());
+		settings.save(new AppSetting(REMOVED, removed.stream().sorted().map(String::valueOf).collect(Collectors.joining(","))));
 		return get(editor);
+	}
+
+	private Set<Long> removed() {
+		return settings.findById(REMOVED).map(AppSetting::getValue).stream()
+			.flatMap(v -> Arrays.stream(v.split(","))).filter(p -> !p.isBlank()).map(Long::valueOf).collect(Collectors.toSet());
 	}
 
 	/**

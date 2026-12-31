@@ -41,7 +41,7 @@ function shiftShade(openClose: [string, string][], date: string, start: string, 
  * whose days are any week's dates shown by `dayName` alone.
  */
 export default function ScheduleGrid({
-  days, staff, cells, notes, mods, modChoices, modName, readOnly = false, editing, setEditing, onCell, onMod, onNote, hint,
+  days, staff, cells, notes, mods, modChoices, modName, readOnly = false, editing, setEditing, onCell, onMod, onNote, onRemove, hint,
   dayName = dayLabel, longDayName = longDayLabel,
 }: {
   days: string[];
@@ -61,6 +61,8 @@ export default function ScheduleGrid({
   onCell: (k: string, cell: Cell | null) => void;
   onMod: (date: string, userId: number | null) => void;
   onNote: (userId: number, note: string) => void;
+  /** Take someone's row off. Without it there's no Remove by their name. */
+  onRemove?: (person: RosterEntry) => void;
   /** The how-to line under the grid. */
   hint: string;
   dayName?: (date: string) => string;
@@ -195,7 +197,13 @@ export default function ScheduleGrid({
               }, 0);
               return (
                 <tr key={m.userId} className={startsReceptionists(staff, i) ? 'border-t-2 border-t-[var(--accent)]/40' : ''}>
-                  <td className="sticky left-0 z-10 whitespace-nowrap bg-[var(--surface)] px-4 py-1 font-bold">{m.name}</td>
+                  <td className="sticky left-0 z-10 whitespace-nowrap bg-[var(--surface)] px-4 py-1 font-bold">
+                    {m.name}
+                    {onRemove && (
+                      <button type="button" className="block text-xs font-semibold text-[var(--danger)] hover:underline"
+                        aria-label={`Remove ${m.name}`} onClick={() => onRemove(m)}>Remove</button>
+                    )}
+                  </td>
                   {days.map((d) => {
                     const k = key(m.userId, d);
                     const c = cells[k];
