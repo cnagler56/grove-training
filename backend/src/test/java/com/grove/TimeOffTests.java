@@ -55,6 +55,7 @@ class TimeOffTests {
 	@Autowired UserSessionRepository sessions;
 	@Autowired TimeOffRequestRepository requests;
 	@Autowired com.grove.Repository.TimeOffNoteRepository internalNotes;
+	@Autowired com.grove.Repository.TimeOffMessageRepository messages;
 	@Autowired com.grove.Repository.BlackoutDateRepository blackouts;
 	@Autowired com.grove.Repository.CalendarNoteRepository calendarNotes;
 	@Autowired ScheduleNoteRepository scheduleNotes;
@@ -73,6 +74,7 @@ class TimeOffTests {
 	@BeforeEach
 	void setUp() throws Exception {
 		internalNotes.deleteAll();
+		messages.deleteAll();
 		requests.deleteAll();
 		blackouts.deleteAll();
 		calendarNotes.deleteAll();
@@ -189,16 +191,19 @@ class TimeOffTests {
 	}
 
 	@Test
-	void aSentBackRequestCannotBeCancelledAndAWaitingOneSendsNoNotice() throws Exception {
+	void aWaitingOrSentBackRequestCanBeCancelledWithNoEmail() throws Exception {
 		long waiting = request(ava, week, week, null);
 		mvc.perform(delete("/api/time-off/" + waiting).cookie(ava)).andExpect(status().isNoContent());
-		verify(mailer, never()).send(anyList(), contains("cancelled"), anyString());
 
 		long sentBack = request(ava, week, week, null);
 		mvc.perform(put("/api/time-off/" + sentBack + "/send-back").cookie(owner).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"message\":\"No\"}"))
 			.andExpect(status().isOk());
-		mvc.perform(delete("/api/time-off/" + sentBack).cookie(ava)).andExpect(status().isBadRequest());
+		mvc.perform(delete("/api/time-off/" + sentBack).cookie(owner)).andExpect(status().isNotFound());
+		mvc.perform(delete("/api/time-off/" + sentBack).cookie(ava)).andExpect(status().isNoContent());
+		mvc.perform(get("/api/time-off/mine").cookie(ava)).andExpect(jsonPath("$").isEmpty());
+		org.junit.jupiter.api.Assertions.assertEquals(0, messages.count());
+		verify(mailer, never()).send(anyList(), contains("cancelled"), anyString());
 	}
 
 	@Test
@@ -410,19 +415,51 @@ class TimeOffTests {
 			.andExpect(jsonPath("$.waiting[0].startDate").value(week.plusDays(1).toString()))
 			.andExpect(jsonPath("$.waiting[0].canApprove").value(true))
 			.andExpect(jsonPath("$.waiting[0].approvals[1].name").doesNotExist())
-			.andExpect(jsonPath("$.waiting[0].again.sentBackNote").value("Can you do Sunday?"))
-			.andExpect(jsonPath("$.waiting[0].again.sentBackByName").value("Owner Person"))
-			.andExpect(jsonPath("$.waiting[0].again.reply").value("Sunday works"))
-			.andExpect(jsonPath("$.waiting[0].again.previousStart").value(week.toString()));
+			.andExpect(jsonPath("$.waiting[0].messages.length()").value(2))
+			.andExpect(jsonPath("$.waiting[0].messages[0].text").value("Can you do Sunday?"))
+			.andExpect(jsonPath("$.waiting[0].messages[0].author").value("Owner Person"))
+			.andExpect(jsonPath("$.waiting[0].messages[0].fromEmployee").value(false))
+			.andExpect(jsonPath("$.waiting[0].messages[1].text").value("Sunday works"))
+			.andExpect(jsonPath("$.waiting[0].messages[1].fromEmployee").value(true))
+			.andExpect(jsonPath("$.waiting[0].messages[1].datesChange").value(org.hamcrest.Matchers.startsWith("Changed the dates from")));
 
 		// A reply alone is enough, and the old message isn't mistaken for the approval's.
 		sendBack(gm, id, "Are you sure?");
-		again(ava, id, week.plusDays(1), week.plusDays(1), "Yes").andExpect(jsonPath("$.again.previousStart").doesNotExist());
+		again(ava, id, week.plusDays(1), week.plusDays(1), "Yes")
+			.andExpect(jsonPath("$.messages.length()").value(4))
+			.andExpect(jsonPath("$.messages[2].text").value("Are you sure?"))
+			.andExpect(jsonPath("$.messages[3].text").value("Yes"))
+			.andExpect(jsonPath("$.messages[3].mine").value(true))
+			.andExpect(jsonPath("$.messages[3].datesChange").doesNotExist());
 		mvc.perform(put("/api/time-off/" + id + "/approve").cookie(gm)).andExpect(status().isOk());
 		mvc.perform(put("/api/time-off/" + id + "/approve").cookie(owner))
 			.andExpect(jsonPath("$.status").value("APPROVED"))
 			.andExpect(jsonPath("$.responseNote").doesNotExist())
-			.andExpect(jsonPath("$.again").doesNotExist());
+			.andExpect(jsonPath("$.messages.length()").value(4));
+	}
+
+	/** Requests from before messages were kept only have the last answer, the one before it, and the reply between. */
+	@Test
+	void anOlderRequestKeepsTheMessagesItStillHas() throws Exception {
+		long id = request(ava, week, week, null);
+		TimeOffRequest r = requests.findById(id).orElseThrow();
+		Long ownerId = users.findByEmail("owner@grove.test").orElseThrow().getUserId();
+		var set = new org.springframework.beans.DirectFieldAccessor(r);
+		set.setPropertyValue("sentBackNote", "First answer");
+		set.setPropertyValue("sentBackBy", ownerId);
+		set.setPropertyValue("reply", "My reply");
+		set.setPropertyValue("previousStart", week.minusDays(1));
+		set.setPropertyValue("previousEnd", week.minusDays(1));
+		r.setResponseNote("Second answer");
+		r.setDecidedBy(ownerId);
+		r.setStatus(TimeOffRequest.Status.SENT_BACK);
+		requests.save(r);
+
+		mvc.perform(get("/api/time-off/mine").cookie(ava))
+			.andExpect(jsonPath("$[0].messages[*].text").value(org.hamcrest.Matchers.contains("First answer", "My reply", "Second answer")))
+			.andExpect(jsonPath("$[0].messages[1].datesChange").exists());
+		again(ava, id, week.plusDays(1), week.plusDays(1), "Again").andExpect(status().isOk())
+			.andExpect(jsonPath("$.messages[*].text").value(org.hamcrest.Matchers.contains("First answer", "My reply", "Second answer", "Again")));
 	}
 
 	private org.springframework.test.web.servlet.ResultActions again(Cookie who, long id, LocalDate start, LocalDate end, String reply) throws Exception {

@@ -5,11 +5,13 @@ import type { TimeOffRequest } from '@/src/lib/api';
 import DateField from '@/src/components/DateField';
 
 /** The employee's answer to a request that came back: new dates, a reply, or both. `onSend` says whether it went. */
-export default function TimeOffResend({ r, busy, onSend, onClose }: {
+export default function TimeOffResend({ r, busy, onSend, onSent, onCancel }: {
   r: TimeOffRequest;
   busy: boolean;
   onSend: (start: string, end: string, reply: string | null) => Promise<boolean>;
-  onClose: () => void;
+  onSent: () => void;
+  /** Take the whole request back. */
+  onCancel: () => void;
 }) {
   const [start, setStart] = useState<string | null>(r.startDate);
   const [end, setEnd] = useState<string | null>(r.endDate === r.startDate ? null : r.endDate);
@@ -18,7 +20,7 @@ export default function TimeOffResend({ r, busy, onSend, onClose }: {
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
-    if (start && (changed || reply.trim()) && await onSend(start, end ?? start, reply.trim() || null)) onClose();
+    if (start && (changed || reply.trim()) && await onSend(start, end ?? start, reply.trim() || null)) onSent();
   }
 
   return (
@@ -35,7 +37,7 @@ export default function TimeOffResend({ r, busy, onSend, onClose }: {
       <p className="text-xs opacity-70">Change the dates, write a reply, or both. It goes back to be approved.</p>
       <div className="flex gap-2">
         <button type="submit" className="btn" disabled={busy || !start || (!changed && !reply.trim())}>{busy ? 'Sending…' : 'Send again'}</button>
-        <button type="button" className="btn-ghost" onClick={onClose}>Never mind</button>
+        <button type="button" className="btn-ghost" disabled={busy} onClick={onCancel}>Cancel request</button>
       </div>
     </form>
   );

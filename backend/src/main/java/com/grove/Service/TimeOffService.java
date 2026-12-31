@@ -15,9 +15,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.grove.Domain.Dtos.TimeOffAgain;
 import com.grove.Domain.Dtos.TimeOffApproval;
 import com.grove.Domain.Dtos.TimeOffInput;
+import com.grove.Domain.Dtos.TimeOffMessageView;
 import com.grove.Domain.Dtos.TimeOffNoteView;
 import com.grove.Domain.Dtos.TimeOffQueue;
 import com.grove.Domain.Dtos.TimeOffResend;
@@ -31,6 +31,7 @@ import com.grove.Domain.CalendarNote;
 import com.grove.Domain.Dtos.DayNote;
 import com.grove.Domain.Dtos.BlackoutView;
 import com.grove.Domain.Dtos.TimeOffCalendar;
+import com.grove.Domain.TimeOffMessage;
 import com.grove.Domain.TimeOffNote;
 import com.grove.Domain.TimeOffRequest;
 import com.grove.Domain.TimeOffRequest.Status;
@@ -38,6 +39,7 @@ import com.grove.Domain.User;
 import com.grove.Repository.ShiftRepository;
 import com.grove.Repository.BlackoutDateRepository;
 import com.grove.Repository.CalendarNoteRepository;
+import com.grove.Repository.TimeOffMessageRepository;
 import com.grove.Repository.TimeOffNoteRepository;
 import com.grove.Repository.TimeOffRequestRepository;
 import com.grove.Repository.UserRepository;
@@ -66,6 +68,7 @@ public class TimeOffService {
 
 	private final TimeOffRequestRepository requests;
 	private final TimeOffNoteRepository internalNotes;
+	private final TimeOffMessageRepository messages;
 	private final BlackoutDateRepository blackouts;
 	private final CalendarNoteRepository notes;
 	private final UserRepository users;
@@ -75,11 +78,13 @@ public class TimeOffService {
 	private final PushService push;
 	private final ZoneId zone;
 
-	public TimeOffService(TimeOffRequestRepository requests, TimeOffNoteRepository internalNotes, BlackoutDateRepository blackouts, CalendarNoteRepository notes,
+	public TimeOffService(TimeOffRequestRepository requests, TimeOffNoteRepository internalNotes,
+			TimeOffMessageRepository messages, BlackoutDateRepository blackouts, CalendarNoteRepository notes,
 			UserRepository users, ShiftRepository shifts,
 			PermissionService perms, Mailer mailer, PushService push, @Value("${app.time-zone:America/Chicago}") String zone) {
 		this.requests = requests;
 		this.internalNotes = internalNotes;
+		this.messages = messages;
 		this.blackouts = blackouts;
 		this.notes = notes;
 		this.users = users;
@@ -136,14 +141,17 @@ public class TimeOffService {
 		if (reply == null && input.startDate().equals(r.getStartDate()) && input.endDate().equals(r.getEndDate())) {
 			throw bad("Change the dates or write a reply first");
 		}
-		r.sendAgain(input.startDate(), input.endDate(), reply);
+		boolean moved = !input.startDate().equals(r.getStartDate()) || !input.endDate().equals(r.getEndDate());
+		String oldDates = range(r);
+		keepOldMessages(r);
+		r.sendAgain(input.startDate(), input.endDate());
 		TimeOffRequest saved = requests.save(r);
+		messages.save(new TimeOffMessage(id, employee.getUserId(), reply, moved ? datesChange(oldDates, range(saved)) : null, LocalDateTime.now(zone)));
 
-		String moved = saved.getPreviousStart() == null ? "" : " with new dates";
 		tellManagers(saved, employee, "Time off request sent again", name(employee) + ": " + range(saved)
 			+ (reply == null ? "" : ". \"" + reply + "\""));
 		mailer.send(deciders(saved).stream().map(User::getEmail).toList(), "Time off request sent again: " + name(employee), String.join("\n",
-			name(employee) + " answered your message and sent their request again" + moved + ": " + range(saved) + ".",
+			name(employee) + " answered your message and sent their request again" + (moved ? " with new dates" : "") + ": " + range(saved) + ".",
 			reply == null ? "" : "\n\"" + reply + "\"\n",
 			"Approve it or send it back:",
 			mailer.link("/time-off")));
@@ -233,22 +241,25 @@ public class TimeOffService {
 	}
 
 	/**
-	 * Take back your own request while it's waiting, or after it's approved up through
-	 * its first day. An approved one comes off the schedule and approvers are told, since
+	 * Take back your own request while it's waiting or after it was sent back, or once it's
+	 * approved, up through its first day. An approved one comes off the schedule and approvers are told, since
 	 * they may have planned around it. Once it's under way, an approver can undo it.
 	 */
 	@Transactional
 	public void cancel(User employee, Long id) {
 		TimeOffRequest r = find(id);
 		if (!r.getUserId().equals(employee.getUserId())) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Request not found");
-		if (r.getStatus() == Status.SENT_BACK) throw bad("This request was already sent back");
+		boolean wasSentBack = r.getStatus() == Status.SENT_BACK;
 		boolean wasApproved = r.getStatus() == Status.APPROVED;
 		if (wasApproved && r.getStartDate().isBefore(LocalDate.now(zone))) {
 			throw bad("This time off has already started. Ask a manager to change it.");
 		}
 		if (wasApproved) removeApprovedDays(r);
 		internalNotes.deleteAll(internalNotes.findByRequestIdOrderByIdAsc(id));
+		messages.deleteAll(messages.findByRequestIdOrderByIdAsc(id));
 		requests.delete(r);
+		// Whoever sent it back is waiting to hear, so they get a notification but no email.
+		if (wasSentBack) tellManagers(r, employee, "Time off request cancelled", name(employee) + ": " + range(r));
 		if (!wasApproved) return;
 
 		tellManagers(r, employee, "Approved time off cancelled", name(employee) + ": " + range(r));
@@ -294,6 +305,7 @@ public class TimeOffService {
 		TimeOffRequest r = find(id);
 		if (r.getStatus() == Status.APPROVED) removeApprovedDays(r);
 		internalNotes.deleteAll(internalNotes.findByRequestIdOrderByIdAsc(id));
+		messages.deleteAll(messages.findByRequestIdOrderByIdAsc(id));
 		requests.delete(r);
 	}
 
@@ -309,6 +321,7 @@ public class TimeOffService {
 			r.approveAs(approver.getRoles(), approver.getUserId(), LocalDateTime.now(zone));
 		}
 		String employee = users.findById(r.getUserId()).map(TimeOffService::name).orElse("Former employee");
+		if (clean(message) != null) say(r, approver, clean(message));
 		String note = clean(message) == null ? r.getResponseNote() : clean(message);
 		List<Role> left = stillNeeded(r);
 		if (!left.isEmpty()) {
@@ -338,6 +351,7 @@ public class TimeOffService {
 		requireNotOwn(approver, r);
 		if (r.getStatus() == Status.SENT_BACK) throw bad("This request was already sent back");
 		if (r.getStatus() == Status.APPROVED) removeApprovedDays(r);
+		say(r, approver, note);
 		decide(r, Status.SENT_BACK, approver, note);
 		TimeOffRequest saved = requests.save(r);
 		tell(saved, "Time off sent back: " + range(saved),
@@ -345,6 +359,41 @@ public class TimeOffService {
 		tellManagers(saved, approver, "Time off sent back", name(approver) + " sent back "
 			+ users.findById(saved.getUserId()).map(TimeOffService::name).orElse("a former employee") + "'s request: " + range(saved));
 		return view(saved, approver);
+	}
+
+	private void say(TimeOffRequest r, User author, String text) {
+		keepOldMessages(r);
+		messages.save(new TimeOffMessage(r.getId(), author.getUserId(), text, null, LocalDateTime.now(zone)));
+	}
+
+	/** Before the first message is saved on an older request, save the ones it already had. */
+	private void keepOldMessages(TimeOffRequest r) {
+		if (messages.findByRequestIdOrderByIdAsc(r.getId()).isEmpty()) messages.saveAll(oldMessages(r));
+	}
+
+	/** What a request from before messages were kept still knows: up to two answers and the reply between them. */
+	private static List<TimeOffMessage> oldMessages(TimeOffRequest r) {
+		List<TimeOffMessage> old = new java.util.ArrayList<>();
+		if (r.getSentBackNote() != null) {
+			old.add(new TimeOffMessage(r.getId(), r.getSentBackBy(), r.getSentBackNote(), null, null));
+			String dates = r.getPreviousStart() == null ? null : datesChange(range(r.getPreviousStart(), r.getPreviousEnd()), range(r));
+			if (r.getReply() != null || dates != null) old.add(new TimeOffMessage(r.getId(), r.getUserId(), r.getReply(), dates, null));
+		}
+		if (r.getResponseNote() != null) {
+			old.add(new TimeOffMessage(r.getId(), r.getDecidedBy(), r.getResponseNote(), null, r.getDecidedAt()));
+		}
+		return old;
+	}
+
+	private static String datesChange(String from, String to) {
+		return "Changed the dates from " + from + " to " + to;
+	}
+
+	private List<TimeOffMessageView> messages(TimeOffRequest r, User viewer) {
+		List<TimeOffMessage> all = messages.findByRequestIdOrderByIdAsc(r.getId());
+		return (all.isEmpty() ? oldMessages(r) : all).stream().map(m -> new TimeOffMessageView(
+			m.getUserId() == null ? "Manager" : users.findById(m.getUserId()).map(TimeOffService::name).orElse("Former employee"),
+			viewer.getUserId().equals(m.getUserId()), r.getUserId().equals(m.getUserId()), m.getText(), m.getDatesChange(), m.getCreatedAt())).toList();
 	}
 
 	/** Leave a note for the other owners and general managers. They're told there is one, not what it says. */
@@ -487,14 +536,16 @@ public class TimeOffService {
 			approvals(r), canApprove(viewer, r),
 			r.getStatus() != Status.SENT_BACK && DECIDERS.contains(viewer.getRoles()) && !r.getUserId().equals(viewer.getUserId()),
 			canNote(viewer, r), internalNotes(r, viewer),
-			r.getStatus() != Status.PENDING || r.getSentBackNote() == null ? null : new TimeOffAgain(r.getSentBackNote(),
-				r.getSentBackBy() == null ? null : users.findById(r.getSentBackBy()).map(TimeOffService::name).orElse(null),
-				r.getReply(), r.getPreviousStart(), r.getPreviousEnd()));
+			messages(r, viewer));
 	}
 
 	private static String range(TimeOffRequest r) {
-		String first = r.getStartDate().format(EMAIL_DATE);
-		return r.getStartDate().equals(r.getEndDate()) ? first : first + " through " + r.getEndDate().format(EMAIL_DATE);
+		return range(r.getStartDate(), r.getEndDate());
+	}
+
+	private static String range(LocalDate start, LocalDate end) {
+		String first = start.format(EMAIL_DATE);
+		return start.equals(end) ? first : first + " through " + end.format(EMAIL_DATE);
 	}
 
 	private static String clean(String s) {

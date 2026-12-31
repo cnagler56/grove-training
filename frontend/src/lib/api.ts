@@ -393,8 +393,8 @@ export interface TimeOffRequest {
   canNote: boolean;
   /** Internal notes, oldest first. Empty for anyone who can't read them. */
   internalNotes: { id: number; author: string; text: string; at: string; mine: boolean }[];
-  /** Set while it's waiting again after being sent back. The previous dates are null if they didn't change. */
-  again: { sentBackNote: string; sentBackByName: string | null; reply: string | null; previousStart: string | null; previousEnd: string | null } | null;
+  /** Everything said between the employee and the people answering, oldest first. `at` is null on old ones. */
+  messages?: { author: string; mine: boolean; fromEmployee: boolean; text: string | null; datesChange: string | null; at: string | null }[];
 }
 
 /** One day's business. total is null until the day is saved. */

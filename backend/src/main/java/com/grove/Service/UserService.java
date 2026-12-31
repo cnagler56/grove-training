@@ -66,6 +66,7 @@ public class UserService {
 	private final VideoAssignmentRepository assignmentRepo;
 	private final TimeOffRequestRepository timeOffRepo;
 	private final com.grove.Repository.TimeOffNoteRepository timeOffNoteRepo;
+	private final com.grove.Repository.TimeOffMessageRepository timeOffMessageRepo;
 	private final VacationPayRequestRepository vacationPayRepo;
 	private final PayrollNoteRepository payrollNoteRepo;
 	private final ScheduleNoteRepository scheduleNoteRepo;
@@ -100,7 +101,8 @@ public class UserService {
 
 	public UserService(UserRepository userRepo, VideoCompletionRepository completionRepo,
 			UserSessionRepository sessionRepo, ShiftRepository shiftRepo, VideoAssignmentRepository assignmentRepo,
-			TimeOffRequestRepository timeOffRepo, com.grove.Repository.TimeOffNoteRepository timeOffNoteRepo, VacationPayRequestRepository vacationPayRepo,
+			TimeOffRequestRepository timeOffRepo, com.grove.Repository.TimeOffNoteRepository timeOffNoteRepo,
+			com.grove.Repository.TimeOffMessageRepository timeOffMessageRepo, VacationPayRequestRepository vacationPayRepo,
 			PayrollNoteRepository payrollNoteRepo,
 			ScheduleNoteRepository scheduleNoteRepo, TeamPostLikeRepository teamLikeRepo,
 			com.grove.Repository.TemplateShiftRepository templateShiftRepo, com.grove.Repository.TemplateNoteRepository templateNoteRepo,
@@ -124,6 +126,7 @@ public class UserService {
 		this.assignmentRepo = assignmentRepo;
 		this.timeOffRepo = timeOffRepo;
 		this.timeOffNoteRepo = timeOffNoteRepo;
+		this.timeOffMessageRepo = timeOffMessageRepo;
 		this.vacationPayRepo = vacationPayRepo;
 		this.payrollNoteRepo = payrollNoteRepo;
 		this.scheduleNoteRepo = scheduleNoteRepo;
@@ -316,6 +319,7 @@ public class UserService {
 		conversationRepo.deleteByEmployeeId(user.getUserId());
 		assignmentRepo.deleteByUserId(user.getUserId());
 		timeOffNoteRepo.deleteOnRequestsOf(user.getUserId());
+		timeOffMessageRepo.deleteOnRequestsOf(user.getUserId());
 		timeOffRepo.deleteByUserId(user.getUserId());
 		vacationPayRepo.deleteByUserId(user.getUserId());
 		payrollNoteRepo.deleteByUserId(user.getUserId());

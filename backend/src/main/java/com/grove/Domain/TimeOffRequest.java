@@ -70,8 +70,8 @@ public class TimeOffRequest {
 	@Column(name = "gm_approved_at")
 	private LocalDateTime gmApprovedAt;
 
-	// Set when the employee sends a returned request again: what it was sent back with, who by,
-	// their reply, and the dates it had if they changed them.
+	// Only on requests answered before each message was kept (see TimeOffMessage): the message before
+	// the latest one, who wrote it, the employee's reply, and the dates it had if they changed them.
 	@Column(name = "sent_back_note", length = 500)
 	private String sentBackNote;
 
@@ -103,15 +103,9 @@ public class TimeOffRequest {
 	public LocalDate getPreviousEnd() { return previousEnd; }
 
 	/** A returned request goes back to waiting, needing every approval again. */
-	public void sendAgain(LocalDate start, LocalDate end, String newReply) {
-		boolean moved = !start.equals(startDate) || !end.equals(endDate);
-		previousStart = moved ? startDate : null;
-		previousEnd = moved ? endDate : null;
+	public void sendAgain(LocalDate start, LocalDate end) {
 		startDate = start;
 		endDate = end;
-		reply = newReply;
-		sentBackNote = responseNote;
-		sentBackBy = decidedBy;
 		responseNote = null;
 		decidedBy = null;
 		decidedAt = null;

@@ -7,6 +7,7 @@ import { longDayLabel, timeOffRange } from '@/src/lib/schedule';
 import { useUser } from '@/src/lib/UserContext';
 import { useDialogs } from '@/src/components/Dialogs';
 import TimeOffApprovals from '@/src/components/TimeOffApprovals';
+import TimeOffMessages from '@/src/components/TimeOffMessages';
 import TimeOffNotes from '@/src/components/TimeOffNotes';
 import TimeOffResend from '@/src/components/TimeOffResend';
 import DateField from '@/src/components/DateField';
@@ -145,6 +146,17 @@ export default function TimeOffPage() {
     void run(() => api.removeTimeOff(r.id), `Deleted ${r.name}'s request.`);
   }
 
+  async function cancelSentBack(r: TimeOffRequest) {
+    if (!(await dialogs.confirm({
+      title: 'Cancel this request?',
+      message: `${timeOffRange(r.startDate, r.endDate)}. The request and its messages are removed, and whoever approves time off will be told.`,
+      confirmLabel: 'Cancel request',
+      cancelLabel: 'Keep it',
+      danger: true,
+    }))) return;
+    if (await run(() => api.cancelTimeOff(r.id), 'Request cancelled.')) setAnswering(null);
+  }
+
   async function cancelApproved(r: TimeOffRequest) {
     if (!(await dialogs.confirm({
       title: 'Cancel your approved time off?',
@@ -182,7 +194,6 @@ export default function TimeOffPage() {
                   <div className="min-w-0">
                     <div><b>{r.name}</b> · {timeOffRange(r.startDate, r.endDate)}</div>
                     {r.note && <div className="mt-0.5 whitespace-pre-line opacity-80">{r.note}</div>}
-                    <SentAgain r={r} name={r.name} />
                     <TimeOffApprovals r={r} />
                     {r.createdAt && <div className="mt-0.5 text-xs opacity-60">Asked {longDayLabel(r.createdAt.slice(0, 10))}</div>}
                   </div>
@@ -194,6 +205,7 @@ export default function TimeOffPage() {
                     {r.canSendBack && <button className="btn-ghost" disabled={busy} onClick={() => void sendBack(r, false)}>Send back</button>}
                     {isOwner && <DeleteButton busy={busy} onClick={() => void remove(r)} />}
                   </div>
+                  <TimeOffMessages r={r} />
                   <TimeOffNotes r={r} onChanged={load} open />
                 </li>
               ))}
@@ -252,13 +264,7 @@ export default function TimeOffPage() {
                   <div className="min-w-0">
                     <div className="font-bold">{timeOffRange(r.startDate, r.endDate)}</div>
                     {r.note && <div className="mt-0.5 whitespace-pre-line opacity-70">{r.note}</div>}
-                    <SentAgain r={r} name="You" />
                     {r.status !== 'SENT_BACK' && <TimeOffApprovals r={r} />}
-                    {r.responseNote && (
-                      <div className="mt-1 whitespace-pre-line rounded-lg bg-[var(--surface-2)] px-3 py-2">
-                        <b>{r.decidedByName ?? 'Your manager'}:</b> {r.responseNote}
-                      </div>
-                    )}
                   </div>
                   <div className="flex shrink-0 items-center gap-3">
                     <span className={`rounded-full px-3 py-1 text-xs font-bold ${STATUS[r.status][1]}`}>{STATUS[r.status][0]}</span>
@@ -270,12 +276,14 @@ export default function TimeOffPage() {
                       <button className="text-sm font-semibold text-[var(--danger)] hover:underline" disabled={busy}
                         onClick={() => void cancelApproved(r)}>Cancel</button>
                     )}
-                    {r.status === 'SENT_BACK' && answering !== r.id && (
-                      <button className="btn-ghost" disabled={busy} onClick={() => setAnswering(r.id)}>Change or reply</button>
+                    {r.status === 'SENT_BACK' && (
+                      <button className="btn-ghost" disabled={busy} aria-expanded={answering === r.id}
+                        onClick={() => setAnswering(answering === r.id ? null : r.id)}>Change or reply</button>
                     )}
                   </div>
+                  <TimeOffMessages r={r} own />
                   {r.status === 'SENT_BACK' && answering === r.id && (
-                    <TimeOffResend r={r} busy={busy} onClose={() => setAnswering(null)}
+                    <TimeOffResend r={r} busy={busy} onSent={() => setAnswering(null)} onCancel={() => void cancelSentBack(r)}
                       onSend={(first, last, reply) => sendAgain(r, first, last, reply)} />
                   )}
                 </li>
@@ -296,6 +304,7 @@ export default function TimeOffPage() {
                   {answers && r.canSendBack && <button className="btn-ghost" disabled={busy} onClick={() => void sendBack(r, true)}>Undo</button>}
                   {isOwner && <DeleteButton busy={busy} onClick={() => void remove(r)} />}
                 </div>
+                <TimeOffMessages r={r} />
                 <TimeOffNotes r={r} onChanged={load} />
               </li>
             ))}
@@ -313,9 +322,9 @@ export default function TimeOffPage() {
                 <div className="min-w-0">
                   <div><b>{r.name}</b> · {timeOffRange(r.startDate, r.endDate)}</div>
                   <TimeOffApprovals r={r} />
-                  {r.responseNote && <div className="mt-0.5 whitespace-pre-line opacity-70">{r.responseNote}</div>}
                 </div>
                 {isOwner && <DeleteButton busy={busy} onClick={() => void remove(r)} />}
+                <TimeOffMessages r={r} />
                 <TimeOffNotes r={r} onChanged={load} />
               </li>
             ))}
@@ -334,20 +343,6 @@ const blockedBetween = (blackouts: BlackoutDay[], first: string | null, last: st
 const approvedNotice = (r: TimeOffRequest) => (r.status === 'APPROVED'
   ? `${r.name}'s time off is approved.`
   : `Your approval is saved. ${r.name}'s time off still needs the ${r.approvals.find((a) => !a.name)?.roleLabel.toLowerCase() ?? 'other approval'}.`);
-
-/** On a request that was sent back and sent again: the message, the reply, and the old dates. */
-function SentAgain({ r, name }: { r: TimeOffRequest; name: string }) {
-  if (!r.again) return null;
-  return (
-    <div className="mt-1 whitespace-pre-line rounded-lg bg-[var(--surface-2)] px-3 py-2">
-      <div><b>{r.again.sentBackByName ?? 'Sent back'}:</b> {r.again.sentBackNote}</div>
-      {r.again.reply && <div><b>{name}:</b> {r.again.reply}</div>}
-      {r.again.previousStart && r.again.previousEnd && (
-        <div className="text-xs opacity-70">Dates changed from {timeOffRange(r.again.previousStart, r.again.previousEnd)}</div>
-      )}
-    </div>
-  );
-}
 
 /** Owners only: delete a request outright. */
 function DeleteButton({ busy, onClick }: { busy: boolean; onClick: () => void }) {

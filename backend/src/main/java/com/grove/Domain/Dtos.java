@@ -290,11 +290,11 @@ public final class Dtos {
 		boolean canNote,
 		/** Internal notes, oldest first. Always empty for anyone who can't read them. */
 		List<TimeOffNoteView> internalNotes,
-		/** Set while it's waiting again after being sent back. */
-		TimeOffAgain again) {}
+		/** Everything said between the employee and the people answering, oldest first. */
+		List<TimeOffMessageView> messages) {}
 
-	/** What a request was sent back with, the employee's reply, and its old dates (null if they didn't change). */
-	public record TimeOffAgain(String sentBackNote, String sentBackByName, String reply, LocalDate previousStart, LocalDate previousEnd) {}
+	/** One message on a request. {@code text} or {@code datesChange} can be null, not both; {@code at} is null on old ones. */
+	public record TimeOffMessageView(String author, boolean mine, boolean fromEmployee, String text, String datesChange, LocalDateTime at) {}
 
 	/** One internal note on a time off request. {@code mine}: the viewer wrote it, so they can delete it. */
 	public record TimeOffNoteView(Long id, String author, String text, LocalDateTime at, boolean mine) {}
