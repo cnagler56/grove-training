@@ -239,6 +239,8 @@ export interface MyPermissions {
   viewGoals: boolean;
   /** The Call ins tab, and call ins on Employee info profiles. */
   callIns: boolean;
+  /** The Conversations page. */
+  conversations: boolean;
   /** Ads on the calendar (adding them includes seeing them). */
   viewMarketing: boolean;
   /** Add, change, and remove ads on the calendar. */
@@ -314,6 +316,26 @@ export interface CallInView {
 export interface CallIns {
   people: Person[];
   callIns: CallInView[];
+}
+
+/** What was said in a conversation with an employee. The server never sends one about the person asking. */
+export interface Conversation {
+  id: number;
+  employeeId: number;
+  employeeName: string;
+  date: string;
+  notes: string;
+  writtenByName: string;
+  writtenAt: string;
+  changedAt: string | null;
+  canChange: boolean;
+  canDelete: boolean;
+}
+
+/** The Conversations page: who can be written about, and every one they can read, newest first. */
+export interface Conversations {
+  people: Person[];
+  conversations: Conversation[];
 }
 
 export interface TeamComment {
@@ -467,7 +489,7 @@ export interface VacationPayQueue {
   approved: VacationPayRequest[];
 }
 
-export type PermissionKey = 'VIEW_SCHEDULE' | 'EDIT_SCHEDULE' | 'APPROVE_SCHEDULE' | 'APPROVE_TIME_OFF' | 'CALL_INS' | 'POST_UPDATES'
+export type PermissionKey = 'VIEW_SCHEDULE' | 'EDIT_SCHEDULE' | 'APPROVE_SCHEDULE' | 'APPROVE_TIME_OFF' | 'CALL_INS' | 'CONVERSATIONS' | 'POST_UPDATES'
   | 'PAYROLL_NOTES' | 'SALES_CREDITS' | 'VIEW_PAYROLL' | 'TIMECARD_ALERTS' | 'VIEW_GOALS' | 'VIEW_MARKETING' | 'MANAGE_MARKETING'
   | 'VIEW_LOYALTY' | 'VIEW_MISSED' | 'VIEW_BEST_DAYS' | 'VIEW_FAVORITES' | 'VIEW_PERSONAL_INFO' | 'VIEW_HIRING_TERMS'
   | 'EMPLOYMENT_RECORDS';
@@ -1802,6 +1824,12 @@ export const api = {
   addCallIn: (userId: number, date: string, note: string) =>
     send<CallInView>('/api/call-ins', 'POST', { userId, date, note: note.trim() || null }),
   deleteCallIn: (id: number) => send<void>(`/api/call-ins/${id}`, 'DELETE'),
+  conversations: () => send<Conversations>('/api/conversations'),
+  addConversation: (employeeId: number, date: string, notes: string) =>
+    send<Conversation>('/api/conversations', 'POST', { employeeId, date, notes }),
+  changeConversation: (id: number, date: string, notes: string) =>
+    send<Conversation>(`/api/conversations/${id}`, 'PUT', { date, notes }),
+  deleteConversation: (id: number) => send<void>(`/api/conversations/${id}`, 'DELETE'),
   modCandidates: () => send<ModCandidate[]>('/api/owner/manager-on-duty'),
   setModCandidate: (userId: number, on: boolean) =>
     send<ModCandidate[]>('/api/owner/manager-on-duty', 'PUT', { userId, on }),

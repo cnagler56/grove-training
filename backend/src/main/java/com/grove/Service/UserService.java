@@ -26,6 +26,7 @@ import com.grove.Domain.LoginDTO;
 import com.grove.Domain.Role;
 import com.grove.Domain.User;
 import com.grove.Repository.CallInRepository;
+import com.grove.Repository.ConversationRepository;
 import com.grove.Repository.EmployeeMeetingRepository;
 import com.grove.Repository.MeetingAssignmentRepository;
 import com.grove.Repository.ContestEntryRepository;
@@ -75,6 +76,7 @@ public class UserService {
 	private final UserNotificationRepository notificationRepo;
 	private final ManagerOnDutyRepository modRepo;
 	private final CallInRepository callInRepo;
+	private final ConversationRepository conversationRepo;
 	private final MeetingAssignmentRepository meetingAssignmentRepo;
 	private final com.grove.Repository.MeetingTopicRepository meetingTopicRepo;
 	private final com.grove.Repository.MeetingTopicDoneRepository meetingTopicDoneRepo;
@@ -99,7 +101,7 @@ public class UserService {
 			com.grove.Repository.TemplateShiftRepository templateShiftRepo, com.grove.Repository.TemplateNoteRepository templateNoteRepo,
 			com.grove.Repository.TemplateModRepository templateModRepo,
 			PushSubscriptionRepository pushRepo, TodoAssignmentRepository todoRepo, ContestEntryRepository contestEntryRepo,
-			UserNotificationRepository notificationRepo, ManagerOnDutyRepository modRepo, CallInRepository callInRepo,
+			UserNotificationRepository notificationRepo, ManagerOnDutyRepository modRepo, CallInRepository callInRepo, ConversationRepository conversationRepo,
 			MeetingAssignmentRepository meetingAssignmentRepo, EmployeeMeetingRepository meetingRepo,
 			com.grove.Repository.MeetingTopicRepository meetingTopicRepo, com.grove.Repository.MeetingTopicDoneRepository meetingTopicDoneRepo, com.grove.Repository.TeamGuessRepository teamGuessRepo,
 			com.grove.Repository.OpenMeetingRepository openMeetingRepo, com.grove.Repository.MeetingGoalRepository meetingGoalRepo,
@@ -128,6 +130,7 @@ public class UserService {
 		this.notificationRepo = notificationRepo;
 		this.modRepo = modRepo;
 		this.callInRepo = callInRepo;
+		this.conversationRepo = conversationRepo;
 		this.meetingAssignmentRepo = meetingAssignmentRepo;
 		this.meetingTopicRepo = meetingTopicRepo;
 		this.meetingTopicDoneRepo = meetingTopicDoneRepo;
@@ -300,6 +303,8 @@ public class UserService {
 		shiftRepo.deleteByUserId(user.getUserId());
 		modRepo.deleteByUserId(user.getUserId());
 		callInRepo.deleteByUserId(user.getUserId());
+		// Conversations about them go. Ones they wrote stay, shown as by a former employee.
+		conversationRepo.deleteByEmployeeId(user.getUserId());
 		assignmentRepo.deleteByUserId(user.getUserId());
 		timeOffRepo.deleteByUserId(user.getUserId());
 		vacationPayRepo.deleteByUserId(user.getUserId());

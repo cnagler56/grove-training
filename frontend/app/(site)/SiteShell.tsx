@@ -128,6 +128,7 @@ function Header() {
     ] },
     { label: 'People', items: [
       ...page(manages || seesEmployeeInfo(perms), '/employee-info', 'Employee info'),
+      ...page(perms.conversations, '/conversations', 'Conversations'),
       ...page(manages, '/admin/checklists', 'New hire checklists'),
       ...page(isOwner, '/admin/applicants', 'Applicants', newApplicants),
       ...page(manages, '/admin/models', 'Models'),
@@ -301,6 +302,7 @@ function Gate({ children }: { children: React.ReactNode }) {
   const needsPayrollNotes = pathname.startsWith('/payroll-notes');
   const needsPayroll = pathname === '/payroll' || pathname.startsWith('/payroll/');
   const needsCallIns = pathname.startsWith('/call-ins');
+  const needsConversations = pathname.startsWith('/conversations');
   const needsLoyalty = pathname.startsWith('/loyalty');
   const needsMissed = pathname.startsWith('/missed');
   const needsBestDays = pathname.startsWith('/best-days');
@@ -320,6 +322,7 @@ function Gate({ children }: { children: React.ReactNode }) {
     || (needsPayrollNotes && !perms.payrollNotes && !perms.salesCredits)
     || (needsPayroll && !perms.viewPayroll)
     || (needsCallIns && !perms.callIns)
+    || (needsConversations && !perms.conversations)
     || (needsLoyalty && !perms.viewLoyalty)
     || (needsMissed && !perms.viewMissed)
     || (needsBestDays && !perms.viewBestDays)

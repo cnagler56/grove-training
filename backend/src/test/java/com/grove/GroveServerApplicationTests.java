@@ -564,7 +564,7 @@ class GroveServerApplicationTests {
 		// Only the owner sees or changes the settings. Defaults: GMs and managers build, GMs approve.
 		mvc.perform(get("/api/owner/permissions").cookie(gm)).andExpect(status().isForbidden());
 		mvc.perform(get("/api/owner/permissions").cookie(owner))
-			.andExpect(jsonPath("$.length()").value(20))
+			.andExpect(jsonPath("$.length()").value(21))
 			.andExpect(jsonPath("$[1].permission").value("EDIT_SCHEDULE"))
 			.andExpect(jsonPath("$[1].roles").value(org.hamcrest.Matchers.containsInAnyOrder("OWNER", "GENERAL_MANAGER", "MANAGER")));
 		mvc.perform(get("/api/me/permissions").cookie(manager))
