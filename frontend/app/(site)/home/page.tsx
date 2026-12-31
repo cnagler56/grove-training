@@ -18,6 +18,7 @@ import ContestHomeCard from '@/src/components/ContestHomeCard';
 import CelebrationMoment from '@/src/components/CelebrationMoment';
 import OwnerBusinessCard from '@/src/components/OwnerBusinessCard';
 import GoalsCard from '@/src/components/GoalsCard';
+import GoalsHomeCard from '@/src/components/GoalsHomeCard';
 import TodosHomeCard, { TodosHomeLine } from '@/src/components/TodosHomeCard';
 import ReviewsDueCard from '@/src/components/ReviewsDueCard';
 import OnboardingHomeCard from '@/src/components/OnboardingHomeCard';
@@ -142,6 +143,7 @@ export default function StaffHomePage() {
 
       {/* Everything below "Celebrating today" is half width, two to a row. */}
       <div className="grid items-start gap-4 md:grid-cols-2">
+      {onSchedule(user.roles) && <GoalsHomeCard userId={user.userId} />}
       {isStaff && <OnboardingHomeCard />}
       {isManager && <ReviewsDueCard />}
       {!isOwner && perms.viewGoals && <GoalsCard isOwner={false} />}

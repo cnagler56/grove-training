@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { api, type GoalList, type ReviewLine, type ReviewNumbers as Numbers } from '@/src/lib/api';
 import { formatDate } from '@/src/lib/format';
 import { showReviewNumber } from '@/src/lib/reviews';
+import { addDays, todayIso } from '@/src/lib/schedule';
 import { GoalDate, GoalInput, GoalShown, useGoals, useGoalSaving } from './MeetingGoals';
 import ReviewTrend from './ReviewTrend';
 
@@ -89,7 +90,10 @@ export function ReviewNumbersTable({ data, employeeName, mine = false, past = fa
     const goal = current.find((g) => g.label === l.label);
     const measure = canSet ? goals!.measures.find((m) => m.label === l.label) : undefined;
     // A new key after each save or outside change puts the saved number in the box.
-    if (measure) return <GoalInput key={`${goal?.id}-${goal?.target}`} measure={measure} goal={goal} saving={saving} />;
+    if (measure) {
+      const last = goals!.goals.find((g) => !g.current && g.label === l.label && g.standing && (g.stoppedOn ?? g.reachBy) >= addDays(todayIso(), -60));
+      return <GoalInput key={`${goal?.id}-${goal?.target}`} measure={measure} goal={goal} last={last} saving={saving} />;
+    }
     return goal ? <GoalShown goal={goal} /> : null;
   }
   const who = mine ? 'You' : employeeName;
@@ -125,7 +129,7 @@ export function ReviewNumbersTable({ data, employeeName, mine = false, past = fa
             <th className="hidden py-2 pl-2 text-right font-semibold sm:table-cell">Change</th>
             {withGoals && (
               <th className="py-2 pl-2 text-right font-semibold sm:pl-4">
-                Goal<span className="block font-normal opacity-60">each week</span>
+                Goal<span className="block font-normal opacity-60">weekly average</span>
               </th>
             )}
           </tr>

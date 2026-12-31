@@ -270,6 +270,10 @@ class MeetingSharingTests {
 			.andExpect(jsonPath("$.goals[0].soFar").value(40.25))
 			.andExpect(jsonPath("$.goals[0].reached").value(false));
 
+		// Set before this week's Friday, whatever day the tests run.
+		MeetingGoal g = goals.findAll().get(0);
+		g.setSetOn(thisWeek);
+		goals.save(g);
 		// The week's total gets there. Once the week's own report is in, that's what counts.
 		days.deleteAll();
 		day("Ava Stone", thisWeek, "260", 5);
@@ -351,6 +355,34 @@ class MeetingSharingTests {
 	}
 
 	@Test
+	void onTrackGoesByTheWeeklyAverageSinceItWasSet() throws Exception {
+		LocalDate setOn = thisWeek.minusWeeks(3);
+		pastGoal(GoalMeasure.RETAIL, "200", setOn, setOn.plusWeeks(4).minusDays(1));
+		goalList(ava).andExpect(jsonPath("$.goals[0].standing").value("STARTED")).andExpect(jsonPath("$.goals[0].average").value(nullValue()))
+			.andExpect(jsonPath("$.goals[0].weeksLeft").value(1)).andExpect(jsonPath("$.goals[0].needed").value(nullValue()));
+		week("Ava Stone", setOn.minusWeeks(1), "900", "900"); // Before it was set.
+		week("Ava Stone", setOn, "900", "260");
+		week("Ava Stone", setOn.plusWeeks(1), "900", "150");
+		goalList(ava).andExpect(jsonPath("$.goals[0].standing").value("ON_TRACK")).andExpect(jsonPath("$.goals[0].average").value(205.0))
+			.andExpect(jsonPath("$.goals[0].needed").value(nullValue()));
+		// (260 + 150 + 145) / 3 = 185: within 10%. The last week has to be 245 to average 200.
+		week("Ava Stone", setOn.plusWeeks(2), "900", "145");
+		goalList(ava).andExpect(jsonPath("$.goals[0].standing").value("CLOSE")).andExpect(jsonPath("$.goals[0].average").value(185.0))
+			.andExpect(jsonPath("$.goals[0].needed").value(245));
+		MeetingGoal g = goals.findAll().get(0);
+		g.setTarget(new BigDecimal("300"));
+		goals.save(g);
+		goalList(ava).andExpect(jsonPath("$.goals[0].standing").value("BEHIND"));
+		// Once it's over: made it or not.
+		g.setReachBy(thisWeek.minusDays(1));
+		goals.save(g);
+		goalList(ava).andExpect(jsonPath("$.goals[0].standing").value("MISSED")).andExpect(jsonPath("$.goals[0].weeksLeft").value(0));
+		g.setTarget(new BigDecimal("180"));
+		goals.save(g);
+		goalList(ava).andExpect(jsonPath("$.goals[0].standing").value("MET"));
+	}
+
+	@Test
 	void deletingAnAccountTakesItsGoalsAndOpenMeeting() throws Exception {
 		goal(max, avaId, "RETAIL", "250", today.plusWeeks(4)).andExpect(status().isCreated());
 		start(max, avaId).andExpect(status().isOk());
@@ -392,6 +424,60 @@ class MeetingSharingTests {
 		inbox.deleteAll();
 		service.remind(SAT.plusWeeks(4).plusDays(1));
 		assertThat(bodies(avaId)).isEmpty();
+	}
+
+	@Test
+	void todaysTargetsSplitWhatIsLeftOverTheirShifts() throws Exception {
+		pastGoal(GoalMeasure.RETAIL, "250", SAT, SAT.plusWeeks(4));
+		pastGoal(GoalMeasure.PPH, "42", SAT, SAT.plusWeeks(4));
+		pastGoal(GoalMeasure.COLORS, "3", SAT, SAT.plusWeeks(4));
+		pastGoal(GoalMeasure.CLIENTS, "20", SAT, SAT.plusWeeks(4));
+		ScheduleWeek w = new ScheduleWeek();
+		w.setWeekStart(SAT);
+		w.setPublished(true);
+		schedule.save(w);
+		shift(SAT, 10, 18);
+		shift(WED, 10, 18);
+		shift(WED.plusDays(2), 10, 14);
+		// Worked Saturday, but its numbers aren't in: no telling what's left.
+		service.remind(WED);
+		assertThat(last(avaId)).startsWith("No numbers for this week yet.");
+		// $250 - $40 = $210 over 8 and 4 hours. One color left for two shifts. 12 clients over them.
+		day("Ava Stone", SAT, "40", 2);
+		service.remind(WED);
+		assertThat(last(avaId)).isEqualTo("Retail: $140. PPH: $42.00. Colors: 1 more this week. Clients: 8.");
+		// Someone else's Sunday doesn't matter, and a color goal that's done says so.
+		days.deleteAll();
+		day("Ava Stone", SAT, "40", 3);
+		service.remind(WED);
+		assertThat(last(avaId)).contains("Colors: this week's goal reached");
+		// The first shift of a week starts from the whole goal.
+		days.deleteAll();
+		service.remind(SAT);
+		assertThat(last(avaId)).startsWith("Retail: $100. PPH: $42.00. Colors: 2.");
+	}
+
+	@Test
+	void theListHasTodaysTargetOnlyWhenTheScheduleIsPosted() throws Exception {
+		pastGoal(GoalMeasure.RETAIL, "250", today.minusDays(1), today.plusWeeks(4));
+		goalList(ava).andExpect(jsonPath("$.plan.posted").value(false)).andExpect(jsonPath("$.goals[0].today").value(nullValue()))
+			.andExpect(jsonPath("$.goals[0].leftThisWeek").value(nullValue()));
+		ScheduleWeek w = new ScheduleWeek();
+		w.setWeekStart(thisWeek);
+		w.setPublished(true);
+		schedule.save(w);
+		// Off today: what's left, but no target.
+		goalList(ava).andExpect(jsonPath("$.plan.worksToday").value(false)).andExpect(jsonPath("$.goals[0].today").value(nullValue()))
+			.andExpect(jsonPath("$.goals[0].leftThisWeek").value(250.0));
+		mvc.perform(put("/api/closed-days/" + today).cookie(owner).contentType(MediaType.APPLICATION_JSON)
+			.content("{\"closed\":false}"));
+		shift(today, 10, 18);
+		goalList(ava).andExpect(jsonPath("$.plan.worksToday").value(true)).andExpect(jsonPath("$.plan.shiftsLeft").value(1))
+			.andExpect(jsonPath("$.goals[0].today").value(250));
+		// Tonight's numbers are in: today is done.
+		day("Ava Stone", today, "60", 1);
+		goalList(ava).andExpect(jsonPath("$.plan.worksToday").value(false)).andExpect(jsonPath("$.goals[0].today").value(nullValue()))
+			.andExpect(jsonPath("$.goals[0].leftThisWeek").value(190.0));
 	}
 
 	@Test
@@ -508,6 +594,15 @@ class MeetingSharingTests {
 		g.setReachBy(by);
 		g.setSetBy(maxId);
 		return goals.save(g).getId();
+	}
+
+	private void shift(LocalDate date, int from, int to) {
+		Shift s = new Shift();
+		s.setUserId(avaId);
+		s.setDate(date);
+		s.setStart(LocalTime.of(from, 0));
+		s.setEnd(LocalTime.of(to, 0));
+		shifts.save(s);
 	}
 
 	private void week(String name, LocalDate saturday, String sales, String retail) {

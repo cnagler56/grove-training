@@ -1273,7 +1273,10 @@ export interface WeekValue {
   value: number;
 }
 
-/** A weekly number to reach by a date, set in a meeting. */
+/** STARTED: no full week yet. MET and MISSED are for goals that ended. */
+export type GoalStanding = 'STARTED' | 'ON_TRACK' | 'CLOSE' | 'BEHIND' | 'MET' | 'MISSED';
+
+/** A number to average each week until a date, set in a meeting. */
 export interface MeetingGoal {
   id: number;
   measure: GoalMeasure;
@@ -1297,6 +1300,17 @@ export interface MeetingGoal {
   reached: boolean;
   /** False once its date has passed or it was stopped. */
   current: boolean;
+  /** By the average of the weeks counted. Null when it ended without a full week. */
+  standing: GoalStanding | null;
+  average: number | null;
+  /** Including this week. */
+  weeksLeft: number;
+  /** What each week left has to be for the average to make it, when it's under now. Null for a rate. */
+  needed: number | null;
+  /** Null for a rate, or when it isn't known. */
+  leftThisWeek: number | null;
+  /** Today's target; null when they're off, it isn't known, or less than one a shift is left. */
+  today: number | null;
 }
 
 export interface GoalList {
@@ -1310,6 +1324,8 @@ export interface GoalList {
   goals: MeetingGoal[];
   /** What a goal can be set on; empty for anyone who can't set them. */
   measures: { measure: GoalMeasure; label: string; unit: MeetingGoal['unit']; latest: WeekValue | null }[];
+  /** Their shifts this week. `waitingFor`: days they worked whose numbers aren't in, so there's no telling what's left. */
+  plan: { posted: boolean; worksToday: boolean; shiftsLeft: number; waitingFor: string[] };
 }
 
 /** The Meetings page: the people you meet with, who meets with you, and your own meetings. */

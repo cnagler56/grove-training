@@ -29,7 +29,7 @@ public enum NotificationKind {
 	MEETINGS("Employee meetings",
 		"Your meeting starts, or notes are added from it. For managers: someone is assigned to you, or a meeting is due."),
 	GOAL_REMINDERS("Goal reminders",
-		"The goals from your meetings and where you are against them, at 8am on days you work."),
+		"Today's targets from the goals set in your meetings, at 8am on days you work."),
 	EMPLOYEE_INFO("Employee information",
 		"You're asked to fill out your information or sign your hiring terms. For owners: someone finishes or changes theirs."),
 	OPEN_TIMECARDS("Open timecards",

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, type GoalList, type GoalMeasure, type MeetingGoal } from '@/src/lib/api';
+import { api, type GoalList, type GoalMeasure, type GoalStanding, type MeetingGoal } from '@/src/lib/api';
 import { formatDate } from '@/src/lib/format';
 import { showReviewNumber } from '@/src/lib/reviews';
 import { addDays, longDayLabel, todayIso, weekRangeLabel } from '@/src/lib/schedule';
@@ -27,6 +27,43 @@ export function useGoals(employeeId: number | null, refresh = 0) {
   return { goals: loaded && loaded.id === employeeId ? loaded.goals : null, set, error };
 }
 
+const STANDING: Record<GoalStanding, [string, string]> = {
+  STARTED: ['Just started', 'opacity-70'],
+  ON_TRACK: ['On track', 'text-[var(--success)]'],
+  CLOSE: ['Close', 'text-[var(--warn)]'],
+  BEHIND: ['Behind', 'text-[var(--danger)]'],
+  MET: ['Met', 'text-[var(--success)]'],
+  MISSED: ['Not met', 'text-[var(--danger)]'],
+};
+
+export function Standing({ goal: g }: { goal: MeetingGoal }) {
+  if (!g.standing) return null;
+  const [label, color] = STANDING[g.standing];
+  return <span className={`font-bold ${color}`}>{label}</span>;
+}
+
+/** Never rounded up to a goal it isn't at yet. */
+export const showAverage = (g: MeetingGoal) => showReviewNumber(g, g.unit === 'MONEY' ? Math.floor(g.average!)
+  : g.unit === 'NUMBER' ? Math.floor(g.average! * 10) / 10 : g.average!);
+
+/** "Averaging $1,520 a week. Needs about $1,680 a week for the last 2 weeks." */
+export function GoalPace({ goal: g }: { goal: MeetingGoal }) {
+  const each = g.rate ? '' : ' a week';
+  if (!g.current) {
+    return g.average === null ? <>It ended before a full week was in.</> : <>Averaged <b className="tabular-nums">{showAverage(g)}</b>{each}.</>;
+  }
+  const left = g.weeksLeft === 0 ? `Ends ${formatDate(g.reachBy, false)}.` : g.weeksLeft === 1 ? 'This is the last week.' : `${g.weeksLeft} weeks left.`;
+  if (g.average === null) return <>No full week is in yet. {left}</>;
+  return (
+    <>
+      Averaging <b className="tabular-nums">{showAverage(g)}</b>{each}.{' '}
+      {g.needed !== null
+        ? <span className="tabular-nums">Needs about {showReviewNumber(g, g.needed)} {g.weeksLeft === 1 ? 'this week, the last one.' : `a week for the last ${g.weeksLeft} weeks.`}</span>
+        : left}
+    </>
+  );
+}
+
 /** Rounded down, so a total never reads as the goal before it gets there. */
 const showDown = (g: MeetingGoal, n: number) => showReviewNumber(g, g.unit === 'CENTS' ? n : Math.floor(n));
 
@@ -34,15 +71,15 @@ const showDown = (g: MeetingGoal, n: number) => showReviewNumber(g, g.unit === '
 function GoalRow({ goal: g, through, children }: { goal: MeetingGoal; through: string | null; children?: React.ReactNode }) {
   const soFar = g.soFar;
   const left = soFar !== null && !g.rate ? Math.ceil(g.target - soFar) : null;
-  const weeks = g.weeksCounted === 1 ? 'week' : 'weeks';
   return (
     <li className="py-3 text-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <span className="font-bold">{g.label}</span>
+        <span className="font-bold">{g.label}{g.standing && <>: <Standing goal={g} /></>}</span>
         <span className="font-semibold tabular-nums">
-          {showReviewNumber(g, g.target)}{g.rate ? ' for the week' : ' a week'}, {g.current ? 'by' : 'ended'} {formatDate(g.stoppedOn ?? g.reachBy, false)}
+          {showReviewNumber(g, g.target)}{g.rate ? ' average' : ' a week'}, {g.current ? 'by' : 'ended'} {formatDate(g.stoppedOn ?? g.reachBy, false)}
         </span>
       </div>
+      {(g.current || g.standing) && <p className="mt-1"><GoalPace goal={g} /></p>}
       {g.current && through && (
         soFar === null ? (
           <p className="mt-1 opacity-70">No number for this week yet.</p>
@@ -69,11 +106,6 @@ function GoalRow({ goal: g, through, children }: { goal: MeetingGoal; through: s
         <p className="mt-1 text-xs opacity-70">
           {g.current ? 'Last full week' : 'Its last week'} ({weekRangeLabel(g.latest.weekStart)}): <b className="tabular-nums">{showDown(g, g.latest.value)}</b>
           {g.startedAt && g.startedAt.weekStart !== g.latest.weekStart && <>. When it was set: <span className="tabular-nums">{showDown(g, g.startedAt.value)}</span></>}
-        </p>
-      )}
-      {g.weeksCounted > 0 && (
-        <p className={`mt-1 text-xs ${g.weeksReached > 0 ? 'font-semibold text-[var(--success)]' : 'opacity-70'}`}>
-          Reached in {g.weeksReached} of {g.weeksCounted} full {weeks} since it was set.
         </p>
       )}
       <p className="mt-1 text-xs opacity-60">Set {formatDate(g.setOn, false)} by {g.setByName}</p>
@@ -143,9 +175,10 @@ export function GoalShown({ goal: g }: { goal: MeetingGoal }) {
 
 function GoalNote({ goal: g }: { goal: MeetingGoal }) {
   return (
-    <span className="block text-[11px] opacity-70">
-      by {formatDate(g.reachBy, false)}
-      {g.weeksCounted > 0 && <span className="block">Met {g.weeksReached} of {g.weeksCounted} wks</span>}
+    <span className="block text-[11px]">
+      {g.average !== null && <span className="block"><Standing goal={g} /></span>}
+      {g.average !== null && <span className="block tabular-nums opacity-70">avg {showAverage(g)}</span>}
+      <span className="opacity-70">by {formatDate(g.reachBy, false)}</span>
     </span>
   );
 }
@@ -212,7 +245,13 @@ export function useGoalSaving(employeeId: number | null, employeeName: string, l
 }
 
 /** A blank in the meeting's table. Typing a number sets the goal, a new number changes it, and clearing it stops it. */
-export function GoalInput({ measure: m, goal, saving }: { measure: GoalList['measures'][number]; goal?: MeetingGoal; saving: GoalSaving }) {
+export function GoalInput({ measure: m, goal, last, saving }: {
+  measure: GoalList['measures'][number];
+  goal?: MeetingGoal;
+  /** The one before, when it ended not long ago: how it went, while deciding on the next. */
+  last?: MeetingGoal;
+  saving: GoalSaving;
+}) {
   const saved = !goal ? '' : m.unit === 'CENTS' ? goal.target.toFixed(2) : String(goal.target);
   const [text, setText] = useState(saved);
   const [busy, setBusy] = useState(false);
@@ -238,7 +277,12 @@ export function GoalInput({ measure: m, goal, saving }: { measure: GoalList['mea
           // Enter saves the goal, not the whole meeting.
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }} />
       </span>
-      {busy ? <span className="block text-[11px] opacity-70">Saving…</span> : goal && <GoalNote goal={goal} />}
+      {busy ? <span className="block text-[11px] opacity-70">Saving…</span> : goal ? <GoalNote goal={goal} /> : last && (
+        <span className="block text-[11px]">
+          <span className="block tabular-nums opacity-70">Last: {showReviewNumber(last, last.target)}</span>
+          <Standing goal={last} />
+        </span>
+      )}
     </>
   );
 }
@@ -291,7 +335,7 @@ export function GoalReminderSwitch() {
         <div className="min-w-0">
           <div className="text-sm font-semibold">Goal reminders</div>
           <div className="text-xs opacity-70">
-            At 8am on days you work, where you are against your goals. To get them on your phone, turn on notifications there in My account.
+            At 8am on days you work, your targets for the day. To get them on your phone, turn on notifications there in My account.
           </div>
         </div>
         <button type="button" role="switch" aria-checked={on} aria-label="Goal reminders" disabled={busy} onClick={() => void toggle()}
