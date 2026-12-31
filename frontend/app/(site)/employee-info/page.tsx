@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api, type AdminStatus, type TeamMember, type Termination } from '@/src/lib/api';
-import { canManageSite, onSchedule, roleBadgeClass, roleLabel, seesEmployeeInfo } from '@/src/lib/roles';
+import { canManageSite, onSchedule, rank, roleBadgeClass, roleLabel, seesEmployeeInfo } from '@/src/lib/roles';
 import { STATUS_LABEL, type EmployeeInfoPeople, type EmployeeInfoRow } from '@/src/lib/employeeInfo';
 import { displayPhone, employeeName, formatBirthday, formatDate, tenure } from '@/src/lib/format';
 import { useDialogs } from '@/src/components/Dialogs';
@@ -64,6 +64,30 @@ const SHOW: { value: Show; label: string }[] = [
   { value: 'ACTIVE', label: 'Active' }, { value: 'INACTIVE', label: 'Inactive' }, { value: 'BOTH', label: 'Both' },
 ];
 
+type SortKey = 'name' | 'role' | 'hireDate' | 'birthday';
+const SORTS: { key: SortKey; label: string }[] = [
+  { key: 'name', label: 'Name' }, { key: 'role', label: 'Role' }, { key: 'hireDate', label: 'Hire date' }, { key: 'birthday', label: 'Birthday' },
+];
+
+/**
+ * Highest role first, longest here first, birthdays through the year from January; ties by
+ * name. Anyone with no date goes last whichever way it's sorted.
+ */
+function sorted(list: TeamMember[], key: SortKey, reverse: boolean): TeamMember[] {
+  const value = (m: TeamMember): string | null => {
+    if (key === 'role') return String(9 - rank(m.role)) + roleLabel(m.role);
+    if (key === 'hireDate') return m.hireDate;
+    if (key === 'birthday') return m.birthday && m.birthday.slice(5);
+    return employeeName(m).toLowerCase();
+  };
+  return [...list].sort((a, b) => {
+    const x = value(a);
+    const y = value(b);
+    if (!x || !y) return x ? -1 : y ? 1 : employeeName(a).localeCompare(employeeName(b));
+    return x.localeCompare(y) * (reverse ? -1 : 1) || employeeName(a).localeCompare(employeeName(b));
+  });
+}
+
 function ManagerList() {
   const { user, perms } = useUser();
   const dialogs = useDialogs();
@@ -76,6 +100,9 @@ function ManagerList() {
   const [notice, setNotice] = useState<string | null>(null);
   // Inactive covers people taking time off and people who left.
   const [show, setShow] = useState<Show>('ACTIVE');
+  const [sort, setSort] = useState<{ key: SortKey; reverse: boolean }>({ key: 'name', reverse: false });
+  // Clicking the heading it's already sorted by turns it around.
+  const sortBy = (key: SortKey) => setSort({ key, reverse: key === sort.key && !sort.reverse });
 
   useEffect(() => {
     api.team().then(setTeam).catch((e) => setError(e.message));
@@ -96,8 +123,8 @@ function ManagerList() {
   const current = team.filter((m) => m.active);
   const working = current.filter((m) => !m.inactiveSince).length;
   const counts: Record<Show, number> = { ACTIVE: working, INACTIVE: team.length - working, BOTH: team.length };
-  const listed = current.filter((m) => show === 'BOTH' || (show === 'INACTIVE') === !!m.inactiveSince);
-  const former = show === 'ACTIVE' ? [] : team.filter((m) => !m.active);
+  const listed = sorted(current.filter((m) => show === 'BOTH' || (show === 'INACTIVE') === !!m.inactiveSince), sort.key, sort.reverse);
+  const former = show === 'ACTIVE' ? [] : sorted(team.filter((m) => !m.active), sort.key, sort.reverse);
   const infoOf = new Map((info?.people ?? []).map((p) => [p.userId, p]));
   const toAsk = info?.canEdit ? info.people.filter((p) => p.status === 'NOT_ASKED' && onSchedule(p.role)).length : 0;
 
@@ -136,7 +163,8 @@ function ManagerList() {
       {error && <p role="alert" className="mt-4 text-sm text-[var(--danger)]">{error}</p>}
       {notice && <p role="status" className="mt-4 text-sm font-semibold text-[var(--success)]">{notice}</p>}
 
-      <div className="mt-6 flex text-sm" role="group" aria-label="Show">
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3 text-sm">
+      <div className="flex" role="group" aria-label="Show">
         {SHOW.map((o) => (
           <button key={o.value} type="button" aria-pressed={show === o.value} onClick={() => setShow(o.value)}
             className={`-ml-px border px-4 py-2 font-semibold first:ml-0 ${show === o.value
@@ -145,11 +173,26 @@ function ManagerList() {
           </button>
         ))}
       </div>
+        <div className="flex items-center gap-2">
+          <label className="flex items-center gap-2">
+            <span className="whitespace-nowrap font-semibold opacity-80">Sort by</span>
+            <select className="input w-auto" value={sort.key} onChange={(e) => setSort({ key: e.target.value as SortKey, reverse: false })}>
+              {SORTS.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+            </select>
+          </label>
+          <button type="button" className="btn-ghost" aria-pressed={sort.reverse} onClick={() => setSort({ ...sort, reverse: !sort.reverse })}>Reverse</button>
+        </div>
+      </div>
 
       {listed.length === 0 && former.length === 0 && <p className="mt-4 text-sm opacity-70">Nobody here.</p>}
       {listed.length > 0 && <div className="card mt-4">
-        <div aria-hidden className={`hidden border-b border-[var(--border)] px-4 py-3 text-xs font-semibold uppercase tracking-wide opacity-60 ${COLUMNS}`}>
-          <span>Name</span><span>Role</span><span>Phone</span><span>Hired</span><span>Birthday</span><span>{seesInfo && 'Information'}</span><span>Videos</span>
+        <div className={`hidden border-b border-[var(--border)] px-4 py-3 text-xs font-semibold uppercase tracking-wide opacity-60 ${COLUMNS}`}>
+          <SortHead label="Name" on={sort.key === 'name'} onClick={() => sortBy('name')} />
+          <SortHead label="Role" on={sort.key === 'role'} onClick={() => sortBy('role')} />
+          <span>Phone</span>
+          <SortHead label="Hired" on={sort.key === 'hireDate'} onClick={() => sortBy('hireDate')} />
+          <SortHead label="Birthday" on={sort.key === 'birthday'} onClick={() => sortBy('birthday')} />
+          <span>{seesInfo && 'Information'}</span><span>Videos</span>
         </div>
         <ul className="divide-y divide-[var(--border)]">
           {listed.map((m) => {
@@ -219,6 +262,16 @@ function ManagerList() {
         </section>
       )}
     </div>
+  );
+}
+
+/** A column heading that sorts by it; underlined while it's the one in use. */
+function SortHead({ label, on, onClick }: { label: string; on: boolean; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} title={`Sort by ${label.toLowerCase()}`}
+      className={`text-left uppercase tracking-wide hover:underline ${on ? 'font-extrabold underline' : ''}`}>
+      {label}
+    </button>
   );
 }
 

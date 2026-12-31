@@ -99,6 +99,9 @@ class PushTests {
 
 		long id = Long.parseLong(body.replaceAll(".*?\"id\":(\\d+).*", "$1"));
 		mvc.perform(put("/api/time-off/" + id + "/approve").cookie(gm)).andExpect(status().isOk());
+		verify(push).notify(eq(NotificationKind.TIME_OFF_REQUESTS), to(ownerId), eq("Time off needs one more approval"), anyString(), eq("/time-off"));
+		verify(push, never()).notify(eq(NotificationKind.MY_REQUESTS), any(), anyString(), anyString(), anyString());
+		mvc.perform(put("/api/time-off/" + id + "/approve").cookie(owner)).andExpect(status().isOk());
 		verify(push).notify(eq(NotificationKind.MY_REQUESTS), to(avaId), org.mockito.ArgumentMatchers.startsWith("Time off approved"), anyString(), eq("/time-off"));
 	}
 

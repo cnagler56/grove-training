@@ -15,7 +15,7 @@ export const ROLES = [
 export type UserRole = (typeof ROLES)[number]['value'];
 
 const byValue = Object.fromEntries(ROLES.map((r) => [r.value, r])) as Record<UserRole, (typeof ROLES)[number]>;
-const rank = (r: UserRole) => byValue[r]?.rank ?? 0;
+export const rank = (r: UserRole) => byValue[r]?.rank ?? 0;
 
 export const roleLabel = (r: UserRole) => byValue[r]?.label ?? r;
 
@@ -27,6 +27,9 @@ export const canManageSite = (r: UserRole | undefined) => !!r && rank(r) >= rank
 
 /** The To-do tab: everyone on staff can be given to-dos; managers and up assign them. */
 export const hasTodos = (r: UserRole | undefined) => !!r && r !== 'CUSTOMER';
+
+/** Every time off request needs a yes from an owner and a general manager; managers can only look. */
+export const answersTimeOff = (r: UserRole | undefined) => r === 'OWNER' || r === 'GENERAL_MANAGER';
 
 /** Owners and general managers assign employee meetings and see the Meeting record. */
 export const assignsMeetings = (r: UserRole | undefined) => r === 'OWNER' || r === 'GENERAL_MANAGER';

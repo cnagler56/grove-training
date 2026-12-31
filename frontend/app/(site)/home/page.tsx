@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { api, formatDuration, type Celebrations, type PendingWeek, type ShiftView, type TimeOffRequest, type VacationPayRequest, type VideoSummary } from '@/src/lib/api';
 import { TodayCelebrations, UpcomingCelebrations } from '@/src/components/Celebrations';
 import { addDays, isRequestedOff, longDayLabel, shiftLabel, timeOffRange, todayIso, weekRangeLabel } from '@/src/lib/schedule';
-import { canManageSite, onSchedule, roleLabel } from '@/src/lib/roles';
+import { answersTimeOff, canManageSite, onSchedule, roleLabel } from '@/src/lib/roles';
 import { SALON } from '@/src/lib/salon';
 import { dayHoursLabel } from '@/src/lib/homeContent';
 import { useHomeContent } from '@/src/lib/useHomeContent';
@@ -43,6 +43,7 @@ export default function StaffHomePage() {
   const [myShifts, setMyShifts] = useState<ShiftView[] | null>(null);
   const [toApprove, setToApprove] = useState<PendingWeek[]>([]);
   const [celebrations, setCelebrations] = useState<Celebrations | null>(null);
+  const answers = answersTimeOff(user?.roles);
   const [timeOffToAnswer, setTimeOffToAnswer] = useState<TimeOffRequest[]>([]);
   const [myTimeOff, setMyTimeOff] = useState<TimeOffRequest[]>([]);
   const [vacationPayToAnswer, setVacationPayToAnswer] = useState<VacationPayRequest[]>([]);
@@ -57,8 +58,8 @@ export default function StaffHomePage() {
   }, [perms.editSchedule, perms.approveSchedule]);
 
   useEffect(() => {
-    if (perms.approveTimeOff) api.timeOffQueue().then((q) => setTimeOffToAnswer(q.waiting)).catch(() => {});
-  }, [perms.approveTimeOff]);
+    if (answers) api.timeOffQueue().then((q) => setTimeOffToAnswer(q.waiting.filter((r) => r.canApprove))).catch(() => {});
+  }, [answers]);
 
   useEffect(() => {
     if (isOwner) api.vacationPayQueue().then((q) => setVacationPayToAnswer(q.waiting)).catch(() => {});

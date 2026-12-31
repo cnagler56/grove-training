@@ -20,10 +20,10 @@ type Metric = {
 const perHour = (n: number) => `${moneyCents(n)}/hr`;
 
 const PAY: Metric[] = [
-  { label: 'Total per hour', value: (s) => s.totalPerHour, format: perHour, hint: 'Pay rate plus tips per hour' },
+  { label: 'Total per hour', value: (s) => s.totalPerHour, format: perHour, hint: 'Pay rate plus credit card tips per hour' },
   { label: 'Pay rate', value: (s) => s.payRate, format: perHour, hint: 'This week, from your PPH' },
-  { label: 'Tips per hour', value: (s) => s.tipsPerHour, format: perHour, hint: 'Tips ÷ floor hours' },
-  { label: 'Tips', value: (s) => s.tips, format: money, hint: 'This week' },
+  { label: 'Credit card tips per hour', value: (s) => s.tipsPerHour, format: perHour, hint: 'Credit card tips ÷ floor hours' },
+  { label: 'Credit card tips', value: (s) => s.tips, format: money, hint: 'This week' },
 ];
 
 const count = (n: number) => n.toLocaleString('en-US');

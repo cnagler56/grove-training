@@ -286,20 +286,85 @@ class TimeOffTests {
 	}
 
 	@Test
-	void theOwnerDecidesWhichRolesApprove() throws Exception {
+	void anOwnerAndAGeneralManagerBothHaveToApprove() throws Exception {
+		Cookie gm = signUp("gm@grove.test", "Gia", "Ray");
+		setRole("gm@grove.test", Role.GENERAL_MANAGER);
 		Cookie manager = signUp("max@grove.test", "Max", "Lee");
 		setRole("max@grove.test", Role.MANAGER);
 		long id = request(ava, week, week, null);
+		verify(mailer).send(org.mockito.ArgumentMatchers.argThat(to -> to != null && to.size() == 2
+			&& to.containsAll(List.of("owner@grove.test", "gm@grove.test"))), contains("Time off request"), anyString());
+
+		// In either order; one yes leaves it waiting, off the schedule, and the employee isn't told yet.
+		mvc.perform(put("/api/time-off/" + id + "/approve").cookie(gm)).andExpect(status().isOk())
+			.andExpect(jsonPath("$.status").value("PENDING"))
+			.andExpect(jsonPath("$.canApprove").value(false))
+			.andExpect(jsonPath("$.canSendBack").value(true))
+			.andExpect(jsonPath("$.approvals[0].role").value("OWNER"))
+			.andExpect(jsonPath("$.approvals[0].name").isEmpty())
+			.andExpect(jsonPath("$.approvals[1].name").value("Gia Ray"));
+		mvc.perform(put("/api/time-off/" + id + "/approve").cookie(gm)).andExpect(status().isBadRequest());
+		mvc.perform(get("/api/schedule").param("date", week.toString()).cookie(owner)).andExpect(jsonPath("$.shifts.length()").value(0));
+		verify(mailer, never()).send(anyList(), contains("Time off approved"), anyString());
+
+		// Managers see it and who has approved, but can't answer it.
+		mvc.perform(get("/api/time-off/queue").cookie(manager)).andExpect(status().isOk())
+			.andExpect(jsonPath("$.waiting[0].approvals[1].name").value("Gia Ray"))
+			.andExpect(jsonPath("$.waiting[0].canApprove").value(false))
+			.andExpect(jsonPath("$.waiting[0].canSendBack").value(false));
+
+		mvc.perform(put("/api/time-off/" + id + "/approve").cookie(owner)).andExpect(jsonPath("$.status").value("APPROVED"));
+		verify(mailer).send(eq(List.of("ava@grove.test")), contains("Time off approved"), anyString());
+		mvc.perform(get("/api/schedule").param("date", week.toString()).cookie(owner)).andExpect(jsonPath("$.shifts.length()").value(1));
+		mvc.perform(get("/api/time-off/queue").cookie(manager))
+			.andExpect(jsonPath("$.approved[0].approvals[0].name").value("Owner Person"))
+			.andExpect(jsonPath("$.approved[0].approvals[1].name").value("Gia Ray"));
+	}
+
+	@Test
+	void eitherCanSendBackAndAMissingGeneralManagerDoesntLeaveItStuck() throws Exception {
+		Cookie gm = signUp("gm@grove.test", "Gia", "Ray");
+		setRole("gm@grove.test", Role.GENERAL_MANAGER);
+		long sentBack = request(ava, week, week, null);
+		mvc.perform(put("/api/time-off/" + sentBack + "/approve").cookie(owner)).andExpect(jsonPath("$.status").value("PENDING"));
+		mvc.perform(put("/api/time-off/" + sentBack + "/send-back").cookie(gm).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"message\":\"Short that day\"}"))
+			.andExpect(jsonPath("$.status").value("SENT_BACK"));
+
+		// The owner said yes, then the only general manager left: the owner can finish it.
+		long id = request(ava, week.plusDays(1), week.plusDays(1), null);
+		mvc.perform(put("/api/time-off/" + id + "/approve").cookie(owner)).andExpect(jsonPath("$.status").value("PENDING"));
+		setRole("gm@grove.test", Role.STYLIST);
+		mvc.perform(get("/api/time-off/queue").cookie(owner)).andExpect(jsonPath("$.waiting[0].canApprove").value(true));
+		mvc.perform(put("/api/time-off/" + id + "/approve").cookie(owner)).andExpect(jsonPath("$.status").value("APPROVED"));
+	}
+
+	@Test
+	void managersOnlySeeWhileTheSettingCoversDaysOnTheCalendar() throws Exception {
+		Cookie manager = signUp("max@grove.test", "Max", "Lee");
+		setRole("max@grove.test", Role.MANAGER);
+		long id = request(ava, week, week, null);
+		String note = "{\"note\":\"Inventory\"}";
+		mvc.perform(put("/api/time-off/notes/" + week).cookie(owner).contentType(MediaType.APPLICATION_JSON).content(note)).andExpect(status().isOk());
 
 		mvc.perform(get("/api/time-off/queue").cookie(ava)).andExpect(status().isForbidden());
 		mvc.perform(put("/api/time-off/" + id + "/approve").cookie(ava)).andExpect(status().isForbidden());
-		mvc.perform(get("/api/time-off/queue").cookie(manager)).andExpect(status().isForbidden());
+		mvc.perform(get("/api/time-off/calendar").param("from", week.toString()).param("to", week.toString()).cookie(manager))
+			.andExpect(jsonPath("$.timeOff.length()").value(1))
+			.andExpect(jsonPath("$.notes.length()").value(0));
+		mvc.perform(put("/api/time-off/notes/" + week).cookie(manager).contentType(MediaType.APPLICATION_JSON).content(note))
+			.andExpect(status().isForbidden());
 
+		// The setting lets managers change days, never answer requests.
 		mvc.perform(put("/api/owner/permissions").cookie(owner).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"roles\":{\"APPROVE_TIME_OFF\":[\"MANAGER\"]}}"))
 			.andExpect(status().isOk());
-		mvc.perform(get("/api/me/permissions").cookie(manager)).andExpect(jsonPath("$.approveTimeOff").value(true));
-		mvc.perform(put("/api/time-off/" + id + "/approve").cookie(manager)).andExpect(status().isOk());
+		mvc.perform(put("/api/time-off/notes/" + week).cookie(manager).contentType(MediaType.APPLICATION_JSON).content(note))
+			.andExpect(status().isOk());
+		mvc.perform(put("/api/time-off/" + id + "/approve").cookie(manager)).andExpect(status().isForbidden());
+		mvc.perform(put("/api/time-off/" + id + "/send-back").cookie(manager).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"message\":\"No\"}"))
+			.andExpect(status().isForbidden());
 	}
 
 	@Test

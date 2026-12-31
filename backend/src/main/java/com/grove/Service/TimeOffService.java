@@ -15,11 +15,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.grove.Domain.Dtos.TimeOffApproval;
 import com.grove.Domain.Dtos.TimeOffInput;
 import com.grove.Domain.Dtos.TimeOffQueue;
 import com.grove.Domain.Dtos.TimeOffView;
 import com.grove.Domain.NotificationKind;
 import com.grove.Domain.Permission;
+import com.grove.Domain.Role;
 import com.grove.Domain.Shift;
 import com.grove.Domain.BlackoutDate;
 import com.grove.Domain.CalendarNote;
@@ -36,16 +38,20 @@ import com.grove.Repository.TimeOffRequestRepository;
 import com.grove.Repository.UserRepository;
 
 /**
- * Time off requests. An employee asks for dates; anyone whose role has
- * APPROVE_TIME_OFF (set by the owner on Settings) approves it or sends it back
- * with a message. Approved days show as RO on the schedule automatically
- * (see {@link ScheduleService}). Nobody approves their own request.
+ * Time off requests. An employee asks for dates; an owner and a general manager
+ * both have to approve them, and either can send them back with a message.
+ * Managers see the requests and who has approved them. Approved days show as RO on
+ * the schedule automatically (see {@link ScheduleService}). Nobody approves their
+ * own request, and a role with nobody else to answer isn't waited for.
+ * Blackouts and calendar notes are for roles with APPROVE_TIME_OFF (Settings).
  */
 @Service
 public class TimeOffService {
 
 	/** The note on a day that's RO because its time off was approved. */
 	public static final String APPROVED_NOTE = "Approved time off";
+	/** A request needs a yes from someone in each of these. */
+	private static final List<Role> DECIDERS = List.of(Role.OWNER, Role.GENERAL_MANAGER);
 	private static final int MAX_DAYS = 60;
 	private static final int MAX_NOTE = 500;
 	/** How long sent-back requests stay on the approvers' list. */
@@ -78,7 +84,7 @@ public class TimeOffService {
 
 	/** The viewer's own requests, latest dates first. */
 	public List<TimeOffView> mine(User viewer) {
-		return requests.findByUserIdOrderByStartDateDesc(viewer.getUserId()).stream().map(this::view).toList();
+		return requests.findByUserIdOrderByStartDateDesc(viewer.getUserId()).stream().map(r -> view(r, viewer)).toList();
 	}
 
 	/** Anyone who works on the schedule can ask for days off. */
@@ -111,18 +117,14 @@ public class TimeOffService {
 		r.setCreatedAt(LocalDateTime.now(zone));
 		TimeOffRequest saved = requests.save(r);
 
-		List<User> approverList = users.findAll().stream()
-			.filter(u -> !u.getUserId().equals(employee.getUserId()) && perms.has(u, Permission.APPROVE_TIME_OFF))
-			.toList();
-		List<String> approvers = approverList.stream().map(User::getEmail).toList();
-		push.notify(NotificationKind.TIME_OFF_REQUESTS, approverList.stream().map(User::getUserId).toList(), "Time off request",
-			name(employee) + ": " + range(saved), "/time-off");
-		mailer.send(approvers, "Time off request: " + name(employee), String.join("\n",
+		// Managers are told too, but only the people who answer get the email.
+		tellManagers(saved, employee, "Time off request", name(employee) + ": " + range(saved));
+		mailer.send(deciders(saved).stream().map(User::getEmail).toList(), "Time off request: " + name(employee), String.join("\n",
 			name(employee) + " asked for time off: " + range(saved) + ".",
 			saved.getNote() == null ? "" : "\n\"" + saved.getNote() + "\"\n",
 			"Approve it or send it back:",
 			mailer.link("/time-off")));
-		return view(saved);
+		return view(saved, employee);
 	}
 
 	/** Blacked-out days from today on, for the request form. Anyone signed in can see these. */
@@ -132,23 +134,23 @@ public class TimeOffService {
 
 	/**
 	 * The time off calendar from {@code from} to {@code to}: blackouts plus every waiting or
-	 * approved request touching those days. For people who approve time off.
+	 * approved request touching those days. For managers and up; notes only for people who can write them.
 	 */
 	public TimeOffCalendar calendar(User viewer, LocalDate from, LocalDate to) {
-		requireApprover(viewer);
+		requireSees(viewer);
 		if (from == null || to == null || to.isBefore(from)) throw bad("Pick the dates to show");
 		if (ChronoUnit.DAYS.between(from, to) > 62) throw bad("Show two months or less at a time");
 		return new TimeOffCalendar(from, to,
 			blackouts.findByDateBetweenOrderByDateAsc(from, to).stream().map(TimeOffService::view).toList(),
 			requests.overlapping(List.of(Status.PENDING, Status.APPROVED), from, to).stream()
 				.sorted(java.util.Comparator.comparing(TimeOffRequest::getStartDate))
-				.map(this::view).toList(),
-			notes.findByDateBetweenOrderByDateAsc(from, to).stream().map(n -> new DayNote(n.getDate(), n.getText())).toList());
+				.map(r -> view(r, viewer)).toList(),
+			!perms.has(viewer, Permission.APPROVE_TIME_OFF) ? List.of() : notes.findByDateBetweenOrderByDateAsc(from, to).stream().map(n -> new DayNote(n.getDate(), n.getText())).toList());
 	}
 
 	/** Write, change, or (with a blank note) remove the note on a day. */
 	public DayNote setNote(User approver, LocalDate date, String text) {
-		requireApprover(approver);
+		requireManagesDays(approver);
 		if (date == null) throw bad("Pick a day");
 		String t = text == null || text.isBlank() ? null : text.trim();
 		if (t == null) {
@@ -170,7 +172,7 @@ public class TimeOffService {
 
 	/** Black out a day (or change its reason). Requests already made for it are left alone. */
 	public BlackoutView blackOut(User approver, LocalDate date, String note) {
-		requireApprover(approver);
+		requireManagesDays(approver);
 		if (date == null) throw bad("Pick a day");
 		String reason = note == null || note.isBlank() ? null : note.trim();
 		if (reason != null && reason.length() > 200) reason = reason.substring(0, 200);
@@ -181,7 +183,7 @@ public class TimeOffService {
 	}
 
 	public void clearBlackout(User approver, LocalDate date) {
-		requireApprover(approver);
+		requireManagesDays(approver);
 		blackouts.findById(date).ifPresent(blackouts::delete);
 	}
 
@@ -207,32 +209,28 @@ public class TimeOffService {
 		requests.delete(r);
 		if (!wasApproved) return;
 
-		List<User> approverList = users.findAll().stream()
-			.filter(u -> !u.getUserId().equals(employee.getUserId()) && perms.has(u, Permission.APPROVE_TIME_OFF))
-			.toList();
-		push.notify(NotificationKind.TIME_OFF_REQUESTS, approverList.stream().map(User::getUserId).toList(), "Approved time off cancelled",
-			name(employee) + ": " + range(r), "/schedule");
-		mailer.send(approverList.stream().map(User::getEmail).toList(), "Approved time off cancelled: " + name(employee), String.join("\n",
+		tellManagers(r, employee, "Approved time off cancelled", name(employee) + ": " + range(r));
+		mailer.send(deciders(r).stream().map(User::getEmail).toList(), "Approved time off cancelled: " + name(employee), String.join("\n",
 			name(employee) + " cancelled their approved time off: " + range(r) + ".",
 			"Those days came off the schedule as RO.",
 			"",
 			mailer.link("/schedule")));
 	}
 
-	/** What an approver sees: everyone else's waiting requests, and approved time off still to come. */
+	/** What managers and up see: everyone else's waiting requests, and approved time off still to come. */
 	public TimeOffQueue queue(User approver) {
-		requireApprover(approver);
+		requireSees(approver);
 		LocalDate today = LocalDate.now(zone);
 		List<TimeOffView> waiting = requests.findByStatusOrderByStartDateAsc(Status.PENDING).stream()
 			.filter(r -> !r.getUserId().equals(approver.getUserId()))
-			.map(this::view).toList();
+			.map(r -> view(r, approver)).toList();
 		List<TimeOffView> approved = requests.findByStatusOrderByStartDateAsc(Status.APPROVED).stream()
 			.filter(r -> !r.getEndDate().isBefore(today) && !r.getUserId().equals(approver.getUserId()))
-			.map(this::view).toList();
+			.map(r -> view(r, approver)).toList();
 		LocalDateTime since = LocalDateTime.now(zone).minusDays(RECENT_DAYS);
 		List<TimeOffView> sentBack = requests.findByStatusOrderByStartDateAsc(Status.SENT_BACK).stream()
 			.filter(r -> r.getDecidedAt() != null && r.getDecidedAt().isAfter(since) && !r.getUserId().equals(approver.getUserId()))
-			.map(this::view).toList();
+			.map(r -> view(r, approver)).toList();
 		return new TimeOffQueue(waiting, approved, sentBack);
 	}
 
@@ -242,7 +240,7 @@ public class TimeOffService {
 		if (!r.getUserId().equals(employee.getUserId())) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Request not found");
 		if (r.getStatus() == Status.PENDING) throw bad("This request hasn't been answered yet");
 		if (r.getDismissedAt() == null) r.setDismissedAt(LocalDateTime.now(zone));
-		return view(requests.save(r));
+		return view(requests.save(r), employee);
 	}
 
 	/**
@@ -256,16 +254,32 @@ public class TimeOffService {
 		requests.delete(r);
 	}
 
+	/** One role's yes. Once nobody else's is needed, the request is approved and the employee is told. */
+	@Transactional
 	public TimeOffView approve(User approver, Long id, String message) {
-		requireApprover(approver);
-		TimeOffRequest r = find(id);
+		requireDecider(approver);
+		TimeOffRequest r = findToAnswer(id);
 		requireNotOwn(approver, r);
 		if (r.getStatus() != Status.PENDING) throw bad("This request has already been answered");
-		decide(r, Status.APPROVED, approver, clean(message));
+		if (!canApprove(approver, r)) throw bad("The " + approver.getRoles().label().toLowerCase() + " has already approved this");
+		if (r.approvedBy(approver.getRoles()) == null) {
+			r.approveAs(approver.getRoles(), approver.getUserId(), LocalDateTime.now(zone));
+		}
+		String employee = users.findById(r.getUserId()).map(TimeOffService::name).orElse("Former employee");
+		String note = clean(message) == null ? r.getResponseNote() : clean(message);
+		List<Role> left = stillNeeded(r);
+		if (!left.isEmpty()) {
+			r.setResponseNote(note);
+			TimeOffRequest saved = requests.save(r);
+			tellManagers(saved, approver, "Time off needs one more approval", name(approver) + " approved " + employee + ": " + range(saved)
+				+ ". Still needs the " + left.get(0).label().toLowerCase() + ".");
+			return view(saved, approver);
+		}
+		decide(r, Status.APPROVED, approver, note);
 		TimeOffRequest saved = requests.save(r);
-		tell(saved, "Time off approved: " + range(saved),
-			name(approver) + " approved your time off: " + range(saved) + ".");
-		return view(saved);
+		tell(saved, "Time off approved: " + range(saved), "Your time off is approved: " + range(saved) + ".");
+		tellManagers(saved, approver, "Time off approved", employee + ": " + range(saved));
+		return view(saved, approver);
 	}
 
 	/**
@@ -274,10 +288,10 @@ public class TimeOffService {
 	 */
 	@Transactional
 	public TimeOffView sendBack(User approver, Long id, String message) {
-		requireApprover(approver);
+		requireDecider(approver);
 		String note = clean(message);
 		if (note == null) throw bad("Add a message for them");
-		TimeOffRequest r = find(id);
+		TimeOffRequest r = findToAnswer(id);
 		requireNotOwn(approver, r);
 		if (r.getStatus() == Status.SENT_BACK) throw bad("This request was already sent back");
 		if (r.getStatus() == Status.APPROVED) removeApprovedDays(r);
@@ -285,7 +299,9 @@ public class TimeOffService {
 		TimeOffRequest saved = requests.save(r);
 		tell(saved, "Time off sent back: " + range(saved),
 			name(approver) + " sent back your time off request for " + range(saved) + ".");
-		return view(saved);
+		tellManagers(saved, approver, "Time off sent back", name(approver) + " sent back "
+			+ users.findById(saved.getUserId()).map(TimeOffService::name).orElse("a former employee") + "'s request: " + range(saved));
+		return view(saved, approver);
 	}
 
 	private void removeApprovedDays(TimeOffRequest r) {
@@ -310,8 +326,54 @@ public class TimeOffService {
 			mailer.link("/time-off"))));
 	}
 
-	private void requireApprover(User user) {
-		perms.require(user, Permission.APPROVE_TIME_OFF, "You don't have permission to approve time off");
+	/** Tell managers and up, except the person asking and whoever just did it. */
+	private void tellManagers(TimeOffRequest r, User actor, String title, String body) {
+		push.notify(NotificationKind.TIME_OFF_REQUESTS, users.findAll().stream()
+			.filter(u -> u.isActive() && u.isAdmin() && !u.getUserId().equals(r.getUserId()) && !u.getUserId().equals(actor.getUserId()))
+			.map(User::getUserId).toList(), title, body, "/time-off");
+	}
+
+	/** The owners and general managers who can answer this request: working here now, and not the person asking. */
+	private List<User> deciders(TimeOffRequest r) {
+		return users.findAll().stream()
+			.filter(u -> u.isActive() && u.getInactiveSince() == null && DECIDERS.contains(u.getRoles()) && !u.getUserId().equals(r.getUserId()))
+			.toList();
+	}
+
+	/** Roles that haven't said yes yet. One with nobody to answer (say, the only general manager is asking) is skipped. */
+	private List<Role> stillNeeded(TimeOffRequest r) {
+		Set<Role> there = deciders(r).stream().map(User::getRoles).collect(java.util.stream.Collectors.toSet());
+		return DECIDERS.stream().filter(role -> r.approvedBy(role) == null && there.contains(role)).toList();
+	}
+
+	/** Their role hasn't said yes, or nobody else is left to (the other role's only person left), so they can finish it. */
+	private boolean canApprove(User viewer, TimeOffRequest r) {
+		return r.getStatus() == Status.PENDING && DECIDERS.contains(viewer.getRoles()) && !r.getUserId().equals(viewer.getUserId())
+			&& (r.approvedBy(viewer.getRoles()) == null || stillNeeded(r).isEmpty());
+	}
+
+	private List<TimeOffApproval> approvals(TimeOffRequest r) {
+		List<Role> needed = r.getStatus() == Status.PENDING ? stillNeeded(r) : List.of();
+		return DECIDERS.stream().filter(role -> r.approvedBy(role) != null || needed.contains(role))
+			.map(role -> new TimeOffApproval(role.name(), role.label(),
+				r.approvedBy(role) == null ? null : users.findById(r.approvedBy(role)).map(TimeOffService::name).orElse("Former employee"),
+				r.approvedAt(role)))
+			.toList();
+	}
+
+	private static void requireDecider(User user) {
+		if (!DECIDERS.contains(user.getRoles())) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only owners and general managers can answer time off requests");
+		}
+	}
+
+	/** Managers and up, plus any role the owner lets manage days on the calendar. */
+	private void requireSees(User user) {
+		if (!user.isAdmin()) perms.require(user, Permission.APPROVE_TIME_OFF, "You don't have permission to see time off requests");
+	}
+
+	private void requireManagesDays(User user) {
+		perms.require(user, Permission.APPROVE_TIME_OFF, "You don't have permission to change days on the calendar");
 	}
 
 	private static void requireNotOwn(User approver, TimeOffRequest r) {
@@ -320,16 +382,22 @@ public class TimeOffService {
 		}
 	}
 
+	private TimeOffRequest findToAnswer(Long id) {
+		return requests.findToAnswer(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Request not found"));
+	}
+
 	private TimeOffRequest find(Long id) {
 		return requests.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Request not found"));
 	}
 
-	private TimeOffView view(TimeOffRequest r) {
+	private TimeOffView view(TimeOffRequest r, User viewer) {
 		User u = users.findById(r.getUserId()).orElse(null);
 		return new TimeOffView(r.getId(), r.getUserId(), u == null ? "Former employee" : name(u), r.getStartDate(), r.getEndDate(),
 			r.getNote(), r.getStatus().name(), r.getResponseNote(),
 			r.getDecidedBy() == null ? null : users.findById(r.getDecidedBy()).map(TimeOffService::name).orElse(null),
-			r.getDecidedAt(), r.getCreatedAt(), r.getDismissedAt() != null);
+			r.getDecidedAt(), r.getCreatedAt(), r.getDismissedAt() != null,
+			approvals(r), canApprove(viewer, r),
+			r.getStatus() != Status.SENT_BACK && DECIDERS.contains(viewer.getRoles()) && !r.getUserId().equals(viewer.getUserId()));
 	}
 
 	private static String range(TimeOffRequest r) {

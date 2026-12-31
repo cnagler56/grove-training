@@ -272,7 +272,16 @@ public final class Dtos {
 		LocalDateTime decidedAt,
 		LocalDateTime createdAt,
 		/** The employee cleared the answer from their Home page. */
-		boolean dismissed) {}
+		boolean dismissed,
+		/** Each role whose yes it needs, owner first, and who gave it. Empty for ones answered before both were needed. */
+		List<TimeOffApproval> approvals,
+		/** This viewer's yes is still needed. */
+		boolean canApprove,
+		/** This viewer can send it back, or undo it once approved. */
+		boolean canSendBack) {}
+
+	/** One role's yes to a time off request; name and at are null until they give it. */
+	public record TimeOffApproval(String role, String roleLabel, String name, LocalDateTime at) {}
 
 	/** A day no one can ask for off, with the reason staff see. */
 	public record BlackoutView(LocalDate date, String note) {}
@@ -324,8 +333,7 @@ public final class Dtos {
 	public record TimeOffCalendar(LocalDate from, LocalDate to, List<BlackoutView> blackouts, List<TimeOffView> timeOff,
 		List<DayNote> notes) {}
 
-	/** What an approver sees: requests waiting on them, and approved time off still to come. */
-	/** What approvers see: waiting requests, approved time off still to come, and the last 30 days' sent-back ones. */
+	/** What managers and up see: waiting requests, approved time off still to come, and the last 30 days' sent-back ones. */
 	public record TimeOffQueue(List<TimeOffView> waiting, List<TimeOffView> approved, List<TimeOffView> sentBack) {}
 
 	/** What an employee sends to ask for paid time off. */

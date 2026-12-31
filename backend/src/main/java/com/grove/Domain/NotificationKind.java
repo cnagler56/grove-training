@@ -7,7 +7,7 @@ package com.grove.Domain;
  */
 public enum NotificationKind {
 	TIME_OFF_REQUESTS("Time off requests",
-		"Someone asks for time off, or cancels time off that was approved."),
+		"Someone asks for time off, it's approved or sent back, or approved time off is cancelled."),
 	PTO_REQUESTS("Paid time off requests",
 		"Someone asks for paid time off, or cancels paid time off that was approved."),
 	MY_REQUESTS("Answers to your requests",

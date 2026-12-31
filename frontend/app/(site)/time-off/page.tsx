@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { api, type BlackoutDay, type TimeOffQueue, type TimeOffRequest } from '@/src/lib/api';
-import { onSchedule } from '@/src/lib/roles';
+import { answersTimeOff, canManageSite, onSchedule } from '@/src/lib/roles';
 import { longDayLabel, timeOffRange } from '@/src/lib/schedule';
 import { useUser } from '@/src/lib/UserContext';
 import { useDialogs } from '@/src/components/Dialogs';
+import TimeOffApprovals from '@/src/components/TimeOffApprovals';
 import DateField from '@/src/components/DateField';
 
 const STATUS: Record<TimeOffRequest['status'], [string, string]> = {
@@ -17,14 +18,15 @@ const STATUS: Record<TimeOffRequest['status'], [string, string]> = {
 const today = () => new Date().toLocaleDateString('en-CA');
 
 /**
- * Employees ask for days off and see what happened to their requests. People
- * whose role can approve time off (owner's Settings) answer requests here too.
+ * Employees ask for days off and see what happened to their requests. An owner and a
+ * general manager both approve each one here; managers can see them and who has approved.
  */
 export default function TimeOffPage() {
   const { user, perms } = useUser();
   const dialogs = useDialogs();
   const asks = onSchedule(user?.roles);
-  const approves = perms.approveTimeOff;
+  const answers = answersTimeOff(user?.roles);
+  const sees = canManageSite(user?.roles) || perms.approveTimeOff;
   const isOwner = user?.roles === 'OWNER';
 
   const [mine, setMine] = useState<TimeOffRequest[] | null>(null);
@@ -49,17 +51,17 @@ export default function TimeOffPage() {
 
   const load = useCallback(() => {
     if (asks) api.myTimeOff().then(setMine).catch((e) => setError(e.message));
-    if (approves) api.timeOffQueue().then(setQueue).catch((e) => setError(e.message));
-  }, [asks, approves]);
+    if (sees) api.timeOffQueue().then(setQueue).catch((e) => setError(e.message));
+  }, [asks, sees]);
   useEffect(load, [load]);
 
-  async function run(action: () => Promise<unknown>, done: string) {
+  async function run<T>(action: () => Promise<T>, done: string | ((result: T) => string)) {
     setError(null);
     setNotice(null);
     setBusy(true);
     try {
-      await action();
-      setNotice(done);
+      const result = await action();
+      setNotice(typeof done === 'string' ? done : done(result));
       load();
       return true;
     } catch (e) {
@@ -124,16 +126,16 @@ export default function TimeOffPage() {
       <div>
         <h1 className="text-3xl font-extrabold tracking-tight">Time off</h1>
         <p className="mt-1 text-sm opacity-70">
-          {asks ? 'Ask for days off. Once approved, they show as RO on the schedule automatically.' : 'Answer your team\'s requests. Approved days show as RO on the schedule automatically.'}
+          {asks ? 'Ask for days off.' : 'Answer your team\'s requests.'} An owner and a general manager both have to approve. Then the days show as RO on the schedule automatically.
         </p>
       </div>
 
       {error && <p className="text-sm text-[var(--danger)]">{error}</p>}
       {notice && <p className="text-sm font-semibold text-[var(--success)]">{notice}</p>}
 
-      {approves && (
+      {sees && (
         <section className="card p-5">
-          <h2 className="text-lg font-extrabold">Waiting for your answer</h2>
+          <h2 className="text-lg font-extrabold">Waiting for approval</h2>
           {!queue ? (
             <p className="mt-2 text-sm opacity-60">Loading…</p>
           ) : queue.waiting.length === 0 ? (
@@ -145,12 +147,15 @@ export default function TimeOffPage() {
                   <div className="min-w-0">
                     <div><b>{r.name}</b> · {timeOffRange(r.startDate, r.endDate)}</div>
                     {r.note && <div className="mt-0.5 whitespace-pre-line opacity-80">{r.note}</div>}
+                    <TimeOffApprovals r={r} />
                     {r.createdAt && <div className="mt-0.5 text-xs opacity-60">Asked {longDayLabel(r.createdAt.slice(0, 10))}</div>}
                   </div>
                   <div className="flex shrink-0 gap-2">
-                    <button className="btn" disabled={busy}
-                      onClick={() => void run(() => api.approveTimeOff(r.id), `Approved ${r.name}'s time off.`)}>Approve</button>
-                    <button className="btn-ghost" disabled={busy} onClick={() => void sendBack(r, false)}>Send back</button>
+                    {r.canApprove && (
+                      <button className="btn" disabled={busy}
+                        onClick={() => void run(() => api.approveTimeOff(r.id), (saved) => approvedNotice(saved))}>Approve</button>
+                    )}
+                    {r.canSendBack && <button className="btn-ghost" disabled={busy} onClick={() => void sendBack(r, false)}>Send back</button>}
                     {isOwner && <DeleteButton busy={busy} onClick={() => void remove(r)} />}
                   </div>
                 </li>
@@ -210,6 +215,7 @@ export default function TimeOffPage() {
                   <div className="min-w-0">
                     <div className="font-bold">{timeOffRange(r.startDate, r.endDate)}</div>
                     {r.note && <div className="mt-0.5 whitespace-pre-line opacity-70">{r.note}</div>}
+                    {r.status !== 'SENT_BACK' && <TimeOffApprovals r={r} />}
                     {r.responseNote && (
                       <div className="mt-1 whitespace-pre-line rounded-lg bg-[var(--surface-2)] px-3 py-2">
                         <b>{r.decidedByName ?? 'Your manager'}:</b> {r.responseNote}
@@ -234,15 +240,15 @@ export default function TimeOffPage() {
         </section>
       )}
 
-      {approves && queue && queue.approved.length > 0 && (
+      {sees && queue && queue.approved.length > 0 && (
         <section className="card p-5">
           <h2 className="text-lg font-extrabold">Approved, coming up</h2>
           <ul className="mt-2 divide-y divide-[var(--border)]">
             {queue.approved.map((r) => (
               <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-2 text-sm">
-                <span><b>{r.name}</b> · {timeOffRange(r.startDate, r.endDate)}</span>
+                <div className="min-w-0"><b>{r.name}</b> · {timeOffRange(r.startDate, r.endDate)}<TimeOffApprovals r={r} /></div>
                 <div className="flex shrink-0 items-center gap-2">
-                  <button className="btn-ghost" disabled={busy} onClick={() => void sendBack(r, true)}>Undo</button>
+                  {answers && r.canSendBack && <button className="btn-ghost" disabled={busy} onClick={() => void sendBack(r, true)}>Undo</button>}
                   {isOwner && <DeleteButton busy={busy} onClick={() => void remove(r)} />}
                 </div>
               </li>
@@ -251,7 +257,7 @@ export default function TimeOffPage() {
         </section>
       )}
 
-      {approves && queue && queue.sentBack.length > 0 && (
+      {sees && queue && queue.sentBack.length > 0 && (
         <section className="card p-5">
           <h2 className="text-lg font-extrabold">Sent back lately</h2>
           <p className="mt-1 text-sm opacity-70">The last 30 days.</p>
@@ -260,6 +266,7 @@ export default function TimeOffPage() {
               <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-2 text-sm">
                 <div className="min-w-0">
                   <div><b>{r.name}</b> · {timeOffRange(r.startDate, r.endDate)}</div>
+                  <TimeOffApprovals r={r} />
                   {r.responseNote && <div className="mt-0.5 whitespace-pre-line opacity-70">{r.responseNote}</div>}
                 </div>
                 {isOwner && <DeleteButton busy={busy} onClick={() => void remove(r)} />}
@@ -271,6 +278,11 @@ export default function TimeOffPage() {
     </div>
   );
 }
+
+/** After an approval: done, or whose is still needed. */
+const approvedNotice = (r: TimeOffRequest) => (r.status === 'APPROVED'
+  ? `${r.name}'s time off is approved.`
+  : `Your approval is saved. ${r.name}'s time off still needs the ${r.approvals.find((a) => !a.name)?.roleLabel.toLowerCase() ?? 'other approval'}.`);
 
 /** Owners only: delete a request outright. */
 function DeleteButton({ busy, onClick }: { busy: boolean; onClick: () => void }) {

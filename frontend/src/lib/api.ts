@@ -226,6 +226,7 @@ export interface MyPermissions {
   viewSchedule: boolean;
   editSchedule: boolean;
   approveSchedule: boolean;
+  /** Black out days, mark the salon closed, and write notes on the calendar (not answering requests). */
   approveTimeOff: boolean;
   postUpdates: boolean;
   /** The Payroll notes tab: add deductions, additions, and comments. */
@@ -356,6 +357,12 @@ export interface TimeOffRequest {
   createdAt: string | null;
   /** The employee cleared the answer from their Home page (it stays in their history). */
   dismissed: boolean;
+  /** Each role whose yes it needs, owner first; name is null until they give it. Empty for older answers. */
+  approvals: { role: UserRole; roleLabel: string; name: string | null; at: string | null }[];
+  /** Your yes is still needed. */
+  canApprove: boolean;
+  /** You can send it back, or undo it once approved. */
+  canSendBack: boolean;
 }
 
 /** One day's business. total is null until the day is saved. */

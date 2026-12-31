@@ -112,7 +112,7 @@ public class ClosedDayService {
 	 * it open that year only. For the people who approve time off, who use the calendar.
 	 */
 	public ClosedDayView set(User actor, LocalDate date, ClosedDayInput input) {
-		perms.require(actor, Permission.APPROVE_TIME_OFF, "Only people who approve time off can mark the salon closed");
+		perms.require(actor, Permission.APPROVE_TIME_OFF, "You don't have permission to mark the salon closed");
 		if (date == null || input == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Pick a day");
 		String note = input.note() == null || input.note().isBlank() ? null : input.note().trim();
 		if (note != null && note.length() > MAX_NOTE) note = note.substring(0, MAX_NOTE);

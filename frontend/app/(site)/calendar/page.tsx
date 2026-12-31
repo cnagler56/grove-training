@@ -6,6 +6,7 @@ import { addDays, longDayLabel, timeOffRange, todayIso, weekday } from '@/src/li
 import { marketingLanes, marketingRange, stripClass } from '@/src/lib/marketing';
 import { canManageSite } from '@/src/lib/roles';
 import { useUser } from '@/src/lib/UserContext';
+import TimeOffApprovals from '@/src/components/TimeOffApprovals';
 import MarketingPanel from '@/src/components/MarketingPanel';
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October',
@@ -43,15 +44,16 @@ function gridStart(month: string) {
 }
 
 /**
- * A month at a time: everyone's time off, for the people who approve it (click a day to
- * write a note on it, or to black it out so no one can ask for it off); ads as colored
+ * A month at a time: everyone's time off, for managers and up (people the owner's Settings
+ * allow click a day to write a note, or to black it out so no one can ask for it off); ads as colored
  * strips from the day they go out until their offers expire, for whoever the owner's
  * Settings let see marketing; and birthdays and work anniversaries, for managers and up.
  * The filter shows one of those at a time. Days the salon is closed always show.
  */
 export default function CalendarPage() {
   const { user, perms } = useUser();
-  const canTimeOff = perms.approveTimeOff;
+  const managesDays = perms.approveTimeOff;
+  const canTimeOff = managesDays || canManageSite(user?.roles);
   const canCelebrations = canManageSite(user?.roles);
   const [view, setView] = useState<View>('ALL');
   const views: { key: View; label: string }[] = [
@@ -111,7 +113,9 @@ export default function CalendarPage() {
           <h1 className="text-2xl font-extrabold tracking-tight">Calendar</h1>
           <p className="mt-1 text-sm opacity-70">
             {seesTimeOff
-              ? 'Click a day to add a note, mark the salon closed, or black it out so no one can ask for it off.'
+              ? managesDays
+                ? 'Click a day to add a note, mark the salon closed, or black it out so no one can ask for it off.'
+                : 'Click a day to see who is off and who approved it.'
               : seesMarketing
                 ? 'Each ad runs from the day it goes out until its offers expire. Point at one to see its offers, or click a day.'
                 : 'From birthdays and hire dates on the Employee info page.'}
@@ -247,6 +251,7 @@ export default function CalendarPage() {
           key={selected}
           date={selected}
           seesTimeOff={seesTimeOff}
+          managesDays={managesDays}
           marketing={seesMarketing ? marketingOn(selected) : null}
           celebrations={seesCelebrations ? celebrationsOn(selected) : null}
           canManageMarketing={perms.manageMarketing}
@@ -264,10 +269,12 @@ export default function CalendarPage() {
 }
 
 /** The panel for one day: its birthdays and ads, who's off, its note, and its blackout. */
-function DayPanel({ date, seesTimeOff, marketing, celebrations, canManageMarketing, closedMark, blackedOut, blackoutNote, note, off, onClose, onSaved }: {
+function DayPanel({ date, seesTimeOff, managesDays, marketing, celebrations, canManageMarketing, closedMark, blackedOut, blackoutNote, note, off, onClose, onSaved }: {
   date: string;
-  /** Approvers: the time off, note, closed and blackout sections. */
+  /** The time off section. */
   seesTimeOff: boolean;
+  /** With time off showing: the note, closed and blackout sections. */
+  managesDays: boolean;
   /** Ads running this day; null = this person doesn't see marketing. */
   marketing: MarketingItem[] | null;
   /** Birthdays and anniversaries this day; null = not shown. */
@@ -297,12 +304,12 @@ function DayPanel({ date, seesTimeOff, marketing, celebrations, canManageMarketi
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  async function act(action: () => Promise<unknown>, message: string) {
+  async function act<T>(action: () => Promise<T>, message: string | ((result: T) => string)) {
     setBusy(true);
     setError(null);
     try {
-      await action();
-      onSaved(message);
+      const result = await action();
+      onSaved(typeof message === 'string' ? message : message(result));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong');
       setBusy(false);
@@ -348,7 +355,8 @@ function DayPanel({ date, seesTimeOff, marketing, celebrations, canManageMarketi
                   <b>{r.name}</b> · {timeOffRange(r.startDate, r.endDate)}
                   {r.status === 'PENDING' && <span className="font-semibold text-[var(--warn)]"> (waiting for an answer)</span>}
                   {r.note && <div className="text-xs opacity-70">{r.note}</div>}
-                  {r.status === 'PENDING' && (
+                  <TimeOffApprovals r={r} />
+                  {r.status === 'PENDING' && (r.canApprove || r.canSendBack) && (
                     sendingBack === r.id ? (
                       <div className="mt-1.5 space-y-1.5">
                         <textarea className="input min-h-16" maxLength={500} autoFocus value={message}
@@ -364,11 +372,14 @@ function DayPanel({ date, seesTimeOff, marketing, celebrations, canManageMarketi
                       </div>
                     ) : (
                       <div className="mt-1.5 flex gap-2">
-                        <button className="btn px-3 py-1 text-xs" disabled={busy}
-                          onClick={() => void act(() => api.approveTimeOff(r.id),
-                            `Approved ${r.name}'s time off. Those days are now RO on the schedule.`)}>
-                          Approve
-                        </button>
+                        {r.canApprove && (
+                          <button className="btn px-3 py-1 text-xs" disabled={busy}
+                            onClick={() => void act(() => api.approveTimeOff(r.id), (saved) => (saved.status === 'APPROVED'
+                              ? `${r.name}'s time off is approved. Those days are now RO on the schedule.`
+                              : `Your approval is saved. ${r.name}'s time off needs one more.`))}>
+                            Approve
+                          </button>
+                        )}
                         <button className="btn-ghost px-3 py-1 text-xs" disabled={busy}
                           onClick={() => { setSendingBack(r.id); setMessage(''); }}>Send back</button>
                       </div>
@@ -380,6 +391,7 @@ function DayPanel({ date, seesTimeOff, marketing, celebrations, canManageMarketi
           )}
         </section>
 
+        {managesDays && (<>
         <section className="space-y-2">
           <h3 className="text-xs font-bold uppercase tracking-wide opacity-60">Note</h3>
           <textarea className="input min-h-20" maxLength={500} value={noteText} placeholder="Staff meeting 9am, inventory, etc."
@@ -459,6 +471,7 @@ function DayPanel({ date, seesTimeOff, marketing, celebrations, canManageMarketi
             </>
           )}
         </section>
+        </>)}
         </>)}
 
         {error && <p className="text-sm text-[var(--danger)]">{error}</p>}

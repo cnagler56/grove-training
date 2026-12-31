@@ -56,6 +56,20 @@ public class TimeOffRequest {
 	@Column(name = "decided_at")
 	private LocalDateTime decidedAt;
 
+	/** The owner's yes. A request is approved once both an owner and a general manager have said yes. */
+	@Column(name = "owner_approved_by")
+	private Long ownerApprovedBy;
+
+	@Column(name = "owner_approved_at")
+	private LocalDateTime ownerApprovedAt;
+
+	/** The general manager's yes. */
+	@Column(name = "gm_approved_by")
+	private Long gmApprovedBy;
+
+	@Column(name = "gm_approved_at")
+	private LocalDateTime gmApprovedAt;
+
 	@Column(name = "created_at")
 	private LocalDateTime createdAt;
 
@@ -88,6 +102,19 @@ public class TimeOffRequest {
 
 	public LocalDateTime getDecidedAt() { return decidedAt; }
 	public void setDecidedAt(LocalDateTime decidedAt) { this.decidedAt = decidedAt; }
+
+	/** Who said yes for this role (OWNER or GENERAL_MANAGER), or null. */
+	public Long approvedBy(Role role) { return role == Role.OWNER ? ownerApprovedBy : gmApprovedBy; }
+	public LocalDateTime approvedAt(Role role) { return role == Role.OWNER ? ownerApprovedAt : gmApprovedAt; }
+	public void approveAs(Role role, Long userId, LocalDateTime at) {
+		if (role == Role.OWNER) {
+			ownerApprovedBy = userId;
+			ownerApprovedAt = at;
+		} else {
+			gmApprovedBy = userId;
+			gmApprovedAt = at;
+		}
+	}
 
 	public LocalDateTime getCreatedAt() { return createdAt; }
 	public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }

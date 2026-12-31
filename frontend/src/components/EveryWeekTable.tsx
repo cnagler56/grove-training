@@ -55,8 +55,8 @@ export default function EveryWeekTable({ weeks, picked, onPick }: {
           <th className="px-2 py-2 text-right font-semibold">Per guest</th>
           <th className="px-2 py-2 text-right font-semibold">PPH</th>
           {showPay && <th className="px-2 py-2 text-right font-semibold">Rate</th>}
-          {showTips && <th className="px-2 py-2 text-right font-semibold">Tips</th>}
-          {showTips && <th className="px-2 py-2 text-right font-semibold">Tips/hr</th>}
+          {showTips && <th className="px-2 py-2 text-right font-semibold">Card tips</th>}
+          {showTips && <th className="px-2 py-2 text-right font-semibold">Card tips/hr</th>}
           {showPay && showTips && <th className="px-2 py-2 text-right font-semibold">Total/hr</th>}
           <th className="px-4 py-2 text-right font-semibold">Hours</th>
         </tr>
