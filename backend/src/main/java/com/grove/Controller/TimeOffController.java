@@ -92,6 +92,13 @@ public class TimeOffController {
 		return timeOff.setNote(sessions.requireUser(token), date, body == null ? null : body.note());
 	}
 
+	/** Answer a request that was sent back to you, with new dates, a reply, or both. */
+	@PutMapping("/{id}/send-again")
+	public TimeOffView sendAgain(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token,
+			@PathVariable Long id, @RequestBody com.grove.Domain.Dtos.TimeOffResend body) {
+		return timeOff.sendAgain(sessions.requireUser(token), id, body);
+	}
+
 	/** Clear an answered request from your Home page. */
 	@PutMapping("/{id}/dismiss")
 	public TimeOffView dismiss(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token,

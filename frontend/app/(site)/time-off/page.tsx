@@ -8,6 +8,7 @@ import { useUser } from '@/src/lib/UserContext';
 import { useDialogs } from '@/src/components/Dialogs';
 import TimeOffApprovals from '@/src/components/TimeOffApprovals';
 import TimeOffNotes from '@/src/components/TimeOffNotes';
+import TimeOffResend from '@/src/components/TimeOffResend';
 import DateField from '@/src/components/DateField';
 
 const STATUS: Record<TimeOffRequest['status'], [string, string]> = {
@@ -35,6 +36,8 @@ export default function TimeOffPage() {
   const [start, setStart] = useState<string | null>(null);
   const [end, setEnd] = useState<string | null>(null);
   const [note, setNote] = useState('');
+  // The sent-back request being changed or replied to.
+  const [answering, setAnswering] = useState<number | null>(null);
   // Bumped after sending, to clear the typed dates.
   const [formKey, setFormKey] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -89,16 +92,25 @@ export default function TimeOffPage() {
     }
   }
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!start) return;
-    const last = end ?? start;
-    // Asked for again, in case a day was blocked while this page was open.
+  /** Says so if any of these days is blocked, checking again in case one was blocked while this page was open. */
+  async function nowBlocked(first: string, last: string) {
     setBusy(true);
     const latest = await api.timeOffBlackouts().catch(() => blackouts);
     setBusy(false);
     setBlackouts(latest);
-    if (sayBlocked(blockedBetween(latest, start, last))) return;
+    return sayBlocked(blockedBetween(latest, first, last));
+  }
+
+  async function sendAgain(r: TimeOffRequest, first: string, last: string, reply: string | null) {
+    if (await nowBlocked(first, last)) return false;
+    return run(() => api.sendTimeOffAgain(r.id, { startDate: first, endDate: last, reply }), 'Sent again. You\'ll see the answer here.');
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!start) return;
+    const last = end ?? start;
+    if (await nowBlocked(start, last)) return;
     const sent = await run(() => api.requestTimeOff({ startDate: start, endDate: last, note: note.trim() || null }),
       'Sent. You\'ll see the answer here.');
     if (sent) {
@@ -170,6 +182,7 @@ export default function TimeOffPage() {
                   <div className="min-w-0">
                     <div><b>{r.name}</b> · {timeOffRange(r.startDate, r.endDate)}</div>
                     {r.note && <div className="mt-0.5 whitespace-pre-line opacity-80">{r.note}</div>}
+                    <SentAgain r={r} name={r.name} />
                     <TimeOffApprovals r={r} />
                     {r.createdAt && <div className="mt-0.5 text-xs opacity-60">Asked {longDayLabel(r.createdAt.slice(0, 10))}</div>}
                   </div>
@@ -239,6 +252,7 @@ export default function TimeOffPage() {
                   <div className="min-w-0">
                     <div className="font-bold">{timeOffRange(r.startDate, r.endDate)}</div>
                     {r.note && <div className="mt-0.5 whitespace-pre-line opacity-70">{r.note}</div>}
+                    <SentAgain r={r} name="You" />
                     {r.status !== 'SENT_BACK' && <TimeOffApprovals r={r} />}
                     {r.responseNote && (
                       <div className="mt-1 whitespace-pre-line rounded-lg bg-[var(--surface-2)] px-3 py-2">
@@ -256,7 +270,14 @@ export default function TimeOffPage() {
                       <button className="text-sm font-semibold text-[var(--danger)] hover:underline" disabled={busy}
                         onClick={() => void cancelApproved(r)}>Cancel</button>
                     )}
+                    {r.status === 'SENT_BACK' && answering !== r.id && (
+                      <button className="btn-ghost" disabled={busy} onClick={() => setAnswering(r.id)}>Change or reply</button>
+                    )}
                   </div>
+                  {r.status === 'SENT_BACK' && answering === r.id && (
+                    <TimeOffResend r={r} busy={busy} onClose={() => setAnswering(null)}
+                      onSend={(first, last, reply) => sendAgain(r, first, last, reply)} />
+                  )}
                 </li>
               ))}
             </ul>
@@ -313,6 +334,20 @@ const blockedBetween = (blackouts: BlackoutDay[], first: string | null, last: st
 const approvedNotice = (r: TimeOffRequest) => (r.status === 'APPROVED'
   ? `${r.name}'s time off is approved.`
   : `Your approval is saved. ${r.name}'s time off still needs the ${r.approvals.find((a) => !a.name)?.roleLabel.toLowerCase() ?? 'other approval'}.`);
+
+/** On a request that was sent back and sent again: the message, the reply, and the old dates. */
+function SentAgain({ r, name }: { r: TimeOffRequest; name: string }) {
+  if (!r.again) return null;
+  return (
+    <div className="mt-1 whitespace-pre-line rounded-lg bg-[var(--surface-2)] px-3 py-2">
+      <div><b>{r.again.sentBackByName ?? 'Sent back'}:</b> {r.again.sentBackNote}</div>
+      {r.again.reply && <div><b>{name}:</b> {r.again.reply}</div>}
+      {r.again.previousStart && r.again.previousEnd && (
+        <div className="text-xs opacity-70">Dates changed from {timeOffRange(r.again.previousStart, r.again.previousEnd)}</div>
+      )}
+    </div>
+  );
+}
 
 /** Owners only: delete a request outright. */
 function DeleteButton({ busy, onClick }: { busy: boolean; onClick: () => void }) {

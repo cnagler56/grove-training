@@ -70,6 +70,23 @@ public class TimeOffRequest {
 	@Column(name = "gm_approved_at")
 	private LocalDateTime gmApprovedAt;
 
+	// Set when the employee sends a returned request again: what it was sent back with, who by,
+	// their reply, and the dates it had if they changed them.
+	@Column(name = "sent_back_note", length = 500)
+	private String sentBackNote;
+
+	@Column(name = "sent_back_by")
+	private Long sentBackBy;
+
+	@Column(length = 500)
+	private String reply;
+
+	@Column(name = "previous_start")
+	private LocalDate previousStart;
+
+	@Column(name = "previous_end")
+	private LocalDate previousEnd;
+
 	@Column(name = "created_at")
 	private LocalDateTime createdAt;
 
@@ -78,6 +95,33 @@ public class TimeOffRequest {
 	private LocalDateTime dismissedAt;
 
 	public Long getId() { return id; }
+
+	public String getSentBackNote() { return sentBackNote; }
+	public Long getSentBackBy() { return sentBackBy; }
+	public String getReply() { return reply; }
+	public LocalDate getPreviousStart() { return previousStart; }
+	public LocalDate getPreviousEnd() { return previousEnd; }
+
+	/** A returned request goes back to waiting, needing every approval again. */
+	public void sendAgain(LocalDate start, LocalDate end, String newReply) {
+		boolean moved = !start.equals(startDate) || !end.equals(endDate);
+		previousStart = moved ? startDate : null;
+		previousEnd = moved ? endDate : null;
+		startDate = start;
+		endDate = end;
+		reply = newReply;
+		sentBackNote = responseNote;
+		sentBackBy = decidedBy;
+		responseNote = null;
+		decidedBy = null;
+		decidedAt = null;
+		dismissedAt = null;
+		ownerApprovedBy = null;
+		ownerApprovedAt = null;
+		gmApprovedBy = null;
+		gmApprovedAt = null;
+		status = Status.PENDING;
+	}
 
 	public Long getUserId() { return userId; }
 	public void setUserId(Long userId) { this.userId = userId; }

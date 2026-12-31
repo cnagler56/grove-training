@@ -259,6 +259,9 @@ public final class Dtos {
 	/** What an employee sends to ask for days off. {@code endDate} is the last day off. */
 	public record TimeOffInput(LocalDate startDate, LocalDate endDate, String note) {}
 
+	/** The employee's answer to a request that was sent back: the dates they want now, and a reply. */
+	public record TimeOffResend(LocalDate startDate, LocalDate endDate, String reply) {}
+
 	/** An approver's answer. Required when sending a request back. */
 	public record TimeOffDecision(String message) {}
 
@@ -286,7 +289,12 @@ public final class Dtos {
 		/** This viewer can read and add internal notes: owners and general managers, never on their own request. */
 		boolean canNote,
 		/** Internal notes, oldest first. Always empty for anyone who can't read them. */
-		List<TimeOffNoteView> internalNotes) {}
+		List<TimeOffNoteView> internalNotes,
+		/** Set while it's waiting again after being sent back. */
+		TimeOffAgain again) {}
+
+	/** What a request was sent back with, the employee's reply, and its old dates (null if they didn't change). */
+	public record TimeOffAgain(String sentBackNote, String sentBackByName, String reply, LocalDate previousStart, LocalDate previousEnd) {}
 
 	/** One internal note on a time off request. {@code mine}: the viewer wrote it, so they can delete it. */
 	public record TimeOffNoteView(Long id, String author, String text, LocalDateTime at, boolean mine) {}

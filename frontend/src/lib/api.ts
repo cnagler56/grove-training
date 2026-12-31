@@ -393,6 +393,8 @@ export interface TimeOffRequest {
   canNote: boolean;
   /** Internal notes, oldest first. Empty for anyone who can't read them. */
   internalNotes: { id: number; author: string; text: string; at: string; mine: boolean }[];
+  /** Set while it's waiting again after being sent back. The previous dates are null if they didn't change. */
+  again: { sentBackNote: string; sentBackByName: string | null; reply: string | null; previousStart: string | null; previousEnd: string | null } | null;
 }
 
 /** One day's business. total is null until the day is saved. */
@@ -1861,6 +1863,8 @@ export const api = {
   requestTimeOff: (r: { startDate: string; endDate: string; note: string | null }) =>
     send<TimeOffRequest>('/api/time-off', 'POST', r),
   cancelTimeOff: (id: number) => send<void>(`/api/time-off/${id}`, 'DELETE'),
+  sendTimeOffAgain: (id: number, r: { startDate: string; endDate: string; reply: string | null }) =>
+    send<TimeOffRequest>(`/api/time-off/${id}/send-again`, 'PUT', r),
   dismissTimeOff: (id: number) => send<TimeOffRequest>(`/api/time-off/${id}/dismiss`, 'PUT'),
   /** Owners only: remove a request completely and quietly (e.g. a test). */
   removeTimeOff: (id: number) => send<void>(`/api/time-off/${id}/remove`, 'DELETE'),

@@ -385,6 +385,57 @@ class TimeOffTests {
 	}
 
 	@Test
+	void aSentBackRequestCanBeAnsweredWithNewDatesOrAReply() throws Exception {
+		Cookie gm = signUp("gm@grove.test", "Gia", "Ray");
+		setRole("gm@grove.test", Role.GENERAL_MANAGER);
+		long id = request(ava, week, week, "Trip");
+		again(ava, id, week.plusDays(1), week.plusDays(1), null).andExpect(status().isBadRequest());
+		mvc.perform(put("/api/time-off/" + id + "/approve").cookie(gm)).andExpect(status().isOk());
+		sendBack(owner, id, "Can you do Sunday?");
+
+		// Only theirs, with something new, on days that are open.
+		again(gm, id, week.plusDays(1), week.plusDays(1), null).andExpect(status().isNotFound());
+		again(ava, id, week, week, " ").andExpect(status().isBadRequest());
+		again(ava, id, LocalDate.now().minusDays(3), LocalDate.now().minusDays(3), "Hi").andExpect(status().isBadRequest());
+		mvc.perform(put("/api/time-off/blackouts/" + week.plusDays(2)).cookie(owner)).andExpect(status().isOk());
+		again(ava, id, week.plusDays(2), week.plusDays(2), "Hi").andExpect(status().isBadRequest());
+
+		again(ava, id, week.plusDays(1), week.plusDays(1), "Sunday works").andExpect(status().isOk())
+			.andExpect(jsonPath("$.status").value("PENDING"))
+			.andExpect(jsonPath("$.responseNote").doesNotExist());
+		verify(mailer).send(anyList(), eq("Time off request sent again: Ava Stone"), contains("Sunday works"));
+		// It needs both again: the general manager said yes to the old dates.
+		mvc.perform(get("/api/time-off/queue").cookie(gm))
+			.andExpect(jsonPath("$.sentBack").isEmpty())
+			.andExpect(jsonPath("$.waiting[0].startDate").value(week.plusDays(1).toString()))
+			.andExpect(jsonPath("$.waiting[0].canApprove").value(true))
+			.andExpect(jsonPath("$.waiting[0].approvals[1].name").doesNotExist())
+			.andExpect(jsonPath("$.waiting[0].again.sentBackNote").value("Can you do Sunday?"))
+			.andExpect(jsonPath("$.waiting[0].again.sentBackByName").value("Owner Person"))
+			.andExpect(jsonPath("$.waiting[0].again.reply").value("Sunday works"))
+			.andExpect(jsonPath("$.waiting[0].again.previousStart").value(week.toString()));
+
+		// A reply alone is enough, and the old message isn't mistaken for the approval's.
+		sendBack(gm, id, "Are you sure?");
+		again(ava, id, week.plusDays(1), week.plusDays(1), "Yes").andExpect(jsonPath("$.again.previousStart").doesNotExist());
+		mvc.perform(put("/api/time-off/" + id + "/approve").cookie(gm)).andExpect(status().isOk());
+		mvc.perform(put("/api/time-off/" + id + "/approve").cookie(owner))
+			.andExpect(jsonPath("$.status").value("APPROVED"))
+			.andExpect(jsonPath("$.responseNote").doesNotExist())
+			.andExpect(jsonPath("$.again").doesNotExist());
+	}
+
+	private org.springframework.test.web.servlet.ResultActions again(Cookie who, long id, LocalDate start, LocalDate end, String reply) throws Exception {
+		return mvc.perform(put("/api/time-off/" + id + "/send-again").cookie(who).contentType(MediaType.APPLICATION_JSON)
+			.content(json(start, end, reply).replace("\"note\"", "\"reply\"")));
+	}
+
+	private void sendBack(Cookie who, long id, String message) throws Exception {
+		mvc.perform(put("/api/time-off/" + id + "/send-back").cookie(who).contentType(MediaType.APPLICATION_JSON)
+			.content("{\"message\":\"" + message + "\"}")).andExpect(status().isOk());
+	}
+
+	@Test
 	void internalNotesStayBetweenOwnersAndGeneralManagers() throws Exception {
 		Cookie gm = signUp("gm@grove.test", "Gia", "Ray");
 		setRole("gm@grove.test", Role.GENERAL_MANAGER);

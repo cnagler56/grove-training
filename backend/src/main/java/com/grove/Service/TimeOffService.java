@@ -15,10 +15,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.grove.Domain.Dtos.TimeOffAgain;
 import com.grove.Domain.Dtos.TimeOffApproval;
 import com.grove.Domain.Dtos.TimeOffInput;
 import com.grove.Domain.Dtos.TimeOffNoteView;
 import com.grove.Domain.Dtos.TimeOffQueue;
+import com.grove.Domain.Dtos.TimeOffResend;
 import com.grove.Domain.Dtos.TimeOffView;
 import com.grove.Domain.NotificationKind;
 import com.grove.Domain.Permission;
@@ -100,20 +102,7 @@ public class TimeOffService {
 		}
 		LocalDate start = input == null ? null : input.startDate();
 		LocalDate end = input == null ? null : input.endDate();
-		if (start == null || end == null) throw bad("Pick the first and last day you want off");
-		if (end.isBefore(start)) throw bad("The last day can't be before the first day");
-		if (start.isBefore(LocalDate.now(zone))) throw bad("Time off can't start in the past");
-		if (ChronoUnit.DAYS.between(start, end) + 1 > MAX_DAYS) throw bad("Ask for " + MAX_DAYS + " days or fewer at a time");
-		List<BlackoutDate> blocked = blackouts.findByDateBetweenOrderByDateAsc(start, end);
-		if (!blocked.isEmpty()) {
-			throw bad((blocked.size() == 1 ? "This day is blacked out, so it can't be requested: " : "These days are blacked out, so they can't be requested: ")
-				+ String.join(", ", blocked.stream().map(b -> b.getDate().format(EMAIL_DATE)).toList()));
-		}
-		boolean overlaps = requests.overlapping(List.of(Status.PENDING, Status.APPROVED), start, end).stream()
-			.anyMatch(r -> r.getUserId().equals(employee.getUserId()));
-		if (overlaps) {
-			throw new ResponseStatusException(HttpStatus.CONFLICT, "You already have a request that includes some of those days");
-		}
+		requireOpenDays(employee, start, end);
 
 		TimeOffRequest r = new TimeOffRequest();
 		r.setUserId(employee.getUserId());
@@ -131,6 +120,52 @@ public class TimeOffService {
 			"Approve it or send it back:",
 			mailer.link("/time-off")));
 		return view(saved, employee);
+	}
+
+	/**
+	 * The employee answers a request that was sent back: new dates, a reply, or both.
+	 * It goes back to waiting and needs every approval again.
+	 */
+	@Transactional
+	public TimeOffView sendAgain(User employee, Long id, TimeOffResend input) {
+		TimeOffRequest r = findToAnswer(id);
+		if (!r.getUserId().equals(employee.getUserId())) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Request not found");
+		if (r.getStatus() != Status.SENT_BACK) throw bad("Only a request that was sent back can be sent again");
+		requireOpenDays(employee, input.startDate(), input.endDate());
+		String reply = clean(input.reply());
+		if (reply == null && input.startDate().equals(r.getStartDate()) && input.endDate().equals(r.getEndDate())) {
+			throw bad("Change the dates or write a reply first");
+		}
+		r.sendAgain(input.startDate(), input.endDate(), reply);
+		TimeOffRequest saved = requests.save(r);
+
+		String moved = saved.getPreviousStart() == null ? "" : " with new dates";
+		tellManagers(saved, employee, "Time off request sent again", name(employee) + ": " + range(saved)
+			+ (reply == null ? "" : ". \"" + reply + "\""));
+		mailer.send(deciders(saved).stream().map(User::getEmail).toList(), "Time off request sent again: " + name(employee), String.join("\n",
+			name(employee) + " answered your message and sent their request again" + moved + ": " + range(saved) + ".",
+			reply == null ? "" : "\n\"" + reply + "\"\n",
+			"Approve it or send it back:",
+			mailer.link("/time-off")));
+		return view(saved, employee);
+	}
+
+	/** Real dates, not past or blacked out, and not already in another of their requests. */
+	private void requireOpenDays(User employee, LocalDate start, LocalDate end) {
+		if (start == null || end == null) throw bad("Pick the first and last day you want off");
+		if (end.isBefore(start)) throw bad("The last day can't be before the first day");
+		if (start.isBefore(LocalDate.now(zone))) throw bad("Time off can't start in the past");
+		if (ChronoUnit.DAYS.between(start, end) + 1 > MAX_DAYS) throw bad("Ask for " + MAX_DAYS + " days or fewer at a time");
+		List<BlackoutDate> blocked = blackouts.findByDateBetweenOrderByDateAsc(start, end);
+		if (!blocked.isEmpty()) {
+			throw bad((blocked.size() == 1 ? "This day is blacked out, so it can't be requested: " : "These days are blacked out, so they can't be requested: ")
+				+ String.join(", ", blocked.stream().map(b -> b.getDate().format(EMAIL_DATE)).toList()));
+		}
+		boolean overlaps = requests.overlapping(List.of(Status.PENDING, Status.APPROVED), start, end).stream()
+			.anyMatch(r -> r.getUserId().equals(employee.getUserId()));
+		if (overlaps) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "You already have a request that includes some of those days");
+		}
 	}
 
 	/** Blacked-out days from today on, for the request form. Anyone signed in can see these. */
@@ -451,7 +486,10 @@ public class TimeOffService {
 			r.getDecidedAt(), r.getCreatedAt(), r.getDismissedAt() != null,
 			approvals(r), canApprove(viewer, r),
 			r.getStatus() != Status.SENT_BACK && DECIDERS.contains(viewer.getRoles()) && !r.getUserId().equals(viewer.getUserId()),
-			canNote(viewer, r), internalNotes(r, viewer));
+			canNote(viewer, r), internalNotes(r, viewer),
+			r.getStatus() != Status.PENDING || r.getSentBackNote() == null ? null : new TimeOffAgain(r.getSentBackNote(),
+				r.getSentBackBy() == null ? null : users.findById(r.getSentBackBy()).map(TimeOffService::name).orElse(null),
+				r.getReply(), r.getPreviousStart(), r.getPreviousEnd()));
 	}
 
 	private static String range(TimeOffRequest r) {

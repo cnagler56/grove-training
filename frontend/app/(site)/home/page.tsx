@@ -208,6 +208,9 @@ export default function StaffHomePage() {
                     {r.status === 'APPROVED' ? 'Approved' : 'Sent back'}
                   </span>
                   {r.responseNote && <div className="mt-0.5 whitespace-pre-line opacity-80">{r.responseNote}</div>}
+                  {r.status === 'SENT_BACK' && (
+                    <Link href="/time-off" className="mt-1 inline-block font-semibold text-[var(--accent-strong)] hover:underline">Change the dates or reply</Link>
+                  )}
                 </div>
                 <button className="shrink-0 text-xs font-semibold opacity-70 hover:underline" onClick={() => void dismissTimeOff(r.id)}
                   title="Clears it from Home. It stays on your Time off page.">
