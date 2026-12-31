@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -94,7 +95,9 @@ public class TodoService {
 	public static boolean canAssign(Role assigner, Role assignee) {
 		return switch (assigner) {
 			case OWNER -> assignee.isStaff();
-			case GENERAL_MANAGER, MANAGER -> assignee == Role.OWNER || (assignee.isStaff() && assigner.outranks(assignee));
+			case GENERAL_MANAGER -> assignee == Role.OWNER || (assignee.isStaff() && assigner.outranks(assignee));
+			case MANAGER -> assignee == Role.OWNER || assignee == Role.GENERAL_MANAGER
+				|| (assignee.isStaff() && assigner.outranks(assignee));
 			case LEAD -> assignee == Role.OWNER;
 			default -> false;
 		};
@@ -202,7 +205,7 @@ public class TodoService {
 		List<User> everyone = users.findAll();
 		List<TodoItem> allItems = items.findAll();
 		return new AssignOptions(GROUPS.stream()
-			.filter(group -> canAssign(viewer.getRoles(), group))
+			.filter(group -> Arrays.stream(Role.values()).anyMatch(r -> groupOf(r) == group && canAssign(viewer.getRoles(), r)))
 			.map(group -> new AssignGroup(group.name(),
 				everyone.stream()
 					.filter(u -> u.isActive() && groupOf(u.getRoles()) == group && canAssign(viewer.getRoles(), u.getRoles()))

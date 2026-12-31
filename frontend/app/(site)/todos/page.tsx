@@ -17,7 +17,7 @@ import TodoChecklist, { TodoDue } from '@/src/components/TodoChecklist';
 const NEW_ITEM = 'new';
 const GROUPS: { label: string; roles: UserRole[] }[] = [
   { label: 'Owners', roles: ['OWNER'] },
-  { label: 'Managers', roles: ['GENERAL_MANAGER', 'MANAGER'] },
+  { label: 'General managers and managers', roles: ['GENERAL_MANAGER', 'MANAGER'] },
   { label: 'Leads', roles: ['LEAD'] },
   { label: 'Stylists', roles: ['STYLIST'] },
   { label: 'Receptionists', roles: ['RECEPTIONIST'] },
@@ -26,8 +26,8 @@ const groupLabel = (role: UserRole) => GROUPS.find((g) => g.roles.includes(role)
 
 /**
  * Your own checklist, plus assigning to-dos and seeing when they were done. Owners
- * assign to anyone; general managers and managers to owners and people ranked below
- * them; leads to owners. The server enforces this. Each group has its own saved
+ * assign to anyone; general managers and managers to owners, each other, and people
+ * ranked below them; leads to owners. The server enforces this. Each group has its own saved
  * to-dos (general managers are with Managers), and only owners see the owners' ones. Managers and up can
  * transfer a to-do to someone else, and every transfer is kept on record. Anything done
  * leaves these lists for the History tab.
