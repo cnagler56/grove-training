@@ -282,7 +282,14 @@ public final class Dtos {
 		/** This viewer's yes is still needed. */
 		boolean canApprove,
 		/** This viewer can send it back, or undo it once approved. */
-		boolean canSendBack) {}
+		boolean canSendBack,
+		/** This viewer can read and add internal notes: owners and general managers, never on their own request. */
+		boolean canNote,
+		/** Internal notes, oldest first. Always empty for anyone who can't read them. */
+		List<TimeOffNoteView> internalNotes) {}
+
+	/** One internal note on a time off request. {@code mine}: the viewer wrote it, so they can delete it. */
+	public record TimeOffNoteView(Long id, String author, String text, LocalDateTime at, boolean mine) {}
 
 	/** One role's yes to a time off request; name and at are null until they give it. */
 	public record TimeOffApproval(String role, String roleLabel, String name, LocalDateTime at) {}

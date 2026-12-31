@@ -119,6 +119,20 @@ public class TimeOffController {
 		return timeOff.approve(sessions.requireUser(token), id, body == null ? null : body.message());
 	}
 
+	/** An internal note between owners and general managers; the person asking never sees it. */
+	@PostMapping("/{id}/internal-notes")
+	public TimeOffView addInternalNote(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token,
+			@PathVariable Long id, @RequestBody BlackoutInput body) {
+		return timeOff.addInternalNote(sessions.requireUser(token), id, body.note());
+	}
+
+	/** Take back an internal note you wrote. */
+	@DeleteMapping("/{id}/internal-notes/{noteId}")
+	public TimeOffView deleteInternalNote(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token,
+			@PathVariable Long id, @PathVariable Long noteId) {
+		return timeOff.deleteInternalNote(sessions.requireUser(token), id, noteId);
+	}
+
 	@PutMapping("/{id}/send-back")
 	public TimeOffView sendBack(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token,
 			@PathVariable Long id, @RequestBody TimeOffDecision body) {

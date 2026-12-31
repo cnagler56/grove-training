@@ -7,6 +7,7 @@ import { longDayLabel, timeOffRange } from '@/src/lib/schedule';
 import { useUser } from '@/src/lib/UserContext';
 import { useDialogs } from '@/src/components/Dialogs';
 import TimeOffApprovals from '@/src/components/TimeOffApprovals';
+import TimeOffNotes from '@/src/components/TimeOffNotes';
 import DateField from '@/src/components/DateField';
 
 const STATUS: Record<TimeOffRequest['status'], [string, string]> = {
@@ -180,6 +181,7 @@ export default function TimeOffPage() {
                     {r.canSendBack && <button className="btn-ghost" disabled={busy} onClick={() => void sendBack(r, false)}>Send back</button>}
                     {isOwner && <DeleteButton busy={busy} onClick={() => void remove(r)} />}
                   </div>
+                  <TimeOffNotes r={r} onChanged={load} open />
                 </li>
               ))}
             </ul>
@@ -273,6 +275,7 @@ export default function TimeOffPage() {
                   {answers && r.canSendBack && <button className="btn-ghost" disabled={busy} onClick={() => void sendBack(r, true)}>Undo</button>}
                   {isOwner && <DeleteButton busy={busy} onClick={() => void remove(r)} />}
                 </div>
+                <TimeOffNotes r={r} onChanged={load} />
               </li>
             ))}
           </ul>
@@ -292,6 +295,7 @@ export default function TimeOffPage() {
                   {r.responseNote && <div className="mt-0.5 whitespace-pre-line opacity-70">{r.responseNote}</div>}
                 </div>
                 {isOwner && <DeleteButton busy={busy} onClick={() => void remove(r)} />}
+                <TimeOffNotes r={r} onChanged={load} />
               </li>
             ))}
           </ul>

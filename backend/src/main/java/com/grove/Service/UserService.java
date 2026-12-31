@@ -65,6 +65,7 @@ public class UserService {
 	private final ShiftRepository shiftRepo;
 	private final VideoAssignmentRepository assignmentRepo;
 	private final TimeOffRequestRepository timeOffRepo;
+	private final com.grove.Repository.TimeOffNoteRepository timeOffNoteRepo;
 	private final VacationPayRequestRepository vacationPayRepo;
 	private final PayrollNoteRepository payrollNoteRepo;
 	private final ScheduleNoteRepository scheduleNoteRepo;
@@ -99,7 +100,7 @@ public class UserService {
 
 	public UserService(UserRepository userRepo, VideoCompletionRepository completionRepo,
 			UserSessionRepository sessionRepo, ShiftRepository shiftRepo, VideoAssignmentRepository assignmentRepo,
-			TimeOffRequestRepository timeOffRepo, VacationPayRequestRepository vacationPayRepo,
+			TimeOffRequestRepository timeOffRepo, com.grove.Repository.TimeOffNoteRepository timeOffNoteRepo, VacationPayRequestRepository vacationPayRepo,
 			PayrollNoteRepository payrollNoteRepo,
 			ScheduleNoteRepository scheduleNoteRepo, TeamPostLikeRepository teamLikeRepo,
 			com.grove.Repository.TemplateShiftRepository templateShiftRepo, com.grove.Repository.TemplateNoteRepository templateNoteRepo,
@@ -122,6 +123,7 @@ public class UserService {
 		this.shiftRepo = shiftRepo;
 		this.assignmentRepo = assignmentRepo;
 		this.timeOffRepo = timeOffRepo;
+		this.timeOffNoteRepo = timeOffNoteRepo;
 		this.vacationPayRepo = vacationPayRepo;
 		this.payrollNoteRepo = payrollNoteRepo;
 		this.scheduleNoteRepo = scheduleNoteRepo;
@@ -313,6 +315,7 @@ public class UserService {
 		// Conversations about them go. Ones they wrote stay, shown as by a former employee.
 		conversationRepo.deleteByEmployeeId(user.getUserId());
 		assignmentRepo.deleteByUserId(user.getUserId());
+		timeOffNoteRepo.deleteOnRequestsOf(user.getUserId());
 		timeOffRepo.deleteByUserId(user.getUserId());
 		vacationPayRepo.deleteByUserId(user.getUserId());
 		payrollNoteRepo.deleteByUserId(user.getUserId());

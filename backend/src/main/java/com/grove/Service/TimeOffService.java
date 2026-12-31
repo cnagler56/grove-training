@@ -17,6 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.grove.Domain.Dtos.TimeOffApproval;
 import com.grove.Domain.Dtos.TimeOffInput;
+import com.grove.Domain.Dtos.TimeOffNoteView;
 import com.grove.Domain.Dtos.TimeOffQueue;
 import com.grove.Domain.Dtos.TimeOffView;
 import com.grove.Domain.NotificationKind;
@@ -28,12 +29,14 @@ import com.grove.Domain.CalendarNote;
 import com.grove.Domain.Dtos.DayNote;
 import com.grove.Domain.Dtos.BlackoutView;
 import com.grove.Domain.Dtos.TimeOffCalendar;
+import com.grove.Domain.TimeOffNote;
 import com.grove.Domain.TimeOffRequest;
 import com.grove.Domain.TimeOffRequest.Status;
 import com.grove.Domain.User;
 import com.grove.Repository.ShiftRepository;
 import com.grove.Repository.BlackoutDateRepository;
 import com.grove.Repository.CalendarNoteRepository;
+import com.grove.Repository.TimeOffNoteRepository;
 import com.grove.Repository.TimeOffRequestRepository;
 import com.grove.Repository.UserRepository;
 
@@ -42,7 +45,8 @@ import com.grove.Repository.UserRepository;
  * both have to approve them, and either can send them back with a message.
  * Managers see the requests and who has approved them. Approved days show as RO on
  * the schedule automatically (see {@link ScheduleService}). Nobody approves their
- * own request, and a role with nobody else to answer isn't waited for.
+ * own request, and a role with nobody else to answer isn't waited for. Owners and
+ * general managers can leave each other internal notes on a request.
  * Blackouts and calendar notes are for roles with APPROVE_TIME_OFF (Settings).
  */
 @Service
@@ -59,6 +63,7 @@ public class TimeOffService {
 	private static final DateTimeFormatter EMAIL_DATE = DateTimeFormatter.ofPattern("MMM d");
 
 	private final TimeOffRequestRepository requests;
+	private final TimeOffNoteRepository internalNotes;
 	private final BlackoutDateRepository blackouts;
 	private final CalendarNoteRepository notes;
 	private final UserRepository users;
@@ -68,10 +73,11 @@ public class TimeOffService {
 	private final PushService push;
 	private final ZoneId zone;
 
-	public TimeOffService(TimeOffRequestRepository requests, BlackoutDateRepository blackouts, CalendarNoteRepository notes,
+	public TimeOffService(TimeOffRequestRepository requests, TimeOffNoteRepository internalNotes, BlackoutDateRepository blackouts, CalendarNoteRepository notes,
 			UserRepository users, ShiftRepository shifts,
 			PermissionService perms, Mailer mailer, PushService push, @Value("${app.time-zone:America/Chicago}") String zone) {
 		this.requests = requests;
+		this.internalNotes = internalNotes;
 		this.blackouts = blackouts;
 		this.notes = notes;
 		this.users = users;
@@ -206,6 +212,7 @@ public class TimeOffService {
 			throw bad("This time off has already started. Ask a manager to change it.");
 		}
 		if (wasApproved) removeApprovedDays(r);
+		internalNotes.deleteAll(internalNotes.findByRequestIdOrderByIdAsc(id));
 		requests.delete(r);
 		if (!wasApproved) return;
 
@@ -251,6 +258,7 @@ public class TimeOffService {
 	public void delete(Long id) {
 		TimeOffRequest r = find(id);
 		if (r.getStatus() == Status.APPROVED) removeApprovedDays(r);
+		internalNotes.deleteAll(internalNotes.findByRequestIdOrderByIdAsc(id));
 		requests.delete(r);
 	}
 
@@ -302,6 +310,51 @@ public class TimeOffService {
 		tellManagers(saved, approver, "Time off sent back", name(approver) + " sent back "
 			+ users.findById(saved.getUserId()).map(TimeOffService::name).orElse("a former employee") + "'s request: " + range(saved));
 		return view(saved, approver);
+	}
+
+	/** Leave a note for the other owners and general managers. They're told there is one, not what it says. */
+	public TimeOffView addInternalNote(User author, Long id, String text) {
+		TimeOffRequest r = findToNote(author, id);
+		String note = clean(text);
+		if (note == null) throw bad("Write a note first");
+		internalNotes.save(new TimeOffNote(id, author.getUserId(), note, LocalDateTime.now(zone)));
+		push.notify(NotificationKind.TIME_OFF_REQUESTS, deciders(r).stream().map(User::getUserId)
+				.filter(u -> !u.equals(author.getUserId())).toList(), "Internal note on a time off request",
+			name(author) + " added a note about " + users.findById(r.getUserId()).map(TimeOffService::name).orElse("a former employee")
+				+ "'s request: " + range(r), "/time-off");
+		return view(r, author);
+	}
+
+	public TimeOffView deleteInternalNote(User author, Long id, Long noteId) {
+		TimeOffRequest r = findToNote(author, id);
+		TimeOffNote n = internalNotes.findById(noteId).filter(x -> x.getRequestId().equals(id))
+			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Note not found"));
+		if (!n.getUserId().equals(author.getUserId())) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the person who wrote a note can delete it");
+		}
+		internalNotes.delete(n);
+		return view(r, author);
+	}
+
+	private TimeOffRequest findToNote(User user, Long id) {
+		if (!DECIDERS.contains(user.getRoles())) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Internal notes are for owners and general managers");
+		}
+		TimeOffRequest r = find(id);
+		if (!canNote(user, r)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You can't see internal notes on your own request");
+		return r;
+	}
+
+	/** Owners and general managers, but never on their own request. */
+	private static boolean canNote(User viewer, TimeOffRequest r) {
+		return DECIDERS.contains(viewer.getRoles()) && !r.getUserId().equals(viewer.getUserId());
+	}
+
+	private List<TimeOffNoteView> internalNotes(TimeOffRequest r, User viewer) {
+		if (!canNote(viewer, r)) return List.of();
+		return internalNotes.findByRequestIdOrderByIdAsc(r.getId()).stream().map(n -> new TimeOffNoteView(n.getId(),
+			users.findById(n.getUserId()).map(TimeOffService::name).orElse("Former employee"), n.getText(), n.getCreatedAt(),
+			n.getUserId().equals(viewer.getUserId()))).toList();
 	}
 
 	private void removeApprovedDays(TimeOffRequest r) {
@@ -397,7 +450,8 @@ public class TimeOffService {
 			r.getDecidedBy() == null ? null : users.findById(r.getDecidedBy()).map(TimeOffService::name).orElse(null),
 			r.getDecidedAt(), r.getCreatedAt(), r.getDismissedAt() != null,
 			approvals(r), canApprove(viewer, r),
-			r.getStatus() != Status.SENT_BACK && DECIDERS.contains(viewer.getRoles()) && !r.getUserId().equals(viewer.getUserId()));
+			r.getStatus() != Status.SENT_BACK && DECIDERS.contains(viewer.getRoles()) && !r.getUserId().equals(viewer.getUserId()),
+			canNote(viewer, r), internalNotes(r, viewer));
 	}
 
 	private static String range(TimeOffRequest r) {

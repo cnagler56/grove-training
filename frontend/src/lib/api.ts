@@ -389,6 +389,10 @@ export interface TimeOffRequest {
   canApprove: boolean;
   /** You can send it back, or undo it once approved. */
   canSendBack: boolean;
+  /** You can read and add internal notes (owners and general managers, never on your own request). */
+  canNote: boolean;
+  /** Internal notes, oldest first. Empty for anyone who can't read them. */
+  internalNotes: { id: number; author: string; text: string; at: string; mine: boolean }[];
 }
 
 /** One day's business. total is null until the day is saved. */
@@ -1901,6 +1905,8 @@ export const api = {
     send<ClosedDayMark>(`/api/closed-days/${date}`, 'PUT', { closed, note }),
   holidays: () => send<HolidayChoice[]>('/api/owner/holidays'),
   setHoliday: (holiday: HolidayKey, on: boolean) => send<HolidayChoice[]>('/api/owner/holidays', 'PUT', { holiday, on }),
+  addTimeOffNote: (id: number, note: string) => send<TimeOffRequest>(`/api/time-off/${id}/internal-notes`, 'POST', { note }),
+  deleteTimeOffNote: (id: number, noteId: number) => send<TimeOffRequest>(`/api/time-off/${id}/internal-notes/${noteId}`, 'DELETE'),
   timeOffQueue: () => send<TimeOffQueue>('/api/time-off/queue'),
   approveTimeOff: (id: number) => send<TimeOffRequest>(`/api/time-off/${id}/approve`, 'PUT', {}),
   sendBackTimeOff: (id: number, message: string) =>

@@ -54,6 +54,7 @@ class TimeOffTests {
 	@Autowired UserRepository users;
 	@Autowired UserSessionRepository sessions;
 	@Autowired TimeOffRequestRepository requests;
+	@Autowired com.grove.Repository.TimeOffNoteRepository internalNotes;
 	@Autowired com.grove.Repository.BlackoutDateRepository blackouts;
 	@Autowired com.grove.Repository.CalendarNoteRepository calendarNotes;
 	@Autowired ScheduleNoteRepository scheduleNotes;
@@ -71,6 +72,7 @@ class TimeOffTests {
 
 	@BeforeEach
 	void setUp() throws Exception {
+		internalNotes.deleteAll();
 		requests.deleteAll();
 		blackouts.deleteAll();
 		calendarNotes.deleteAll();
@@ -380,6 +382,68 @@ class TimeOffTests {
 		Cookie customer = signUp("cal@grove.test", "Cal", "Fox");
 		setRole("cal@grove.test", Role.CUSTOMER);
 		send(customer, week, week, status().isForbidden());
+	}
+
+	@Test
+	void internalNotesStayBetweenOwnersAndGeneralManagers() throws Exception {
+		Cookie gm = signUp("gm@grove.test", "Gia", "Ray");
+		setRole("gm@grove.test", Role.GENERAL_MANAGER);
+		Cookie manager = signUp("max@grove.test", "Max", "Hart");
+		setRole("max@grove.test", Role.MANAGER);
+		long id = request(ava, week, week, "Trip");
+		String url = "/api/time-off/" + id + "/internal-notes";
+
+		note(owner, url, " ").andExpect(status().isBadRequest());
+		note(owner, url, "Third Saturday off").andExpect(status().isOk())
+			.andExpect(jsonPath("$.internalNotes[0].text").value("Third Saturday off"))
+			.andExpect(jsonPath("$.internalNotes[0].mine").value(true));
+		note(gm, url, "I can cover it").andExpect(jsonPath("$.internalNotes.length()").value(2))
+			.andExpect(jsonPath("$.internalNotes[0].author").value("Owner Person"))
+			.andExpect(jsonPath("$.internalNotes[0].mine").value(false));
+
+		// A manager sees the request, but not the notes, and neither does the person asking.
+		mvc.perform(get("/api/time-off/queue").cookie(manager))
+			.andExpect(jsonPath("$.waiting.length()").value(1))
+			.andExpect(jsonPath("$.waiting[0].canNote").value(false))
+			.andExpect(jsonPath("$.waiting[0].internalNotes").isEmpty());
+		mvc.perform(get("/api/time-off/calendar").param("from", week.toString()).param("to", week.toString()).cookie(manager))
+			.andExpect(jsonPath("$.timeOff[0].internalNotes").isEmpty());
+		mvc.perform(get("/api/time-off/mine").cookie(ava)).andExpect(jsonPath("$[0].internalNotes").isEmpty());
+		note(manager, url, "Hi").andExpect(status().isForbidden());
+		note(ava, url, "Hi").andExpect(status().isForbidden());
+
+		// Only the writer deletes a note, and only through its own request.
+		long mine = internalNotes.findByRequestIdOrderByIdAsc(id).get(0).getId();
+		mvc.perform(delete(url + "/" + mine).cookie(gm)).andExpect(status().isForbidden());
+		mvc.perform(delete(url + "/" + mine).cookie(ava)).andExpect(status().isForbidden());
+		mvc.perform(delete(url + "/" + mine).cookie(owner)).andExpect(jsonPath("$.internalNotes.length()").value(1));
+
+		// They stay after an answer, and go with the request.
+		mvc.perform(put("/api/time-off/" + id + "/send-back").cookie(gm).contentType(MediaType.APPLICATION_JSON).content("{\"message\":\"Sorry\"}"))
+			.andExpect(jsonPath("$.internalNotes.length()").value(1));
+		mvc.perform(get("/api/time-off/mine").cookie(ava)).andExpect(jsonPath("$[0].internalNotes").isEmpty());
+		mvc.perform(delete("/api/time-off/" + id + "/remove").cookie(owner)).andExpect(status().isNoContent());
+		org.junit.jupiter.api.Assertions.assertEquals(0, internalNotes.count());
+	}
+
+	@Test
+	void aGeneralManagerNeverSeesNotesOnTheirOwnRequest() throws Exception {
+		Cookie gm = signUp("gm@grove.test", "Gia", "Ray");
+		setRole("gm@grove.test", Role.GENERAL_MANAGER);
+		long id = request(gm, week, week, null);
+		String url = "/api/time-off/" + id + "/internal-notes";
+		note(owner, url, "Ask about cover").andExpect(status().isOk());
+		note(gm, url, "Hi").andExpect(status().isForbidden());
+		mvc.perform(get("/api/time-off/mine").cookie(gm)).andExpect(jsonPath("$[0].internalNotes").isEmpty());
+		mvc.perform(get("/api/time-off/calendar").param("from", week.toString()).param("to", week.toString()).cookie(gm))
+			.andExpect(jsonPath("$.timeOff[0].canNote").value(false))
+			.andExpect(jsonPath("$.timeOff[0].internalNotes").isEmpty());
+		mvc.perform(delete("/api/time-off/" + id).cookie(gm)).andExpect(status().isNoContent());
+		org.junit.jupiter.api.Assertions.assertEquals(0, internalNotes.count());
+	}
+
+	private org.springframework.test.web.servlet.ResultActions note(Cookie who, String url, String text) throws Exception {
+		return mvc.perform(post(url).cookie(who).contentType(MediaType.APPLICATION_JSON).content("{\"note\":\"" + text + "\"}"));
 	}
 
 	private String shift(LocalDate day, String start, String end) {
