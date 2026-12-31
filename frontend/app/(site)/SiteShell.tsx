@@ -352,7 +352,7 @@ function Gate({ children }: { children: React.ReactNode }) {
 const isBare = (pathname: string) => pathname.startsWith('/payroll/entry');
 
 /** Pages that fill the screen, so they sit right under the menu bar instead of the usual top gap. */
-const isTight = (pathname: string) => pathname.startsWith('/calendar');
+const isTight = (pathname: string) => pathname.startsWith('/calendar') || pathname.startsWith('/schedule/edit');
 
 function Main({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();

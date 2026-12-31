@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Person, RosterEntry, TemplateShift } from '@/src/lib/api';
 import CoverageRows from '@/src/components/CoverageRows';
 import { useDialogs } from '@/src/components/Dialogs';
@@ -19,8 +19,8 @@ const key = cellKey;
 export const templateCell = (s: TemplateShift): Cell => (s.type === 'REQUESTED_OFF'
   ? { start: '', end: '', note: s.note ?? '', off: true }
   : { start: hhmm(s.start ?? ''), end: hhmm(s.end ?? ''), note: s.note ?? '' });
-/** Room left under the grid for the hint line and page margin. */
-const GRID_BOTTOM_SPACE = 96;
+/** Room left under the grid for the color key and page margin. */
+const GRID_BOTTOM_SPACE = 44;
 /** On a very short screen, keep the grid usable and let the page scroll instead. */
 const GRID_MIN_HEIGHT = 340;
 
@@ -63,12 +63,13 @@ export default function ScheduleGrid({
   onNote: (userId: number, note: string) => void;
   /** Take someone's row off. Without it there's no Remove by their name. */
   onRemove?: (person: RosterEntry) => void;
-  /** The how-to line under the grid. */
+  /** How to use it, under the grid behind How this works. */
   hint: string;
   dayName?: (date: string) => string;
   longDayName?: (date: string) => string;
 }) {
   const dialogs = useDialogs();
+  const [showHint, setShowHint] = useState(false);
   const salonHours = useHomeContent().hours;
   const openClose = openCloseList(salonHours);
   // The MOD row's picker lists only people the owner allows as manager on duty.
@@ -138,19 +139,19 @@ export default function ScheduleGrid({
       {/* Dates and coverage stay pinned; only the employee rows scroll between them. */}
       <div ref={gridRef} className="card mt-2 scroll-pb-28 scroll-pt-16 overflow-auto">
         <table className="w-full min-w-[1060px] text-left text-sm">
-          <thead className="sticky top-0 z-20 text-xs uppercase tracking-wide [&_th]:bg-[var(--surface)] [&_th]:shadow-[0_1px_0_var(--border)]">
+          <thead className="sticky top-0 z-20 text-xs uppercase tracking-wide [&_th]:bg-[var(--surface)] [&_th]:py-1 [&_th]:shadow-[0_1px_0_var(--border)]">
             <tr>
-              <th className="sticky left-0 z-30 px-4 py-2 font-semibold"><span className="opacity-60">Name</span></th>
+              <th className="sticky left-0 z-30 px-4 font-semibold"><span className="opacity-60">Name</span></th>
               {days.map((d) => (
-                <th key={d} className="px-2 py-2 font-semibold">
+                <th key={d} className="px-2 font-semibold">
                   <div className="opacity-60">
                     {dayName(d)}
                     <div className="font-normal normal-case">{dayHoursLabel(salonHours[weekday(d)]) || 'Closed'}</div>
                   </div>
                 </th>
               ))}
-              <th className="px-3 py-2 text-right font-semibold"><span className="opacity-60">Hours</span></th>
-              <th className="w-44 px-2 py-2 font-semibold">
+              <th className="px-3 text-right font-semibold"><span className="opacity-60">Hours</span></th>
+              <th className="w-44 px-2 font-semibold">
                 <span className="opacity-60">Notes</span>
                 <div className="font-normal normal-case opacity-60">Not on the posted schedule</div>
               </th>
@@ -159,19 +160,18 @@ export default function ScheduleGrid({
           <tbody className="divide-y divide-[var(--border)]">
             {/* The MOD row: one manager on duty per day, picked from the owner's list. */}
             <tr className="border-b-2 border-b-[var(--accent)]/40 bg-[var(--accent-soft)]">
-              <td className="sticky left-0 z-10 whitespace-nowrap bg-[var(--accent-soft)] px-4 py-1">
-                <div className="font-bold">MOD</div>
-                <div className="text-xs opacity-60">Manager on duty</div>
+              <td className="sticky left-0 z-10 whitespace-nowrap bg-[var(--accent-soft)] px-4 py-0.5">
+                <span className="font-bold">MOD</span> <span className="text-xs opacity-60">Manager on duty</span>
               </td>
               {days.map((d) => {
                 const id = mods[d];
                 return (
-                  <td key={d} className="px-1 py-1 align-middle">
+                  <td key={d} className="px-1 py-0.5 align-middle">
                     {readOnly ? (
                       <span className="px-2 text-xs font-bold">{id ? modName(id) : ''}</span>
                     ) : (
                       <select
-                        className="input px-2 py-1 text-xs"
+                        className="input block px-2 py-0.5 text-xs"
                         aria-label={`Manager on duty, ${longDayName(d)}`}
                         value={id ?? ''}
                         onChange={(e) => onMod(d, e.target.value ? Number(e.target.value) : null)}
@@ -197,10 +197,10 @@ export default function ScheduleGrid({
               }, 0);
               return (
                 <tr key={m.userId} className={startsReceptionists(staff, i) ? 'border-t-2 border-t-[var(--accent)]/40' : ''}>
-                  <td className="sticky left-0 z-10 whitespace-nowrap bg-[var(--surface)] px-4 py-1 font-bold">
+                  <td className="sticky left-0 z-10 whitespace-nowrap bg-[var(--surface)] px-4 py-0.5 font-bold">
                     {m.name}
                     {onRemove && (
-                      <button type="button" className="block text-xs font-semibold text-[var(--danger)] hover:underline"
+                      <button type="button" className="ml-2 text-xs font-semibold text-[var(--danger)] hover:underline"
                         aria-label={`Remove ${m.name}`} onClick={() => onRemove(m)}>Remove</button>
                     )}
                   </td>
@@ -250,26 +250,28 @@ export default function ScheduleGrid({
                         <button
                           onClick={() => { if (!readOnly) void openCell(m.userId, d); }}
                           disabled={readOnly}
-                          className={`w-full rounded-lg px-2 py-1 text-left hover:brightness-95 ${
+                          title={c?.note || undefined}
+                          className={`block w-full rounded-lg px-2 py-2 text-left hover:brightness-95 md:py-1 ${
                             c ? (c.off ? 'bg-amber-100 text-[var(--warn)]' : invalid ? 'bg-red-50 text-[var(--danger)]' : shiftShade(openClose, d, c.start, c.end)) : 'hover:bg-[var(--surface-2)]'
                           }`}
                         >
                           {c ? (
-                            <>
-                              <div className="whitespace-nowrap text-xs font-bold">{c.off ? 'RO' : shiftLabel(c.start, c.end)}</div>
-                              {c.note && <div className="truncate text-xs opacity-60">{c.note}</div>}
-                            </>
+                            // The note shares the line, cut to fit. Pointing at it or clicking shows all of it.
+                            <span className="flex gap-1.5 text-xs">
+                              <span className="whitespace-nowrap font-bold">{c.off ? 'RO' : shiftLabel(c.start, c.end)}</span>
+                              {c.note && <span className="w-0 min-w-0 flex-1 truncate opacity-60">{c.note}</span>}
+                            </span>
                           ) : (
-                            <span className="text-xs opacity-30">Off</span>
+                            <span className="block text-xs opacity-30">Off</span>
                           )}
                         </button>
                       </td>
                     );
                   })}
-                  <td className="px-3 py-1 text-right font-semibold">{total ? hoursLabel(total) : ''}</td>
+                  <td className="px-3 py-0.5 text-right font-semibold">{total ? hoursLabel(total) : ''}</td>
                   <td className="px-2 py-0.5 align-top">
                     <textarea
-                      className="input min-h-0 resize-y px-2 py-1 text-xs"
+                      className="input block min-h-6 resize-y px-2 py-0.5 text-xs"
                       rows={1}
                       maxLength={500}
                       aria-label={`Notes about ${m.name}`}
@@ -292,14 +294,16 @@ export default function ScheduleGrid({
           />
         </table>
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
         <span className="rounded bg-green-100 px-2 py-0.5">Opens</span>
         <span className="rounded bg-red-100 px-2 py-0.5">Closes</span>
         <span className="rounded bg-blue-100 px-2 py-0.5">Opens and closes</span>
         <span className="rounded bg-gray-200 px-2 py-0.5">Mid-day</span>
         <span className="rounded bg-amber-100 px-2 py-0.5 text-[var(--warn)]">RO</span>
+        <button type="button" className="ml-2 font-semibold text-[var(--accent-strong)] hover:underline" aria-expanded={showHint}
+          onClick={() => setShowHint(!showHint)}>{showHint ? 'Hide help' : 'How this works'}</button>
       </div>
-      <p className="mt-1 text-xs opacity-60">{hint}</p>
+      {showHint && <p className="mt-1 text-xs opacity-70">{hint}</p>}
     </>
   );
 }

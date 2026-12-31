@@ -148,7 +148,7 @@ function TemplateEditor() {
   const modName = (id: number) => template.modChoices.find((p) => p.userId === id)?.name ?? 'Former employee';
 
   return (
-    <div className="-mt-4">
+    <div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h1 className="text-2xl font-extrabold tracking-tight">Schedule template</h1>
         {dirty && <span className="text-sm font-semibold text-[var(--warn)]">Unsaved changes</span>}

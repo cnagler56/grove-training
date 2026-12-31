@@ -45,6 +45,9 @@ function ScheduleEditor() {
   const [mods, setMods] = useState<Record<string, number>>({});
   const dialogs = useDialogs();
   // What's picked for Post later (starting at tomorrow, 9am): null while it's closed.
+  const [showChecks, setShowChecks] = useState(false);
+  // Covers the site's menus so more of the team fits.
+  const [full, setFull] = useState(false);
   const [later, setLater] = useState<{ date: string | null; time: string } | null>(null);
 
   // Load the week (its roster is the Name column) whenever the week changes.
@@ -79,6 +82,13 @@ function ScheduleEditor() {
 
   // Our "leave without saving?" dialog for tabs, links, and Sign out.
   useUnsavedChangesGuard(dirty, { message: 'You have unsaved changes on this week.' });
+
+  useEffect(() => {
+    if (!full) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('[role="dialog"], [role="alertdialog"]')) setFull(false); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [full]);
 
   async function goToWeek(start: string) {
     if (!(await confirmLeave())) return;
@@ -336,18 +346,49 @@ function ScheduleEditor() {
     return c && !c.off ? [] : [`${modName(id)} on ${longDayLabel(d)}`];
   });
 
+  // Things worth fixing. They sit behind one button so they don't push the schedule down.
+  const checks: { title: string; text: string }[] = [
+    ...(overStations.length ? [{ title: `More stylists than the ${SALON.stations} stations`, text: `${overStations.join(', ')}.` }] : []),
+    ...(conflicts.length ? [{
+      title: 'Approved time off with a shift',
+      text: `${conflicts.map((d) => `${d.name} on ${longDayLabel(d.date)}`).join(', ')}. Change these days to RO or Off.`,
+    }] : []),
+    ...(modNotWorking.length ? [{
+      title: 'Manager on duty without a shift', text: `${modNotWorking.join(', ')}. Give them a shift that day or pick someone else.`,
+    }] : []),
+  ];
+
   return (
-    <div className="-mt-4">
+    <div className={full ? 'fixed inset-0 z-40 overflow-auto bg-[var(--background)] px-4 py-2' : ''}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h1 className="text-2xl font-extrabold tracking-tight">{readOnly ? 'Schedule' : 'Edit schedule'}</h1>
         <span className={`rounded-full px-3 py-1 text-xs font-bold ${badgeClass}`}>{badgeText}</span>
-        {dirty && <span className="text-sm font-semibold text-[var(--warn)]">Unsaved changes</span>}
+        {dirty && (
+          <span className="text-sm font-semibold text-[var(--warn)]">
+            {week.published ? 'Unsaved changes. Staff see them once you save.' : 'Unsaved changes'}
+          </span>
+        )}
+        {checks.length > 0 && (
+          <button type="button" aria-expanded={showChecks} onClick={() => setShowChecks(!showChecks)}
+            className="border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-bold text-[var(--warn)] hover:brightness-95">
+            {checks.length} {checks.length === 1 ? 'thing' : 'things'} to check{showChecks ? ': hide' : ''}
+          </button>
+        )}
         <span className="flex-1" />
         <button className="btn-ghost" onClick={() => goToWeek(addDays(weekStart, -7))}>Previous week</button>
         <span className="text-lg font-extrabold">{weekRangeLabel(weekStart)}</span>
         <button className="btn-ghost" onClick={() => goToWeek(addDays(weekStart, 7))}>Next week</button>
-        <Link href="/schedule" className="text-sm opacity-70 hover:opacity-100">Back to salon schedule</Link>
+        <button type="button" className="hidden text-sm opacity-70 hover:opacity-100 md:inline" onClick={() => { window.scrollTo(0, 0); setFull(!full); }}>
+          {full ? 'Exit full screen' : 'Full screen'}
+        </button>
+        {!full && <Link href="/schedule" className="text-sm opacity-70 hover:opacity-100">Back to salon schedule</Link>}
       </div>
+
+      {showChecks && checks.length > 0 && (
+        <ul className="mt-2 space-y-1 border border-amber-300 bg-amber-50 px-3 py-2 text-sm">
+          {checks.map((c) => <li key={c.title}><b>{c.title}:</b> {c.text}</li>)}
+        </ul>
+      )}
 
       {/* Where this week stands: submitted, looked over by the others, then posted. */}
       {pending ? (
@@ -366,25 +407,6 @@ function ScheduleEditor() {
         <Banner tone="muted">This week is posted. Only someone who can post the schedule can change it now.</Banner>
       ) : null}
 
-      {overStations.length > 0 && (
-        <Banner tone="warn">
-          <b>More stylists than the {SALON.stations} stations:</b> {overStations.join(', ')}.
-        </Banner>
-      )}
-
-      {conflicts.length > 0 && (
-        <Banner tone="warn">
-          <b>Approved time off with a shift:</b>{' '}
-          {conflicts.map((d) => `${d.name} on ${longDayLabel(d.date)}`).join(', ')}. Change these days to RO or Off.
-        </Banner>
-      )}
-
-      {modNotWorking.length > 0 && (
-        <Banner tone="warn">
-          <b>Manager on duty without a shift:</b> {modNotWorking.join(', ')}. Give them a shift that day or pick someone else.
-        </Banner>
-      )}
-
       {!readOnly && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <button className="btn-ghost" onClick={() => void applyTemplate()} disabled={busy}>Apply template</button>
@@ -402,7 +424,7 @@ function ScheduleEditor() {
             Clear week
           </button>
           <Link href={`/schedule/edit/template?week=${weekStart}`} className="text-sm opacity-70 hover:opacity-100">Edit template</Link>
-          <span className="flex-1" />
+          <span className="flex-1 text-sm font-semibold text-[var(--success)]">{notice}</span>
           <button className="btn-ghost" onClick={() => void save()} disabled={busy || !dirty}>Save</button>
 
           {canSubmit && (
@@ -447,18 +469,13 @@ function ScheduleEditor() {
           <span className="py-2 opacity-60">Staff are notified when it posts.</span>
         </div>
       )}
-      {canSubmit && (
-        <p className="mt-2 text-sm opacity-70">Submitting sends it to the {others} to look over. Once they say it looks good, it can be posted.</p>
-      )}
-      {week.published && dirty && (
-        <p className="mt-2 text-sm opacity-70">This week is already posted. Staff will see your changes as soon as you save.</p>
-      )}
 
       {error && <p className="mt-2 text-sm text-[var(--danger)]">{error}</p>}
-      {notice && <p className="mt-2 text-sm font-semibold text-[var(--success)]">{notice}</p>}
+      {notice && readOnly && <p className="mt-2 text-sm font-semibold text-[var(--success)]">{notice}</p>}
 
       <ScheduleGrid
-        hint="Click a day to add or change a shift. New shifts start with the salon's hours for that day. Click RO for a day someone requested off. Approved time off shows as RO on its own. Pick each day's manager on duty in the MOD row."
+        hint={`Click a day to add or change a shift, or to read all of a long note. New shifts start with the salon's hours for that day. Click RO for a day someone requested off. Approved time off shows as RO on its own. Pick each day's manager on duty in the MOD row.${
+          canSubmit ? ` Submitting sends it to the ${others} to look over. Once they say it looks good, it can be posted.` : ''}`}
         days={days}
         staff={staff}
         cells={cells}
@@ -480,12 +497,12 @@ function ScheduleEditor() {
 /** "2027-01-02T18:00:00" → "Sat, Jan 2 at 6pm". */
 const dateTimeLabel = (at: string) => `${longDayLabel(at.slice(0, 10))} at ${timeLabel(at.slice(11, 16))}`;
 
-/** A one-line status message above the schedule grid. */
+/** Where the week stands, in one slim line above the schedule grid. */
 function Banner({ tone, children }: { tone: 'accent' | 'warn' | 'muted'; children: React.ReactNode }) {
   const style = {
     accent: 'border-[var(--accent)]/40 bg-[var(--accent-soft)]',
     warn: 'border-amber-300 bg-amber-50',
     muted: 'border-[var(--border)] bg-[var(--surface)] opacity-80',
   }[tone];
-  return <div className={`mt-4 rounded-xl border px-4 py-3 text-sm ${style}`}>{children}</div>;
+  return <div className={`mt-2 border px-3 py-1 text-sm ${style}`}>{children}</div>;
 }
