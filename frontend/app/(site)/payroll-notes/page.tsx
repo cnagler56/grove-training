@@ -217,6 +217,9 @@ function NotesPage() {
 
       <section className="card p-5">
         <h2 className="text-lg font-extrabold">Notes this pay period</h2>
+        <p className="mt-1 text-sm opacity-70">
+          {isOwner ? 'Owners see every note. Everyone else sees only the ones they added.' : 'Only you and the owners see the notes you add.'}
+        </p>
         {!notes ? (
           <p className="mt-2 text-sm opacity-60">Loading…</p>
         ) : notes.length === 0 ? (

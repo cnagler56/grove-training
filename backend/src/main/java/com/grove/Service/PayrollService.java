@@ -142,10 +142,12 @@ public class PayrollService {
 			.toList();
 	}
 
-	public List<PayrollNoteView> notesFor(LocalDate checkDate) {
+	/** The Payroll notes page: owners see every note, everyone else only the ones they entered. */
+	public List<PayrollNoteView> notesFor(User viewer, LocalDate checkDate) {
 		requireCheckDate(checkDate);
 		Map<Long, String> names = names();
 		return notes.findByCheckDateOrderByCreatedAtAsc(checkDate).stream()
+			.filter(n -> seesNote(viewer, n))
 			.map(n -> view(n, names))
 			.sorted(Comparator.comparing(PayrollNoteView::name, String.CASE_INSENSITIVE_ORDER))
 			.toList();
@@ -165,7 +167,7 @@ public class PayrollService {
 
 	/** A change after it was acknowledged sends it back to be acknowledged again. Finished notes are locked. */
 	public PayrollNoteView update(User editor, Long id, PayrollNoteInput input) {
-		PayrollNote n = find(id);
+		PayrollNote n = findFor(editor, id);
 		requireOpen(n);
 		// Checked before and after, so a deduction can't be turned into a comment either.
 		requireMoney(editor, n);
@@ -184,7 +186,7 @@ public class PayrollService {
 	}
 
 	public void delete(User viewer, Long id) {
-		PayrollNote n = find(id);
+		PayrollNote n = findFor(viewer, id);
 		requireOpen(n);
 		requireMoney(viewer, n);
 		notes.delete(n);
@@ -491,6 +493,17 @@ public class PayrollService {
 
 	private void requireCheckDate(LocalDate d) {
 		if (d == null || !isCheckDate(d)) throw bad("Pick a pay period");
+	}
+
+	private static boolean seesNote(User viewer, PayrollNote n) {
+		return viewer.getRoles() == Role.OWNER || viewer.getUserId().equals(n.getCreatedBy());
+	}
+
+	/** Someone else's note is as good as not there. */
+	private PayrollNote findFor(User viewer, Long id) {
+		PayrollNote n = find(id);
+		if (!seesNote(viewer, n)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Note not found");
+		return n;
 	}
 
 	private PayrollNote find(Long id) {

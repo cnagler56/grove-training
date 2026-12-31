@@ -27,7 +27,7 @@ public enum Permission {
 		"Write posts and share photos on the staff Home page. Everyone on staff can comment and like.",
 		EnumSet.of(Role.GENERAL_MANAGER, Role.MANAGER)),
 	PAYROLL_NOTES("Add payroll notes",
-		"Use the Payroll notes tab to add comments for an employee on a pay period. Only owners can add deductions, additions, and bonuses.",
+		"Use the Payroll notes tab to add comments for an employee on a pay period. They see only the notes they added. Only owners see everyone's, and can add deductions, additions, and bonuses.",
 		EnumSet.of(Role.GENERAL_MANAGER)),
 	SALES_CREDITS("Add sales credits",
 		"Credit a stylist for a service that wasn't rung up in Salon Ultimate, which raises their PPH and pay rate for that week. They don't see anyone's pay.",

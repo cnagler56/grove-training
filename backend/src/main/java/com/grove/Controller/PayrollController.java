@@ -99,8 +99,7 @@ public class PayrollController {
 	@GetMapping("/notes")
 	public List<PayrollNoteView> notes(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token,
 			@RequestParam LocalDate checkDate) {
-		notesUser(token);
-		return payroll.notesFor(checkDate);
+		return payroll.notesFor(notesUser(token), checkDate);
 	}
 
 	@PostMapping("/notes")

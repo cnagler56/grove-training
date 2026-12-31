@@ -119,8 +119,12 @@ class PayrollTests {
 		add(gm, "COMMENT", null, "Ask about her new address").andExpect(status().isCreated())
 			.andExpect(jsonPath("$.createdByName").value("Gia Ray"));
 
-		mvc.perform(get("/api/payroll/notes").param("checkDate", check.toString()).cookie(gm))
+		// Owners see every note; everyone else only their own.
+		mvc.perform(get("/api/payroll/notes").param("checkDate", check.toString()).cookie(owner))
 			.andExpect(jsonPath("$.length()").value(3));
+		mvc.perform(get("/api/payroll/notes").param("checkDate", check.toString()).cookie(gm))
+			.andExpect(jsonPath("$.length()").value(1))
+			.andExpect(jsonPath("$[0].note").value("Ask about her new address"));
 
 		// Approved paid time off for the same check shows up; pending is counted separately.
 		ptoRequest("8");
@@ -166,14 +170,14 @@ class PayrollTests {
 		}
 		assertThat(notes.findAll()).isEmpty();
 
-		// An owner's deduction can be seen, but not changed, turned into a comment, or deleted.
+		// An owner's deduction can't be changed, turned into a comment, or deleted.
 		long money = id(add(owner, "DEDUCTION", "25.50", "Uniform shirt").andReturn().getResponse().getContentAsString());
 		for (String kind : new String[] {"DEDUCTION", "COMMENT"}) {
 			mvc.perform(put("/api/payroll/notes/" + money).cookie(gm).contentType(MediaType.APPLICATION_JSON)
 					.content(json(avaId, check, kind, "1", "Changed")))
-				.andExpect(status().isForbidden());
+				.andExpect(status().isNotFound());
 		}
-		mvc.perform(delete("/api/payroll/notes/" + money).cookie(gm)).andExpect(status().isForbidden());
+		mvc.perform(delete("/api/payroll/notes/" + money).cookie(gm)).andExpect(status().isNotFound());
 		assertThat(notes.findById(money).orElseThrow().getAmount()).isEqualByComparingTo("25.50");
 
 		// Comments are theirs to add, change and delete, but not to turn into money.
@@ -186,6 +190,39 @@ class PayrollTests {
 				.content(json(avaId, check, "COMMENT", null, "New phone")))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.note").value("New phone"));
 		mvc.perform(delete("/api/payroll/notes/" + comment).cookie(gm)).andExpect(status().isNoContent());
+	}
+
+	@Test
+	void notesAreForOwnersAndWhoeverEnteredThem() throws Exception {
+		Cookie manager = signUp("max@grove.test", "Max", "Hart");
+		setRole("max@grove.test", Role.MANAGER);
+		mvc.perform(put("/api/owner/permissions").cookie(owner).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"roles\":{\"PAYROLL_NOTES\":[\"GENERAL_MANAGER\",\"MANAGER\"]}}"))
+			.andExpect(status().isOk());
+		long owners = id(add(owner, "COMMENT", null, "From the owner").andReturn().getResponse().getContentAsString());
+		long gms = id(add(gm, "COMMENT", null, "From the GM").andReturn().getResponse().getContentAsString());
+		long managers = id(add(manager, "COMMENT", null, "From the manager").andReturn().getResponse().getContentAsString());
+
+		mvc.perform(get("/api/payroll/notes").param("checkDate", check.toString()).cookie(owner)).andExpect(jsonPath("$.length()").value(3));
+		mvc.perform(get("/api/payroll/notes").param("checkDate", check.toString()).cookie(gm))
+			.andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].id").value(gms));
+		mvc.perform(get("/api/payroll/notes").param("checkDate", check.toString()).cookie(manager))
+			.andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].id").value(managers));
+
+		// Nor can they reach someone else's comment to change or delete it.
+		for (long other : new long[] {owners, gms}) {
+			mvc.perform(put("/api/payroll/notes/" + other).cookie(manager).contentType(MediaType.APPLICATION_JSON)
+					.content(json(avaId, check, "COMMENT", null, "Changed")))
+				.andExpect(status().isNotFound());
+			mvc.perform(delete("/api/payroll/notes/" + other).cookie(manager)).andExpect(status().isNotFound());
+		}
+
+		// An owner's change to someone's note leaves it theirs to see.
+		mvc.perform(put("/api/payroll/notes/" + managers).cookie(owner).contentType(MediaType.APPLICATION_JSON)
+				.content(json(avaId, check, "COMMENT", null, "Changed by the owner")))
+			.andExpect(status().isOk());
+		mvc.perform(get("/api/payroll/notes").param("checkDate", check.toString()).cookie(manager))
+			.andExpect(jsonPath("$[0].note").value("Changed by the owner"));
 	}
 
 	@Test
