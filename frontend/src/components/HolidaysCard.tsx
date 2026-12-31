@@ -8,7 +8,7 @@ const dateLabel = (iso: string) =>
 
 /**
  * Owner Settings: holidays the salon is closed every year. Checked ones show as closed on
- * the time off calendar, are left out of the month's projected sales, and get a daily goal
+ * the calendar, are left out of the month's projected sales, and get a daily goal
  * of zero. One year can still be opened from the calendar.
  */
 export default function HolidaysCard() {
@@ -36,9 +36,9 @@ export default function HolidaysCard() {
     <section className="card mt-8 p-5">
       <h2 className="text-lg font-extrabold">Holidays the salon is closed</h2>
       <p className="mt-1 text-sm opacity-70">
-        Check the holidays you close for every year. They show as closed on the time off calendar, are left out of the
+        Check the holidays you close for every year. They show as closed on the calendar, are left out of the
         month&apos;s projected sales, and get a daily goal of zero. To open on one this year, or to close another day,
-        click that day on the time off calendar.
+        click that day on the calendar.
       </p>
       {!list ? (
         <p className="mt-3 text-sm opacity-60">{error ?? 'Loading…'}</p>

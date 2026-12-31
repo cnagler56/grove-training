@@ -1,15 +1,21 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { api, type ClosedDayMark, type MarketingItem, type TimeOffCalendar, type TimeOffRequest } from '@/src/lib/api';
+import { api, type Celebration, type ClosedDayMark, type MarketingItem, type TimeOffCalendar, type TimeOffRequest } from '@/src/lib/api';
 import { addDays, longDayLabel, timeOffRange, todayIso, weekday } from '@/src/lib/schedule';
 import { marketingLanes, marketingRange, stripClass } from '@/src/lib/marketing';
+import { canManageSite } from '@/src/lib/roles';
 import { useUser } from '@/src/lib/UserContext';
 import MarketingPanel from '@/src/components/MarketingPanel';
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October',
   'November', 'December'];
 const DAY_HEADS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** What the calendar can show on its own. */
+type View = 'ALL' | 'TIME_OFF' | 'MARKETING' | 'CELEBRATIONS';
+
+const celebrationLabel = (c: Celebration) => (c.kind === 'BIRTHDAY' ? 'Birthday' : `${c.years}-year anniversary`);
 
 /** Names shown in a day before "+2 more"; the day's panel lists everyone. */
 const MAX_NAMES = 3;
@@ -19,7 +25,7 @@ const DARK = 'bg-slate-800 text-white hover:bg-slate-700';
 /** Days the salon is closed: a solid warm shade, plainly different from blacked-out days. */
 const CLOSED = 'bg-rose-100 text-rose-950 hover:bg-rose-200';
 
-/** Nothing to show for someone who only sees marketing. */
+/** Time off left out: this person can't see it, or picked something else to look at. */
 const NO_TIME_OFF: TimeOffCalendar = { from: '', to: '', blackouts: [], timeOff: [], notes: [] };
 
 /** "2026-11" → the first day "2026-11-01". */
@@ -37,19 +43,33 @@ function gridStart(month: string) {
 }
 
 /**
- * A month calendar of everyone's time off, for the people who approve it. Click a day to
- * write a note on it, or to black it out so no one can ask for it off. Ads show as colored
+ * A month at a time: everyone's time off, for the people who approve it (click a day to
+ * write a note on it, or to black it out so no one can ask for it off); ads as colored
  * strips from the day they go out until their offers expire, for whoever the owner's
- * Settings let see marketing; someone who sees only marketing gets just that.
+ * Settings let see marketing; and birthdays and work anniversaries, for managers and up.
+ * The filter shows one of those at a time. Days the salon is closed always show.
  */
-export default function TimeOffCalendarPage() {
-  const { perms } = useUser();
-  const seesTimeOff = perms.approveTimeOff;
+export default function CalendarPage() {
+  const { user, perms } = useUser();
+  const canTimeOff = perms.approveTimeOff;
+  const canCelebrations = canManageSite(user?.roles);
+  const [view, setView] = useState<View>('ALL');
+  const views: { key: View; label: string }[] = [
+    ...(canTimeOff ? [{ key: 'TIME_OFF' as const, label: 'Time off' }] : []),
+    ...(perms.viewMarketing ? [{ key: 'MARKETING' as const, label: 'Marketing' }] : []),
+    ...(canCelebrations ? [{ key: 'CELEBRATIONS' as const, label: 'Birthdays & anniversaries' }] : []),
+  ];
+  const shows = (v: View) => view === 'ALL' || view === v;
+  const seesTimeOff = canTimeOff && shows('TIME_OFF');
+  const seesMarketing = perms.viewMarketing && shows('MARKETING');
+  const seesCelebrations = canCelebrations && shows('CELEBRATIONS');
   const today = todayIso();
   const [month, setMonth] = useState(today.slice(0, 7));
   const [timeOffCal, setCal] = useState<TimeOffCalendar | null>(null);
   const cal = seesTimeOff ? timeOffCal : NO_TIME_OFF;
-  const [marketing, setMarketing] = useState<MarketingItem[]>([]);
+  const [allMarketing, setMarketing] = useState<MarketingItem[]>([]);
+  const marketing = seesMarketing ? allMarketing : [];
+  const [celebrations, setCelebrations] = useState<Celebration[]>([]);
   // The ad under the pointer, and where, for its offers box.
   const [hover, setHover] = useState<{ m: MarketingItem; x: number; y: number } | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -65,12 +85,14 @@ export default function TimeOffCalendarPage() {
   const load = () => setVersion((v) => v + 1);
   const [closedMarks, setClosedMarks] = useState<ClosedDayMark[]>([]);
   useEffect(() => {
-    if (seesTimeOff) api.timeOffCalendar(from, to).then(setCal).catch((e) => setError(e.message));
+    if (canTimeOff) api.timeOffCalendar(from, to).then(setCal).catch((e) => setError(e.message));
     if (perms.viewMarketing) api.marketing(from, to).then(setMarketing).catch((e) => setError(e.message));
+    if (canCelebrations) api.calendarCelebrations(from, to).then(setCelebrations).catch((e) => setError(e.message));
     api.closedDays(from, to).then(setClosedMarks).catch((e) => setError(e.message));
-  }, [from, to, version, seesTimeOff, perms.viewMarketing]);
+  }, [from, to, version, canTimeOff, canCelebrations, perms.viewMarketing]);
 
   const marketingOn = (d: string) => marketing.filter((m) => m.startDate <= d && m.endDate >= d);
+  const celebrationsOn = (d: string) => (seesCelebrations ? celebrations.filter((c) => c.date === d) : []);
   const lanes = marketingLanes(marketing);
 
   const closedMark = (d: string) => closedMarks.find((c) => c.date === d) ?? null;
@@ -86,13 +108,25 @@ export default function TimeOffCalendarPage() {
     <div className="space-y-4 lg:flex lg:h-[calc(100dvh-8.5rem)] lg:gap-5 lg:space-y-0">
       <aside className="space-y-4 lg:w-56 lg:shrink-0 lg:overflow-y-auto">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight">{seesTimeOff ? 'Time off calendar' : 'Marketing calendar'}</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight">Calendar</h1>
           <p className="mt-1 text-sm opacity-70">
             {seesTimeOff
               ? 'Click a day to add a note, mark the salon closed, or black it out so no one can ask for it off.'
-              : 'Each ad runs from the day it goes out until its offers expire. Point at one to see its offers, or click a day.'}
+              : seesMarketing
+                ? 'Each ad runs from the day it goes out until its offers expire. Point at one to see its offers, or click a day.'
+                : 'From birthdays and hire dates on the Employee info page.'}
           </p>
         </div>
+
+        {views.length > 1 && (
+          <label className="block text-sm">
+            <span className="mb-1 block font-semibold opacity-80">Show</span>
+            <select className="input" value={view} onChange={(e) => { setHover(null); setView(e.target.value as View); }}>
+              <option value="ALL">Everything</option>
+              {views.map((v) => <option key={v.key} value={v.key}>{v.label}</option>)}
+            </select>
+          </label>
+        )}
 
         <div className="space-y-2">
           <h2 className="text-xl font-extrabold">{MONTH_NAMES[m - 1]} {y}</h2>
@@ -114,8 +148,11 @@ export default function TimeOffCalendarPage() {
             </>
           )}
           <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded border border-rose-300 bg-rose-100" />Salon closed</span>
-          {perms.viewMarketing && (
+          {seesMarketing && (
             <span className="flex items-center gap-1.5"><span className="h-3 w-5 rounded bg-amber-400" />Marketing: point at it for the offers</span>
+          )}
+          {seesCelebrations && (
+            <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded border border-violet-300 bg-violet-100" />Birthday or anniversary</span>
           )}
         </div>
 
@@ -135,6 +172,8 @@ export default function TimeOffCalendarPage() {
             const c = closedMark(d);
             const note = noteOn(d);
             const off = offOn(d);
+            const parties = celebrationsOn(d);
+            const namesLeft = Math.max(0, MAX_NAMES - parties.length);
             const isToday = d === today;
             return (
               <button key={d} type="button" onClick={() => { setNotice(null); setError(null); setSelected(d); }}
@@ -177,9 +216,15 @@ export default function TimeOffCalendarPage() {
                   </div>
                 )}
                 <ul className="mt-0.5 space-y-px">
-                  {off.slice(0, MAX_NAMES).map((r) => <Person key={r.id} r={r} />)}
-                  {off.length > MAX_NAMES && (
-                    <li className="text-[11px] font-semibold leading-4 opacity-70">+{off.length - MAX_NAMES} more</li>
+                  {parties.map((p) => (
+                    <li key={`${p.kind}-${p.userId}`} title={`${p.name}: ${celebrationLabel(p)}`}
+                      className="truncate rounded bg-violet-100 px-1 text-[11px] font-semibold leading-4 text-violet-950">
+                      {p.name}: {p.kind === 'BIRTHDAY' ? 'Birthday' : p.years === 1 ? '1 year' : `${p.years} years`}
+                    </li>
+                  ))}
+                  {off.slice(0, namesLeft).map((r) => <Person key={r.id} r={r} />)}
+                  {off.length > namesLeft && (
+                    <li className="text-[11px] font-semibold leading-4 opacity-70">+{off.length - namesLeft} {namesLeft ? 'more' : 'off'}</li>
                   )}
                 </ul>
               </button>
@@ -202,7 +247,8 @@ export default function TimeOffCalendarPage() {
           key={selected}
           date={selected}
           seesTimeOff={seesTimeOff}
-          marketing={perms.viewMarketing ? marketingOn(selected) : null}
+          marketing={seesMarketing ? marketingOn(selected) : null}
+          celebrations={seesCelebrations ? celebrationsOn(selected) : null}
           canManageMarketing={perms.manageMarketing}
           closedMark={closedMark(selected)}
           blackoutNote={blackout(selected)?.note ?? null}
@@ -217,13 +263,15 @@ export default function TimeOffCalendarPage() {
   );
 }
 
-/** The panel for one day: who's off, its note, and its blackout. */
-function DayPanel({ date, seesTimeOff, marketing, canManageMarketing, closedMark, blackedOut, blackoutNote, note, off, onClose, onSaved }: {
+/** The panel for one day: its birthdays and ads, who's off, its note, and its blackout. */
+function DayPanel({ date, seesTimeOff, marketing, celebrations, canManageMarketing, closedMark, blackedOut, blackoutNote, note, off, onClose, onSaved }: {
   date: string;
   /** Approvers: the time off, note, closed and blackout sections. */
   seesTimeOff: boolean;
   /** Ads running this day; null = this person doesn't see marketing. */
   marketing: MarketingItem[] | null;
+  /** Birthdays and anniversaries this day; null = not shown. */
+  celebrations: Celebration[] | null;
   canManageMarketing: boolean;
   closedMark: ClosedDayMark | null;
   blackedOut: boolean;
@@ -270,6 +318,17 @@ function DayPanel({ date, seesTimeOff, marketing, canManageMarketing, closedMark
           <h2 className="text-xl font-extrabold">{label}</h2>
           <button className="text-sm font-semibold hover:underline" onClick={onClose}>Close</button>
         </div>
+
+        {celebrations && (celebrations.length > 0 || (!marketing && !seesTimeOff)) && (
+          <section className={marketing || seesTimeOff ? 'border-b border-[var(--border)] pb-4' : ''}>
+            <h3 className="text-xs font-bold uppercase tracking-wide opacity-60">Birthdays &amp; anniversaries</h3>
+            {celebrations.length === 0 ? <p className="mt-1 text-sm opacity-70">None this day.</p> : (
+              <ul className="mt-1 space-y-1 text-sm">
+                {celebrations.map((c) => <li key={`${c.kind}-${c.userId}`}><b>{c.name}</b> · {celebrationLabel(c)}</li>)}
+              </ul>
+            )}
+          </section>
+        )}
 
         {marketing && (
           <div className={seesTimeOff ? 'border-b border-[var(--border)] pb-4' : ''}>

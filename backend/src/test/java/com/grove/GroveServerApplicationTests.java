@@ -668,6 +668,16 @@ class GroveServerApplicationTests {
 			.andExpect(jsonPath("$.upcoming[*].name").value(org.hamcrest.Matchers.contains("Sol", "Lu")))
 			.andExpect(jsonPath("$.upcoming[0].date").value(today.plusDays(3).toString()))
 			.andExpect(jsonPath("$.upcoming[1].years").value(2));
+
+		// The calendar shows any stretch of up to two months, to managers and up only.
+		String day = today.plusDays(3).toString();
+		mvc.perform(get("/api/celebrations/calendar").param("from", day).param("to", day).cookie(manager))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$[*].name").value(org.hamcrest.Matchers.contains("Sol")));
+		mvc.perform(get("/api/celebrations/calendar").param("from", day).param("to", day).cookie(stylist))
+			.andExpect(status().isForbidden());
+		mvc.perform(get("/api/celebrations/calendar").param("from", day).param("to", today.plusDays(100).toString()).cookie(manager))
+			.andExpect(status().isBadRequest());
 	}
 
 	private void setDates(String email, LocalDate birthday, LocalDate hireDate) {

@@ -3,12 +3,15 @@ package com.grove.Service;
 import java.time.LocalDate;
 import java.time.MonthDay;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.grove.Domain.Dtos.Celebration;
 import com.grove.Domain.Dtos.Celebrations;
@@ -18,7 +21,7 @@ import com.grove.Repository.UserRepository;
 /**
  * Birthdays and work anniversaries from the details on each employee's Team
  * page. Everyone on staff sees today's; managers and up also see the rest of
- * this month and all of next month (on January 1 February is added). Only active staff are included, ages are never shown, and work
+ * this month and all of next month (on January 1 February is added), and any month on the calendar. Only active staff are included, ages are never shown, and work
  * anniversaries start at one year.
  */
 @Service
@@ -49,6 +52,15 @@ public class CelebrationService {
 			? all.stream().filter(c -> c.date().isAfter(today)).toList()
 			: List.of();
 		return new Celebrations(today, todays, upcoming, until);
+	}
+
+	/** Birthdays and anniversaries for the calendar, between two dates (managers and up). */
+	public List<Celebration> calendar(User viewer, LocalDate from, LocalDate to) {
+		if (!viewer.isAdmin()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only managers can see these");
+		if (to.isBefore(from) || ChronoUnit.DAYS.between(from, to) > 62) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Show two months or less at a time");
+		}
+		return between(from, to);
 	}
 
 	/** The last day of next month: upcoming covers the rest of this month and all of the next. */

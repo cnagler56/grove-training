@@ -41,7 +41,7 @@ function Count({ n, label, tone = 'accent' }: { n: number; label: string; tone?:
 }
 
 /** Pages with wide tables and card grids get a wider layout (header included, so it lines up). */
-const WIDE_PAGES = ['/payroll', '/my-week', '/admin/stats', '/schedule/edit', '/time-off/calendar'];
+const WIDE_PAGES = ['/payroll', '/my-week', '/admin/stats', '/schedule/edit', '/calendar'];
 /** An employee's profile, e.g. /employee-info/12: wide for its Every week table. */
 const PROFILE = /^\/employee-info\/\d+/;
 const pageWidth = (pathname: string) =>
@@ -52,6 +52,10 @@ const hasMyWeek = (r: string | undefined) => !!r && !['CUSTOMER', 'OWNER', 'RECE
 /** The Schedule tab: anyone the owner lets see, build, or approve the schedule. */
 const seesSchedule = (p: { viewSchedule: boolean; editSchedule: boolean; approveSchedule: boolean }) =>
   p.viewSchedule || p.editSchedule || p.approveSchedule;
+
+/** The Calendar tab: time off for approvers, marketing for whoever may see it, birthdays and anniversaries for managers and up. */
+const seesCalendar = (role: string | undefined, p: { approveTimeOff: boolean; viewMarketing: boolean }) =>
+  p.approveTimeOff || p.viewMarketing || canManageSite(role as Parameters<typeof canManageSite>[0]);
 
 function Header() {
   const { user, perms, logout } = useUser();
@@ -97,11 +101,11 @@ function Header() {
     { label: 'Schedule', items: [
       ...page(seesSchedule(perms), '/schedule', 'Schedule'),
       ...page(onSchedule(role) || perms.approveTimeOff, '/time-off', 'Time off'),
-      // People who only see marketing get the same calendar without time off on it.
-      ...page(perms.approveTimeOff || perms.viewMarketing, '/time-off/calendar', perms.approveTimeOff ? 'Time off calendar' : 'Marketing calendar'),
       ...page(onSchedule(role) || isOwner, '/paid-time-off', 'Paid Time Off'),
       ...page(perms.callIns, '/call-ins', 'Call ins'),
     ] },
+    // Shows each person only what they're allowed to see: time off, marketing, birthdays.
+    { label: 'Calendar', items: page(seesCalendar(role, perms), '/calendar', 'Calendar') },
     { label: 'Training', items: [
       ...page(isStaff, '/videos', 'Videos'),
       ...page(isStaff, '/contests', 'Contests'),
@@ -289,8 +293,8 @@ function Gate({ children }: { children: React.ReactNode }) {
   const needsEmployeeInfo = pathname.startsWith('/employee-info');
   const needsMeetingRecord = pathname.startsWith('/meetings/record');
   const needsMyWeek = pathname.startsWith('/my-week');
-  const needsTimeOffCalendar = pathname.startsWith('/time-off/calendar');
-  const needsTimeOff = pathname.startsWith('/time-off') && !needsTimeOffCalendar;
+  const needsCalendar = pathname.startsWith('/calendar');
+  const needsTimeOff = pathname.startsWith('/time-off');
   const needsVacationPay = pathname.startsWith('/paid-time-off');
   const needsTodos = pathname.startsWith('/todos');
   const needsPayrollNotes = pathname.startsWith('/payroll-notes');
@@ -309,7 +313,7 @@ function Gate({ children }: { children: React.ReactNode }) {
     || (needsMeetingRecord && !assignsMeetings(user.roles))
     || (needsMyWeek && !hasMyWeek(user.roles))
     || (needsTimeOff && !onSchedule(user.roles) && !perms.approveTimeOff)
-    || (needsTimeOffCalendar && !perms.approveTimeOff && !perms.viewMarketing)
+    || (needsCalendar && !seesCalendar(user.roles, perms))
     || (needsVacationPay && !onSchedule(user.roles) && user.roles !== 'OWNER')
     || (needsTodos && !hasTodos(user.roles))
     || (needsPayrollNotes && !perms.payrollNotes)
@@ -340,7 +344,7 @@ function Gate({ children }: { children: React.ReactNode }) {
 const isBare = (pathname: string) => pathname.startsWith('/payroll/entry');
 
 /** Pages that fill the screen, so they sit right under the menu bar instead of the usual top gap. */
-const isTight = (pathname: string) => pathname.startsWith('/time-off/calendar');
+const isTight = (pathname: string) => pathname.startsWith('/calendar');
 
 function Main({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();

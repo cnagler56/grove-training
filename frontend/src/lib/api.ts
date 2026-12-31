@@ -414,7 +414,7 @@ export interface BlackoutDay {
   note: string | null;
 }
 
-/** The time off calendar for a range of days. */
+/** The calendar's time off, blackouts, and notes for a range of days. */
 export interface TimeOffCalendar {
   from: string;
   to: string;
@@ -1831,6 +1831,8 @@ export const api = {
 
   myPermissions: () => send<MyPermissions>('/api/me/permissions'),
   celebrations: () => send<Celebrations>('/api/celebrations'),
+  /** Birthdays and anniversaries between two dates, for the calendar (managers and up). */
+  calendarCelebrations: (from: string, to: string) => send<Celebration[]>(`/api/celebrations/calendar?from=${from}&to=${to}`),
   permissionRules: () => send<PermissionRule[]>('/api/owner/permissions'),
   updatePermissions: (roles: Partial<Record<PermissionKey, UserRole[]>>) =>
     send<PermissionRule[]>('/api/owner/permissions', 'PUT', { roles }),

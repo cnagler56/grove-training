@@ -14,7 +14,11 @@ const backend = (process.env.BACKEND_URL ?? "http://localhost:8084").replace(/\/
 const nextConfig: NextConfig = {
   // The Team tab became part of Employee info; saved links and old notifications still work.
   async redirects() {
-    return [{ source: "/admin/team/:path*", destination: "/employee-info/:path*", permanent: false }];
+    return [
+      { source: "/admin/team/:path*", destination: "/employee-info/:path*", permanent: false },
+      // The calendar has its own tab now.
+      { source: "/time-off/calendar", destination: "/calendar", permanent: false },
+    ];
   },
   async rewrites() {
     return ["/api/:path*", "/me", "/login", "/logout", "/register"].map((source) => ({
