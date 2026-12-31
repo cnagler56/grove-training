@@ -187,19 +187,10 @@ function TemplateEditor() {
       {error && <p className="mt-2 text-sm text-[var(--danger)]">{error}</p>}
       {notice && <p className="mt-2 text-sm font-semibold text-[var(--success)]">{notice}</p>}
 
-      {off.length > 0 && (
-        <label className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-          <span className="font-semibold">Not on the template: {off.length}</span>
-          <select className="input w-auto cursor-pointer py-1" value=""
-            onChange={(e) => { setRemoved(removed.filter((id) => id !== Number(e.target.value))); changed(); }}>
-            <option value="">Add someone back</option>
-            {off.map((p) => <option key={p.userId} value={p.userId}>{p.name}</option>)}
-          </select>
-        </label>
-      )}
-
       <ScheduleGrid
         onRemove={(p) => void remove(p)}
+        removed={off}
+        onAddBack={(id) => { setRemoved(removed.filter((r) => r !== id)); changed(); }}
         hint="Click a day to add or change a shift. RO marks a day someone always has off. Notes go into the Notes column of each week you apply this to."
         days={DAYS}
         dayName={shortDay}

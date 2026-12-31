@@ -31,7 +31,10 @@ function ScheduleEditor() {
   const params = useSearchParams();
   const weekStart = weekStartOf(params.get('week') ?? todayIso());
 
-  const [staff, setStaff] = useState<RosterEntry[] | null>(null);
+  const [everyone, setEveryone] = useState<RosterEntry[] | null>(null);
+  // Ids taken off this week's list. Everyone else has a row.
+  const [removed, setRemoved] = useState<number[]>([]);
+  const staff = everyone && everyone.filter((m) => !removed.includes(m.userId));
   const [week, setWeek] = useState<WeekSchedule | null>(null);
   const [cells, setCells] = useState<Record<string, Cell>>({});
   const [editing, setEditing] = useState<string | null>(null);
@@ -65,7 +68,8 @@ function ScheduleEditor() {
             ? { start: '', end: '', note: s.note ?? '', off: true }
             : { start: hhmm(s.start ?? ''), end: hhmm(s.end ?? ''), note: s.note ?? '' };
         }
-        setStaff(active);
+        setEveryone(active);
+        setRemoved(w.removed);
         setWeek(w);
         setCells(next);
         setNotes(w.builderNotes ?? {});
@@ -116,9 +120,38 @@ function ScheduleEditor() {
     setNotice(null);
   }
 
+  /** Take someone off this week's list, with their days, notes, and MOD days. Nothing is saved until Save. */
+  async function remove(person: RosterEntry) {
+    const id = person.userId;
+    const mine = (k: string) => Number(k.split('|')[0]) === id;
+    const filled = Object.keys(cells).some(mine) || !!notes[id]?.trim() || Object.values(mods).includes(id);
+    if (filled && !(await dialogs.confirm({
+      title: `Take ${person.name} off this week?`,
+      message: 'Their shifts, RO days, notes, and manager on duty days come off this week. Other weeks don’t change. Nothing is saved until you click Save.',
+      confirmLabel: 'Take off',
+      cancelLabel: 'Keep them',
+      danger: true,
+    }))) return;
+    setCells((c) => Object.fromEntries(Object.entries(c).filter(([k]) => !mine(k))));
+    setNotes((n) => Object.fromEntries(Object.entries(n).filter(([k]) => Number(k) !== id)));
+    setMods((m) => Object.fromEntries(Object.entries(m).filter(([, who]) => who !== id)));
+    setRemoved((r) => [...r, id]);
+    setEditing(null);
+    setDirty(true);
+    setNotice(null);
+  }
+
+  /** Back on the list, with any approved time off. */
+  function addBack(id: number) {
+    setRemoved(removed.filter((r) => r !== id));
+    setCells({ ...cells, ...approvedDays([id]) });
+    setDirty(true);
+    setNotice(null);
+  }
+
   /** Days this week with approved time off, which stay RO through Copy last week, Apply template, and Clear week. */
-  function approvedDays() {
-    const ids = new Set((staff ?? []).map((m) => m.userId));
+  function approvedDays(people = (staff ?? []).map((m) => m.userId)) {
+    const ids = new Set(people);
     const days: Record<string, Cell> = {};
     for (const d of week?.timeOff ?? []) {
       if (ids.has(d.userId)) days[key(d.userId, d.date)] = { start: '', end: '', note: APPROVED_NOTE, off: true };
@@ -134,7 +167,8 @@ function ScheduleEditor() {
     }))) return;
     try {
       const prev = await api.schedule(addDays(weekStart, -7));
-      const ids = new Set((staff ?? []).map((m) => m.userId));
+      // Whoever was off last week's list is off this one too.
+      const ids = new Set((everyone ?? []).map((m) => m.userId).filter((id) => !prev.removed.includes(id)));
       const next: Record<string, Cell> = {};
       for (const s of prev.shifts) {
         // Time-off requests are for specific dates, so they aren't copied forward.
@@ -142,7 +176,8 @@ function ScheduleEditor() {
           next[key(s.userId, addDays(s.date, 7))] = { start: hhmm(s.start), end: hhmm(s.end), note: s.note ?? '' };
         }
       }
-      setCells({ ...next, ...approvedDays() });
+      setRemoved(prev.removed);
+      setCells({ ...next, ...approvedDays([...ids]) });
       // Managers on duty carry over too, as long as they can still be picked.
       const allowed = new Set((week?.modChoices ?? []).map((p) => p.userId));
       setMods(Object.fromEntries((prev.managersOnDuty ?? [])
@@ -184,11 +219,15 @@ function ScheduleEditor() {
         nextNotes[Number(id)] = note;
         added++;
       }
-      if (!added) {
+      // People off the template come off this week too, unless they have something on it.
+      const off = t.removed.filter((id) => ids.has(id) && !nextNotes[id]?.trim() && !Object.values(nextMods).includes(id)
+        && !Object.keys(next).some((k) => Number(k.split('|')[0]) === id));
+      if (!added && !off.length) {
         setNotice(t.shifts.length ? 'Nothing to add: every day in the template already has something on this week.'
           : 'The template is empty. Click Edit template to fill it in.');
         return;
       }
+      setRemoved([...removed, ...off]);
       setCells(next);
       setMods(nextMods);
       setNotes(nextNotes);
@@ -213,7 +252,7 @@ function ScheduleEditor() {
           : { userId: Number(userId), date, type: 'WORK' as const, start: c.start, end: c.end, note: c.note || null };
       });
       const managersOnDuty = Object.entries(mods).map(([date, userId]) => ({ date, userId }));
-      setWeek(await api.saveSchedule(weekStart, shifts, notes, managersOnDuty));
+      setWeek(await api.saveSchedule(weekStart, shifts, notes, managersOnDuty, removed));
       setDirty(false);
       setEditing(null);
       setNotice('Saved.');
@@ -306,7 +345,7 @@ function ScheduleEditor() {
   }
 
   const days = weekDates(weekStart);
-  if (!staff || !week) return <p className="opacity-60">{error ?? 'Loading…'}</p>;
+  if (!everyone || !staff || !week) return <p className="opacity-60">{error ?? 'Loading…'}</p>;
 
   const readOnly = !week.canEdit;
   const pending = week.state === 'PENDING';
@@ -335,13 +374,13 @@ function ScheduleEditor() {
   });
   const modName = (id: number) => week.modChoices.find((p) => p.userId === id)?.name
     ?? week.managersOnDuty.find((m) => m.userId === id)?.name
-    ?? staff.find((m) => m.userId === id)?.name
+    ?? everyone.find((m) => m.userId === id)?.name
     ?? 'Former employee';
   // Days whose manager on duty has no working shift that day. Owners aren't on the
   // schedule, so an owner as MOD never has a shift and isn't flagged.
   const modNotWorking = days.flatMap((d) => {
     const id = mods[d];
-    if (!id || !staff.some((m) => m.userId === id)) return [];
+    if (!id || !everyone.some((m) => m.userId === id)) return [];
     const c = cells[key(id, d)];
     return c && !c.off ? [] : [`${modName(id)} on ${longDayLabel(d)}`];
   });
@@ -478,6 +517,9 @@ function ScheduleEditor() {
           canSubmit ? ` Submitting sends it to the ${others} to look over. Once they say it looks good, it can be posted.` : ''}`}
         days={days}
         staff={staff}
+        onRemove={readOnly ? undefined : (p) => void remove(p)}
+        removed={everyone.filter((m) => removed.includes(m.userId))}
+        onAddBack={readOnly ? undefined : addBack}
         cells={cells}
         notes={notes}
         mods={mods}

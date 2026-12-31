@@ -124,7 +124,12 @@ public class ScheduleService {
 		boolean visible = published || seesDrafts;
 		List<RosterEntry> roster = roster(weekShifts);
 		List<TimeOffDay> daysOff = visible ? approvedDaysOff(start, end, roster) : List.of();
-		List<ShiftView> list = visible ? withApprovedDays(toViews(weekShifts), daysOff, roster) : List.of();
+		// Someone with a shift is always listed, whatever was removed before.
+		Set<Long> withShifts = weekShifts.stream().map(Shift::getUserId).collect(Collectors.toSet());
+		Set<Long> removed = w == null ? Set.of() : w.getRemovedPeople().stream()
+			.filter(id -> !withShifts.contains(id) && roster.stream().anyMatch(r -> r.userId().equals(id))).collect(Collectors.toSet());
+		List<ShiftView> list = visible ? withApprovedDays(toViews(weekShifts),
+			daysOff.stream().filter(d -> !removed.contains(d.userId())).toList(), roster) : List.of();
 		boolean pending = w != null && w.isPending();
 		String state = published ? "POSTED" : pending ? "PENDING" : "DRAFT";
 		List<WeekReview> reviews = seesDrafts && !published ? reviews(w, start, viewer) : List.of();
@@ -140,7 +145,8 @@ public class ScheduleService {
 			seesDrafts && w != null ? nameOf(w.getPostBy()) : null,
 			roster, list, daysOff, seesDrafts ? builderNotes(start) : Map.of(),
 			visible ? managersOnDuty(start, end) : List.of(),
-			canEdit ? modRules.choices() : List.of());
+			canEdit ? modRules.choices() : List.of(),
+			seesDrafts ? removed.stream().sorted().toList() : List.of());
 	}
 
 	/** The MOD row: each day this week that has a manager on duty. */
@@ -279,11 +285,12 @@ public class ScheduleService {
 
 	/**
 	 * Replace a whole week with what the editor sent, including the MOD row
-	 * ({@code managersOnDuty} null leaves the saved managers on duty alone).
+	 * ({@code managersOnDuty} null leaves the saved managers on duty alone, and so does {@code removed}
+	 * with who's off the list).
 	 */
 	@Transactional
 	public WeekSchedule saveWeek(User editor, LocalDate start, List<ShiftInput> input, Map<Long, String> builderNotes,
-			List<ModInput> managersOnDuty) {
+			List<ModInput> managersOnDuty, List<Long> removed) {
 		requireSaturday(start);
 		ScheduleWeek existing = weeks.findById(start).orElse(null);
 		boolean canApprove = perms.has(editor, Permission.APPROVE_SCHEDULE);
@@ -336,6 +343,11 @@ public class ScheduleService {
 		if (modPicks != null) saveManagersOnDuty(start, end, modPicks);
 		ScheduleWeek w = existing != null ? existing : newWeek(start);
 		w.setUpdatedAt(LocalDateTime.now());
+		if (removed != null) {
+			Set<Long> off = users.findAllById(removed.stream().filter(java.util.Objects::nonNull).toList()).stream()
+				.map(User::getUserId).filter(id -> !staff.containsKey(id)).collect(Collectors.toSet());
+			w.setRemovedPeople(off);
+		}
 		Long scheduledBy = w.getPostBy();
 		if (changed) w.postLater(null, null);
 		weeks.save(w);

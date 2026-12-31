@@ -277,6 +277,26 @@ class ScheduleReviewTests {
 			+ idOf("ava") + ",\"date\":\"" + week + "\",\"type\":\"WORK\",\"start\":\"" + start + "\",\"end\":\"17:00\"}],\"managersOnDuty\":[]}"));
 	}
 
+	@Test
+	void someoneCanBeTakenOffOneWeeksList() throws Exception {
+		save(max, "10:00").andExpect(jsonPath("$.removed").isEmpty());
+		String shift = "{\"userId\":" + idOf("ava") + ",\"date\":\"" + week + "\",\"type\":\"WORK\",\"start\":\"10:00\",\"end\":\"17:00\"}";
+		// Someone who still has a shift can't be off the list.
+		mvc.perform(put(url("")).cookie(max).contentType(MediaType.APPLICATION_JSON).content("{\"shifts\":[" + shift
+				+ "],\"removed\":[" + idOf("lou") + "," + idOf("ava") + ",999999]}"))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.removed").value(contains((int) idOf("lou"))));
+		// A save that doesn't mention it leaves it alone, staff aren't told, and other weeks still list them.
+		save(max, "11:00").andExpect(jsonPath("$.removed").value(contains((int) idOf("lou"))));
+		see(ava).andExpect(jsonPath("$.removed").isEmpty());
+		mvc.perform(get("/api/schedule").param("date", week.plusDays(7).toString()).cookie(max)).andExpect(jsonPath("$.removed").isEmpty());
+
+		mvc.perform(put(url("")).cookie(max).contentType(MediaType.APPLICATION_JSON).content("{\"shifts\":["
+				+ shift.replace("\"userId\":" + idOf("ava"), "\"userId\":" + idOf("lou")) + "]}")).andExpect(status().isOk())
+			.andExpect(jsonPath("$.removed").isEmpty());
+		mvc.perform(put(url("")).cookie(max).contentType(MediaType.APPLICATION_JSON).content("{\"shifts\":[" + shift + "],\"removed\":[]}"))
+			.andExpect(jsonPath("$.removed").isEmpty());
+	}
+
 	private ResultActions submit(Cookie who) throws Exception {
 		return mvc.perform(MockMvcRequestBuilders.post(url("/submit")).cookie(who));
 	}

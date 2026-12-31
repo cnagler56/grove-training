@@ -189,6 +189,8 @@ export interface WeekSchedule {
   managersOnDuty: ModDay[];
   /** Who can be picked as manager on duty (only for people who can edit this week). */
   modChoices: Person[];
+  /** People on the roster who were taken off this week's list. Only sent to builders. */
+  removed: number[];
 }
 
 /** The manager on duty (MOD) for one day. */
@@ -1809,8 +1811,8 @@ export const api = {
   schedule: (date?: string) => send<WeekSchedule>(`/api/schedule${date ? `?date=${date}` : ''}`),
   mySchedule: () => send<ShiftView[]>('/api/schedule/mine'),
   saveSchedule: (weekStart: string, shifts: ShiftInput[], notes: Record<number, string>,
-    managersOnDuty: { date: string; userId: number }[]) =>
-    send<WeekSchedule>(`/api/schedule/${weekStart}`, 'PUT', { shifts, notes, managersOnDuty }),
+    managersOnDuty: { date: string; userId: number }[], removed: number[]) =>
+    send<WeekSchedule>(`/api/schedule/${weekStart}`, 'PUT', { shifts, notes, managersOnDuty, removed }),
   scheduleTemplate: () => send<ScheduleTemplate>('/api/schedule/template'),
   saveScheduleTemplate: (t: Pick<ScheduleTemplate, 'shifts' | 'notes' | 'managersOnDuty' | 'removed'>) =>
     send<ScheduleTemplate>('/api/schedule/template', 'PUT', t),

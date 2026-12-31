@@ -2,6 +2,9 @@ package com.grove.Domain;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Arrays;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -52,6 +55,19 @@ public class ScheduleWeek {
 	/** Who picked that time. */
 	@Column(name = "post_by")
 	private Long postBy;
+
+	/** User ids taken off this week's list, with commas between. Null when no one is. */
+	@Column(name = "removed_people", length = 1000)
+	private String removedPeople;
+
+	public Set<Long> getRemovedPeople() {
+		if (removedPeople == null || removedPeople.isBlank()) return Set.of();
+		return Arrays.stream(removedPeople.split(",")).map(Long::valueOf).collect(Collectors.toSet());
+	}
+
+	public void setRemovedPeople(Set<Long> ids) {
+		removedPeople = ids.isEmpty() ? null : ids.stream().sorted().map(String::valueOf).collect(Collectors.joining(","));
+	}
 
 	/** Submitted, and not posted yet. */
 	public boolean isPending() { return !published && submittedBy != null; }

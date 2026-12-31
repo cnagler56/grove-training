@@ -41,7 +41,7 @@ function shiftShade(openClose: [string, string][], date: string, start: string, 
  * whose days are any week's dates shown by `dayName` alone.
  */
 export default function ScheduleGrid({
-  days, staff, cells, notes, mods, modChoices, modName, readOnly = false, editing, setEditing, onCell, onMod, onNote, onRemove, hint,
+  days, staff, cells, notes, mods, modChoices, modName, readOnly = false, editing, setEditing, onCell, onMod, onNote, onRemove, removed = [], onAddBack, hint,
   dayName = dayLabel, longDayName = longDayLabel,
 }: {
   days: string[];
@@ -61,8 +61,11 @@ export default function ScheduleGrid({
   onCell: (k: string, cell: Cell | null) => void;
   onMod: (date: string, userId: number | null) => void;
   onNote: (userId: number, note: string) => void;
-  /** Take someone's row off. Without it there's no Remove by their name. */
+  /** Take someone's row off. Without it there's no x by their name. */
   onRemove?: (person: RosterEntry) => void;
+  /** People who were taken off, to pick from under the grid. */
+  removed?: RosterEntry[];
+  onAddBack?: (userId: number) => void;
   /** How to use it, under the grid behind How this works. */
   hint: string;
   dayName?: (date: string) => string;
@@ -200,8 +203,8 @@ export default function ScheduleGrid({
                   <td className="sticky left-0 z-10 whitespace-nowrap bg-[var(--surface)] px-4 py-0.5 font-bold">
                     {m.name}
                     {onRemove && (
-                      <button type="button" className="ml-2 text-xs font-semibold text-[var(--danger)] hover:underline"
-                        aria-label={`Remove ${m.name}`} onClick={() => onRemove(m)}>Remove</button>
+                      <button type="button" className="ml-1 px-1.5 font-normal opacity-40 hover:text-[var(--danger)] hover:opacity-100 focus-visible:opacity-100"
+                        title={`Take ${m.name} off the list`} aria-label={`Take ${m.name} off the list`} onClick={() => onRemove(m)}>x</button>
                     )}
                   </td>
                   {days.map((d) => {
@@ -302,6 +305,13 @@ export default function ScheduleGrid({
         <span className="rounded bg-amber-100 px-2 py-0.5 text-[var(--warn)]">RO</span>
         <button type="button" className="ml-2 font-semibold text-[var(--accent-strong)] hover:underline" aria-expanded={showHint}
           onClick={() => setShowHint(!showHint)}>{showHint ? 'Hide help' : 'How this works'}</button>
+        {onAddBack && removed.length > 0 && (
+          <select className="input ml-auto w-auto cursor-pointer px-2 py-0 text-xs" aria-label="Add someone back" value=""
+            onChange={(e) => onAddBack(Number(e.target.value))}>
+            <option value="">Add someone back ({removed.length} off the list)</option>
+            {removed.map((p) => <option key={p.userId} value={p.userId}>{p.name}</option>)}
+          </select>
+        )}
       </div>
       {showHint && <p className="mt-1 text-xs opacity-70">{hint}</p>}
     </>

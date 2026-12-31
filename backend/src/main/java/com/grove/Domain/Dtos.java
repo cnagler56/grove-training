@@ -177,7 +177,9 @@ public final class Dtos {
 		/** The manager on duty for each day that has one (the MOD row). */
 		List<ModDay> managersOnDuty,
 		/** Who can be picked as manager on duty (only for people who can edit this week). */
-		List<Person> modChoices) {}
+		List<Person> modChoices,
+		/** People on the roster who were taken off this week's list. Only sent to builders. */
+		List<Long> removed) {}
 
 	/** One row of the schedule. {@code active=false} only for a former employee with shifts that week. */
 	public record RosterEntry(Long userId, String name, Role role, boolean active) {}
@@ -194,7 +196,8 @@ public final class Dtos {
 	/** The whole week from the editor; replaces whatever was saved before. */
 	/** {@code notes}: private notes by employee id. Left out, the saved notes stay as they are. */
 	/** {@code managersOnDuty}: the MOD row. Left out, the saved managers on duty stay as they are. */
-	public record WeekSave(List<ShiftInput> shifts, Map<Long, String> notes, List<ModInput> managersOnDuty) {}
+	/** {@code removed}: people taken off this week's list. Left out, that stays as it is. */
+	public record WeekSave(List<ShiftInput> shifts, Map<Long, String> notes, List<ModInput> managersOnDuty, List<Long> removed) {}
 
 	/**
 	 * The salon's usual week, which the schedule editor fills weeks in from. {@code day} is
