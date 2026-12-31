@@ -32,6 +32,12 @@ public class DailyStatsService {
 	 */
 	public record WeekSoFar(LocalDate weekStart, LocalDate through, List<LocalDate> missing, WeeklyStat totals) {}
 
+	/**
+	 * Any run of days, each person added up. {@code through}: the latest day that's in, null when none are.
+	 * {@code complete}: every day is in.
+	 */
+	public record Span(LocalDate through, boolean complete, Function<String, WeeklyStat> totals) {}
+
 	private final DailyStatRepository stats;
 	private final DailySalesRepository days;
 
@@ -81,6 +87,20 @@ public class DailyStatsService {
 		List<LocalDate> missing = new ArrayList<>();
 		for (LocalDate d = start; d.isBefore(through); d = d.plusDays(1)) if (!in.contains(d)) missing.add(d);
 
+		return new WeekSoFar(start, through, missing, totals(all, suName, start));
+	}
+
+	/** Everyone's numbers from {@code from} to {@code to}; {@code totals} takes a Salon Ultimate name. */
+	public Span span(LocalDate from, LocalDate to) {
+		List<DailyStat> all = stats.findByDateBetween(from, to);
+		Set<LocalDate> in = all.stream().map(DailyStat::getDate).collect(Collectors.toSet());
+		LocalDate through = in.stream().max(LocalDate::compareTo).orElse(null);
+		days.findByDateBetweenOrderByDateAsc(from, to).stream()
+			.filter(d -> d.getStatus() == DailySales.Status.OK && !d.wasOpen()).forEach(d -> in.add(d.getDate()));
+		return new Span(through, from.datesUntil(to.plusDays(1)).allMatch(in::contains), name -> totals(all, name, from));
+	}
+
+	private static WeeklyStat totals(List<DailyStat> all, String suName, LocalDate start) {
 		List<DailyStat> mine = all.stream().filter(s -> s.getSuName().equalsIgnoreCase(suName)).toList();
 		WeeklyStat t = new WeeklyStat();
 		t.setWeekStart(start);
@@ -96,7 +116,7 @@ public class DailyStatsService {
 		if (t.getClients() != null && t.getClients() > 0 && t.getRetailSales() != null) {
 			t.setProductPerGuest(t.getRetailSales().divide(BigDecimal.valueOf(t.getClients()), 2, RoundingMode.HALF_UP));
 		}
-		return new WeekSoFar(start, through, missing, t);
+		return t;
 	}
 
 	/** Null if any day lacks it: a total with a hole in it would look like falling behind. */

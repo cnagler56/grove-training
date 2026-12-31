@@ -132,7 +132,7 @@ public class ContestService {
 	public List<Eligible> eligible(User manager) {
 		requireManager(manager);
 		return users.findAll().stream()
-			.filter(this::canEnter)
+			.filter(ContestService::canEnter)
 			.map(u -> new Eligible(u.getUserId(), name(u)))
 			.sorted(Comparator.comparing((Eligible e) -> e.name().toLowerCase()))
 			.toList();
@@ -510,7 +510,7 @@ public class ContestService {
 		if (input == null || input.metric() == null) throw bad("Pick what's counted");
 		Handicap handicap = input.handicap() == null ? Handicap.NONE : input.handicap();
 		LocalDate start = input.startDate() == null ? today() : input.startDate();
-		List<User> group = input.userIds() == null ? List.of() : users.findAllById(input.userIds()).stream().filter(this::canEnter).toList();
+		List<User> group = input.userIds() == null ? List.of() : users.findAllById(input.userIds()).stream().filter(ContestService::canEnter).toList();
 		Map<Long, Integer> worths = handicap == Handicap.NONE ? Map.of() : worths(input.metric(), handicap, start, group);
 		return group.stream().map(u -> new WorthView(u.getUserId(), worths.getOrDefault(u.getUserId(), BASE_WORTH))).toList();
 	}
@@ -656,7 +656,7 @@ public class ContestService {
 	}
 
 	/** On staff, not a receptionist (they don't do services), and linked to a Salon Ultimate name. */
-	private boolean canEnter(User u) {
+	static boolean canEnter(User u) {
 		return u.isActive() && u.getRoles().isStaff() && u.getRoles() != Role.RECEPTIONIST
 			&& u.getSalonUltimateName() != null && !u.getSalonUltimateName().isBlank();
 	}

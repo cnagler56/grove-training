@@ -1438,6 +1438,46 @@ export interface AppNotification {
   read: boolean;
 }
 
+export interface ChallengeMeasure {
+  measure: GoalMeasure;
+  label: string;
+  unit: MeetingGoal['unit'];
+}
+
+/** One person in a challenge. Their numbers are null before there are any, and when the person asking isn't in it. */
+export interface ChallengeEntry {
+  userId: number;
+  name: string;
+  /** Null until they answer. */
+  accepted: boolean | null;
+  rank: number | null;
+  points: number | null;
+  /** One for each measure; null where it isn't in for everyone yet. */
+  values: (number | null)[] | null;
+}
+
+export interface Challenge {
+  id: number;
+  measures: ChallengeMeasure[];
+  startDate: string;
+  endDate: string;
+  /** ENDED is over, but waiting for the last day's numbers. */
+  status: 'UPCOMING' | 'LIVE' | 'ENDED' | 'FINISHED';
+  createdByName: string;
+  /** The last day that's counted so far. */
+  through: string | null;
+  entries: ChallengeEntry[];
+  mine: { madeIt: boolean; accepted: boolean | null; tellChanges: boolean } | null;
+  canCancel: boolean;
+}
+
+export interface Challenges {
+  canChallenge: boolean;
+  people: { userId: number; name: string }[];
+  measures: ChallengeMeasure[];
+  challenges: Challenge[];
+}
+
 export type NotificationKind =
   | 'TIME_OFF_REQUESTS'
   | 'PTO_REQUESTS'
@@ -1448,6 +1488,7 @@ export type NotificationKind =
   | 'PAYROLL_NOTES'
   | 'VIDEOS'
   | 'CONTESTS'
+  | 'CHALLENGES'
   | 'TEAM_BOARD'
   | 'MEETINGS'
   | 'GOAL_REMINDERS'
@@ -1985,6 +2026,12 @@ export const api = {
   setNotificationChoice: (kind: NotificationKind, on: boolean) =>
     send<NotificationChoice[]>('/api/notifications/choices', 'PUT', { kind, on }),
 
+  challenges: () => send<Challenges>('/api/challenges'),
+  createChallenge: (c: { userIds: number[]; measures: GoalMeasure[]; startDate: string; endDate: string }) =>
+    send<Challenge>('/api/challenges', 'POST', c),
+  answerChallenge: (id: number, a: { accept?: boolean; tellChanges?: boolean }) =>
+    send<Challenge>(`/api/challenges/${id}`, 'PUT', a),
+  cancelChallenge: (id: number) => send<void>(`/api/challenges/${id}`, 'DELETE'),
   contests: () => send<Contest[]>('/api/contests'),
   contestPeople: () => send<{ userId: number; name: string }[]>('/api/contests/people'),
   createContest: (c: ContestInput) => send<Contest>('/api/contests', 'POST', c),

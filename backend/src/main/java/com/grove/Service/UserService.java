@@ -29,6 +29,8 @@ import com.grove.Repository.CallInRepository;
 import com.grove.Repository.ConversationRepository;
 import com.grove.Repository.EmployeeMeetingRepository;
 import com.grove.Repository.MeetingAssignmentRepository;
+import com.grove.Repository.ChallengeEntryRepository;
+import com.grove.Repository.ChallengeRepository;
 import com.grove.Repository.ContestEntryRepository;
 import com.grove.Repository.ManagerOnDutyRepository;
 import com.grove.Repository.ShiftRepository;
@@ -73,6 +75,8 @@ public class UserService {
 	private final PushSubscriptionRepository pushRepo;
 	private final TodoAssignmentRepository todoRepo;
 	private final ContestEntryRepository contestEntryRepo;
+	private final ChallengeRepository challengeRepo;
+	private final ChallengeEntryRepository challengeEntryRepo;
 	private final UserNotificationRepository notificationRepo;
 	private final ManagerOnDutyRepository modRepo;
 	private final CallInRepository callInRepo;
@@ -101,6 +105,7 @@ public class UserService {
 			com.grove.Repository.TemplateShiftRepository templateShiftRepo, com.grove.Repository.TemplateNoteRepository templateNoteRepo,
 			com.grove.Repository.TemplateModRepository templateModRepo,
 			PushSubscriptionRepository pushRepo, TodoAssignmentRepository todoRepo, ContestEntryRepository contestEntryRepo,
+			ChallengeRepository challengeRepo, ChallengeEntryRepository challengeEntryRepo,
 			UserNotificationRepository notificationRepo, ManagerOnDutyRepository modRepo, CallInRepository callInRepo, ConversationRepository conversationRepo,
 			MeetingAssignmentRepository meetingAssignmentRepo, EmployeeMeetingRepository meetingRepo,
 			com.grove.Repository.MeetingTopicRepository meetingTopicRepo, com.grove.Repository.MeetingTopicDoneRepository meetingTopicDoneRepo, com.grove.Repository.TeamGuessRepository teamGuessRepo,
@@ -127,6 +132,8 @@ public class UserService {
 		this.pushRepo = pushRepo;
 		this.todoRepo = todoRepo;
 		this.contestEntryRepo = contestEntryRepo;
+		this.challengeRepo = challengeRepo;
+		this.challengeEntryRepo = challengeEntryRepo;
 		this.notificationRepo = notificationRepo;
 		this.modRepo = modRepo;
 		this.callInRepo = callInRepo;
@@ -320,6 +327,10 @@ public class UserService {
 		todoRepo.deleteByAssigneeId(user.getUserId());
 		// Their contest entries go; contests they made stay.
 		contestEntryRepo.deleteByUserId(user.getUserId());
+		// Challenges they made go, and they drop out of other people's.
+		challengeEntryRepo.deleteForCreator(user.getUserId());
+		challengeRepo.deleteByCreatedBy(user.getUserId());
+		challengeEntryRepo.deleteByUserId(user.getUserId());
 		notificationRepo.deleteByUserId(user.getUserId());
 		// Their own meetings go. Ones they held with other people stay, shown as held by a former employee.
 		meetingRepo.deleteByEmployeeId(user.getUserId());

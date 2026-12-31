@@ -24,6 +24,8 @@ public enum NotificationKind {
 		"A video is assigned to you."),
 	CONTESTS("Contests",
 		"Your place in a contest changes, a team takes the lead, or a contest ends."),
+	CHALLENGES("Challenges",
+		"Someone challenges you or answers yours, you and someone else trade places, or a challenge ends."),
 	TEAM_BOARD("Team board",
 		"Someone posts on the team board, or comments on your post."),
 	MEETINGS("Employee meetings",

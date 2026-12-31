@@ -101,7 +101,7 @@ public class NotificationSettingsService {
 			case PAYROLL_NOTES -> perms.has(u, Permission.PAYROLL_NOTES) || perms.has(u, Permission.VIEW_PAYROLL);
 			case VIDEOS, TEAM_BOARD, MEETINGS, EMPLOYEE_INFO, TODOS_PAST_DUE -> role.isStaff();
 			case ASSIGNED_TODOS_NOT_DONE -> TodoService.assigns(u);
-			case CONTESTS -> role.isStaff() && role != Role.RECEPTIONIST;
+			case CONTESTS, CHALLENGES -> role.isStaff() && role != Role.RECEPTIONIST;
 			case OPEN_TIMECARDS -> perms.has(u, Permission.TIMECARD_ALERTS);
 		};
 	}

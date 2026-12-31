@@ -110,7 +110,10 @@ function Header() {
       ...page(isStaff, '/videos', 'Videos'),
       ...page(manages, '/admin', 'Manage videos'),
     ] },
-    { label: 'Contests', items: page(isStaff, '/contests', 'Contests') },
+    { label: 'Contests', items: [
+      ...page(isStaff, '/contests', 'Contests'),
+      ...page(isStaff && role !== 'RECEPTIONIST', '/challenges', 'Challenge'),
+    ] },
     { label: 'Numbers', items: [
       ...page(hasMyWeek(role), '/my-week', 'My week'),
       ...page(manages, '/admin/stats', 'Leaderboards'),
@@ -291,6 +294,7 @@ function Gate({ children }: { children: React.ReactNode }) {
     || pathname.startsWith('/payroll-cost')
     || pathname.startsWith('/team-guesses');
   const needsStaff = pathname.startsWith('/videos') || pathname.startsWith('/account') || pathname.startsWith('/contests')
+    || pathname.startsWith('/challenges')
     || pathname.startsWith('/notifications') || pathname.startsWith('/meetings') || pathname.startsWith('/onboarding');
   const needsEmployeeInfo = pathname.startsWith('/employee-info');
   const needsMeetingRecord = pathname.startsWith('/meetings/record');
