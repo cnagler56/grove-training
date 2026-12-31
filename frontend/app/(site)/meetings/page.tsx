@@ -14,7 +14,7 @@ import { TopicsToDiscuss, usePendingTopics } from '@/src/components/MeetingTopic
 import MeetingList, { EmployeeMeetings } from '@/src/components/MeetingList';
 import { formatDate, formatDateTime } from '@/src/lib/format';
 import { useUnsavedChangesGuard } from '@/src/lib/leaveGuard';
-import { assignsMeetings, onSchedule } from '@/src/lib/roles';
+import { assignsMeetings, canManageSite, onSchedule } from '@/src/lib/roles';
 import { todayIso } from '@/src/lib/schedule';
 import { useUser } from '@/src/lib/UserContext';
 
@@ -130,10 +130,10 @@ function Meetings({ preset }: { preset: number | null }) {
         <p className="card p-5 text-sm opacity-80">No one is assigned to meet with you.</p>
       )}
 
-      {assignsMeetings(user?.roles) && (
+      {canManageSite(user?.roles) && (
         <p className="text-sm">
           <Link href="/meetings/record" className="font-semibold text-[var(--accent-strong)] hover:underline">
-            Assign managers and see everyone&apos;s meetings
+            {assignsMeetings(user?.roles) ? <>Assign managers and see everyone&apos;s meetings</> : 'See who is meeting with whom'}
           </Link>
         </p>
       )}

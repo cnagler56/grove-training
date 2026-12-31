@@ -134,11 +134,10 @@ class MeetingTests {
 	}
 
 	@Test
-	void onlyOwnersAndGeneralManagersAssignOrSeeTheRecord() throws Exception {
+	void onlyOwnersAndGeneralManagersAssign() throws Exception {
 		assign(owner, maxId, "WEEKLY", null, avaId).andExpect(status().isCreated());
 		long id = assignmentId(avaId);
 		for (Cookie who : List.of(max, ava, rae)) {
-			mvc.perform(get("/api/meetings/record").cookie(who)).andExpect(status().isForbidden());
 			assign(who, miaId, "WEEKLY", null, raeId).andExpect(status().isForbidden());
 			change(who, id, miaId, "MONTHLY", null).andExpect(status().isForbidden());
 			mvc.perform(delete("/api/meetings/assignments/" + id).cookie(who)).andExpect(status().isForbidden());
@@ -146,6 +145,27 @@ class MeetingTests {
 		assign(gm, maxId, "MONTHLY", null, raeId).andExpect(status().isCreated())
 			.andExpect(jsonPath("$.assignments[*].employeeName").value(contains("Ava Stone", "Rae Cole")))
 			.andExpect(jsonPath("$.assignments[1].nextDue").value(today.plusMonths(1).toString()));
+	}
+
+	@Test
+	void managersLookAtTheRecordWithoutChangingIt() throws Exception {
+		assign(owner, maxId, "WEEKLY", null, avaId).andExpect(status().isCreated());
+		assign(owner, gmId, "WEEKLY", null, miaId).andExpect(status().isCreated());
+		record(max, avaId, today, NOTES).andExpect(status().isCreated());
+		// Mia sees Max's meetings with Ava, but not her own or other managers' meetings, and no notes.
+		String seen = mvc.perform(get("/api/meetings/record").cookie(mia)).andExpect(status().isOk())
+			.andExpect(jsonPath("$.assignments[*].employeeName").value(contains("Ava Stone")))
+			.andExpect(jsonPath("$.assignments[0].managerName").value("Max Hart"))
+			.andExpect(jsonPath("$.assignments[0].lastMeeting").value(today.toString()))
+			.andExpect(jsonPath("$.assignments[0].canChange").value(false))
+			.andExpect(jsonPath("$.managers.length()").value(0))
+			.andExpect(jsonPath("$.employees.length()").value(0))
+			.andExpect(jsonPath("$.history.length()").value(0))
+			.andReturn().getResponse().getContentAsString();
+		assertThat(seen).doesNotContain(NOTES);
+		for (Cookie who : List.of(ava, rae)) {
+			mvc.perform(get("/api/meetings/record").cookie(who)).andExpect(status().isForbidden());
+		}
 	}
 
 	@Test

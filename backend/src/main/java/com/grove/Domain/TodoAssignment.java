@@ -51,6 +51,10 @@ public class TodoAssignment {
 	@Column(name = "celebration")
 	private Boolean celebration;
 
+	/** The due date people were told had passed, so each one is told about once. */
+	@Column(name = "overdue_told_for")
+	private LocalDate overdueToldFor;
+
 	public Long getId() { return id; }
 
 	public String getText() { return text; }
@@ -70,6 +74,9 @@ public class TodoAssignment {
 
 	public boolean isCelebration() { return Boolean.TRUE.equals(celebration); }
 	public void setCelebration(Boolean celebration) { this.celebration = celebration; }
+
+	public LocalDate getOverdueToldFor() { return overdueToldFor; }
+	public void setOverdueToldFor(LocalDate overdueToldFor) { this.overdueToldFor = overdueToldFor; }
 
 	public LocalDateTime getCompletedAt() { return completedAt; }
 	public void setCompletedAt(LocalDateTime completedAt) { this.completedAt = completedAt; }

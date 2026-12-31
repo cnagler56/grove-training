@@ -1,5 +1,6 @@
 package com.grove.Repository;
 
+import java.time.LocalDate;
 import java.util.List;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -18,6 +19,8 @@ public interface TodoAssignmentRepository extends JpaRepository<TodoAssignment, 
 	List<TodoAssignment> findByAssignedByOrderByAssignedAtDesc(Long assignedBy);
 
 	List<TodoAssignment> findByCelebrationTrueOrderByAssignedAtAsc();
+
+	List<TodoAssignment> findByCompletedAtIsNullAndDueDateBeforeOrderByDueDateAscIdAsc(LocalDate day);
 
 	boolean existsByAssigneeIdAndTextAndCompletedAtIsNull(Long assigneeId, String text);
 

@@ -37,10 +37,12 @@ import com.grove.Repository.CelebrationTodoRepository;
 import com.grove.Repository.TodoAssignmentRepository;
 import com.grove.Repository.TodoItemRepository;
 import com.grove.Repository.TodoTransferRepository;
+import com.grove.Repository.UserNotificationRepository;
 import com.grove.Repository.UserRepository;
 import com.grove.Repository.UserSessionRepository;
 import com.grove.Service.CelebrationTodoService;
 import com.grove.Service.SessionService;
+import com.grove.Service.TodoReminderService;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -56,12 +58,15 @@ class TodoTests {
 	@Autowired CelebrationTodoRepository celebrationRecords;
 	@Autowired CelebrationTodoService celebrationTodos;
 	@Autowired AppSettingRepository settings;
+	@Autowired UserNotificationRepository inbox;
+	@Autowired TodoReminderService reminders;
 	@MockBean JavaMailSender mailSender;
 
 	private Cookie owner, gm, manager, manager2, rae, rio, lead, stylist;
 
 	@BeforeEach
 	void setUp() throws Exception {
+		inbox.deleteAll();
 		assignments.deleteAll();
 		items.deleteAll();
 		transfers.deleteAll();
@@ -493,6 +498,63 @@ class TodoTests {
 		pick(owner, "gm@grove.test", status().isOk());
 		mvc.perform(get("/api/todos/celebrations/person").cookie(manager)).andExpect(jsonPath("$.person.name").value("Gia Ray"));
 		mvc.perform(get("/api/todos/mine").cookie(gm)).andExpect(jsonPath("$.length()").value(3));
+	}
+
+	@Test
+	void aToDoNotDoneByItsDueDateIsToldAboutOnce() throws Exception {
+		LocalDate due = LocalDate.now(ZoneId.of("America/Chicago")).plusDays(3);
+		assignDue("Restock retail", userId("rae@grove.test"), "\"" + due + "\"", status().isCreated());
+		assignDue("Sweep", userId("rae@grove.test"), "\"" + due + "\"", status().isCreated());
+		assignDue("Done in time", userId("rio@grove.test"), "\"" + due + "\"", status().isCreated());
+		assignDue("No date", userId("rio@grove.test"), "null", status().isCreated());
+		mvc.perform(put("/api/todos/" + todo("Done in time").getId() + "/done").cookie(rio)).andExpect(status().isOk());
+
+		// Not on the day it's due, which isn't over yet.
+		reminders.remind(due);
+		assertThat(inbox.findAll()).isEmpty();
+		reminders.remind(due.plusDays(1));
+		reminders.remind(due.plusDays(1));
+		reminders.remind(due.plusDays(2));
+		String was = " (was due " + due.format(java.time.format.DateTimeFormatter.ofPattern("MMM d")) + ")";
+		assertThat(told("rae@grove.test")).containsExactly("2 to-dos past due: Restock retail" + was + ", Sweep" + was);
+		assertThat(told("manny@grove.test")).containsExactly(
+			"2 to-dos you assigned aren't done: Rae Hill: Restock retail" + was + ", Rae Hill: Sweep" + was);
+		assertThat(inbox.findAll()).hasSize(2);
+
+		// Handed to someone else while late: they hear about it too.
+		transfer(manager, todo("Sweep").getId(), "rio@grove.test", status().isOk());
+		reminders.remind(due.plusDays(3));
+		assertThat(told("rio@grove.test")).containsExactly("To-do past due: Sweep" + was);
+	}
+
+	@Test
+	void assignersCanTurnOffHearingAboutUndoneToDos() throws Exception {
+		LocalDate due = LocalDate.now(ZoneId.of("America/Chicago"));
+		for (Cookie who : List.of(owner, gm, manager, lead)) {
+			mvc.perform(get("/api/notifications/choices").cookie(who))
+				.andExpect(jsonPath("$[?(@.kind=='ASSIGNED_TODOS_NOT_DONE')].on").value(true));
+		}
+		for (Cookie who : List.of(rae, stylist)) {
+			mvc.perform(get("/api/notifications/choices").cookie(who))
+				.andExpect(jsonPath("$[?(@.kind=='ASSIGNED_TODOS_NOT_DONE')]").isEmpty())
+				.andExpect(jsonPath("$[?(@.kind=='TODOS_PAST_DUE')].on").value(true));
+		}
+		mvc.perform(put("/api/notifications/choices").cookie(manager).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"kind\":\"ASSIGNED_TODOS_NOT_DONE\",\"on\":false}")).andExpect(status().isOk());
+		assignDue("Restock retail", userId("rae@grove.test"), "\"" + due + "\"", status().isCreated());
+		// Your own to-do is one message, not two.
+		mvc.perform(post("/api/todos").cookie(owner).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"text\":\"Pay the rent\",\"userIds\":[" + userId("owner@grove.test") + "],\"dueDate\":\"" + due + "\"}"))
+			.andExpect(status().isCreated());
+		reminders.remind(due.plusDays(1));
+		assertThat(told("rae@grove.test")).hasSize(1);
+		assertThat(told("manny@grove.test")).isEmpty();
+		assertThat(told("owner@grove.test")).hasSize(1).first().asString().startsWith("To-do past due: Pay the rent");
+	}
+
+	private List<String> told(String email) {
+		Long id = userId(email);
+		return inbox.findAll().stream().filter(n -> n.getUserId().equals(id)).map(n -> n.getTitle() + ": " + n.getBody()).toList();
 	}
 
 	private void celebrate(String email, LocalDate birthday, LocalDate hired) {

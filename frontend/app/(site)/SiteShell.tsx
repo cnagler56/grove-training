@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '@/src/lib/api';
 import { UserProvider, useUser } from '@/src/lib/UserContext';
-import { assignsMeetings, canManageSite, hasTodos, onSchedule, seesEmployeeInfo } from '@/src/lib/roles';
+import { canManageSite, hasTodos, onSchedule, seesEmployeeInfo } from '@/src/lib/roles';
 import { useOpenTodos, useSchedulesToReview } from '@/src/lib/useOpenTodos';
 import { clearDelivered } from '@/src/lib/push';
 import AdpEmailPopup from '@/src/components/AdpEmailPopup';
@@ -135,7 +135,7 @@ function Header() {
     ] },
     { label: 'Meetings', items: [
       ...page(isStaff, '/meetings', 'Meetings'),
-      ...page(assignsMeetings(role), '/meetings/record', 'Meeting record'),
+      ...page(manages, '/meetings/record', 'Meeting record'),
     ] },
     { label: 'Settings', items: [
       ...page(isOwner, '/admin/settings', 'Settings'),
@@ -311,7 +311,7 @@ function Gate({ children }: { children: React.ReactNode }) {
     (needsAdmin && !canManageSite(user.roles))
     || (needsOwner && user.roles !== 'OWNER')
     || (needsStaff && user.roles === 'CUSTOMER')
-    || (needsMeetingRecord && !assignsMeetings(user.roles))
+    || (needsMeetingRecord && !canManageSite(user.roles))
     || (needsMyWeek && !hasMyWeek(user.roles))
     || (needsTimeOff && !onSchedule(user.roles) && !perms.approveTimeOff)
     || (needsCalendar && !seesCalendar(user.roles, perms))

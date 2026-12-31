@@ -260,7 +260,8 @@ export default function TodosPage() {
                   </div>
 
                   <div className="sm:max-w-xs">
-                    <DateField label="Due date (optional)" value={dueDate} onChange={setDueDate} />
+                    <DateField label="Due date (optional)" value={dueDate} onChange={setDueDate}
+                      hint="If it isn't done by then, you both get a notification the next morning." />
                   </div>
 
                   <fieldset className="text-sm">

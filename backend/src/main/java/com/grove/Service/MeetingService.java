@@ -52,8 +52,8 @@ import com.grove.Service.ReviewNumbersService.ReviewNumbers;
  * or monthly; the manager records each meeting with notes of what was discussed.
  *
  * Notes are read by the employee, the manager assigned to them now, and owners, no one
- * else. General managers see who is meeting with whom and what's due, but only read the
- * notes of people they meet with themselves.
+ * else. General managers and managers see who is meeting with whom and what's due for people
+ * ranked below them, but only read the notes of people they meet with themselves.
  *
  * Once the manager starts a meeting, the employee sees the same numbers on their own Meetings
  * page. Not call ins, and not the owner's topics for the manager: those stay with managers.
@@ -96,8 +96,8 @@ public class MeetingService {
 
 	/**
 	 * The Meeting record page. {@code managers} and {@code employees} are who can be picked when assigning
-	 * (employees who already have someone are left out). {@code history} is everyone with meetings on file,
-	 * for owners only; it's empty for general managers.
+	 * (employees who already have someone are left out); both are empty for managers, who can only look.
+	 * {@code history} is everyone with meetings on file, for owners only.
 	 */
 	public record MeetingRecord(List<AssignmentView> assignments, List<Person> managers, List<Person> employees, List<Person> history) {}
 
@@ -347,7 +347,8 @@ public class MeetingService {
 
 	/** Who is meeting with whom. A general manager sees it for the people ranked below them. */
 	public MeetingRecord record(User viewer) {
-		requireAssigner(viewer);
+		if (!viewer.getRoles().canManageSite()) throw forbidden("Only managers and up can see the meeting record");
+		boolean assigns = isAssigner(viewer);
 		List<User> everyone = users.findAll();
 		Map<Long, User> byId = byId(everyone);
 		List<AssignmentView> all = current(viewer, today());
@@ -355,8 +356,8 @@ public class MeetingService {
 		Set<Long> withMeetings = meetings.latest().stream().map(Latest::getEmployeeId).collect(Collectors.toSet());
 		return new MeetingRecord(
 			all.stream().filter(a -> outranks(viewer, byId.get(a.employeeId()))).toList(),
-			people(everyone, u -> canBeManager(viewer, u)),
-			people(everyone, u -> isEmployee(u) && outranks(viewer, u) && !taken.contains(u.getUserId())),
+			people(everyone, u -> assigns && canBeManager(viewer, u)),
+			people(everyone, u -> assigns && isEmployee(u) && outranks(viewer, u) && !taken.contains(u.getUserId())),
 			viewer.getRoles() != Role.OWNER ? List.of() : people(everyone, u -> withMeetings.contains(u.getUserId())));
 	}
 

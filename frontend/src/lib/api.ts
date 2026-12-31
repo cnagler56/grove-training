@@ -1405,6 +1405,8 @@ export type NotificationKind =
   | 'PTO_REQUESTS'
   | 'MY_REQUESTS'
   | 'SCHEDULE'
+  | 'TODOS_PAST_DUE'
+  | 'ASSIGNED_TODOS_NOT_DONE'
   | 'PAYROLL_NOTES'
   | 'VIDEOS'
   | 'CONTESTS'

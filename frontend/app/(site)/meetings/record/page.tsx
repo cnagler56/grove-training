@@ -12,7 +12,7 @@ import { useUser } from '@/src/lib/UserContext';
 
 /**
  * Who is meeting with whom, grouped by manager: the last meeting, and what's due or
- * overdue. Owners and general managers assign managers here. Only owners can open
+ * overdue. Owners and general managers assign managers here; managers can only look. Only owners can open
  * everyone's notes; the server enforces all of it.
  */
 export default function MeetingRecordPage() {
@@ -63,6 +63,10 @@ export default function MeetingRecordPage() {
 
       {showForm && record.employees.length > 0 && (
         <AssignForm record={record} onAssigned={(r, message) => { changed(r, message); setAssigning(false); }} />
+      )}
+
+      {record.assignments.length === 0 && record.employees.length === 0 && (
+        <p className="card p-5 text-sm opacity-80">No meetings are assigned yet.</p>
       )}
 
       {stuck.length > 0 && (

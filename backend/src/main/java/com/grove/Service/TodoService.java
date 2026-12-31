@@ -249,6 +249,8 @@ public class TodoService {
 		record.setTransferredAt(LocalDateTime.now(zone));
 		transfers.save(record);
 		t.setAssigneeId(to.getUserId());
+		// If it's past due, the person who has it now hears about it too.
+		t.setOverdueToldFor(null);
 		return view(assignments.save(t));
 	}
 
@@ -281,8 +283,12 @@ public class TodoService {
 	}
 
 	/** Managers and up, and leads (to owners). */
+	static boolean assigns(User u) {
+		return u.isAdmin() || u.getRoles() == Role.LEAD;
+	}
+
 	private static void requireCanAssign(User viewer) {
-		if (!viewer.isAdmin() && viewer.getRoles() != Role.LEAD) {
+		if (!assigns(viewer)) {
 			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only owners, general managers, managers, and leads can assign to-dos");
 		}
 	}
