@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { api, type MeetingAssignment, type MeetingRecord, type MyMeetings, type PendingTopic } from '@/src/lib/api';
-import { AssignForm, AssignmentRow } from '@/src/components/MeetingAssignments';
+import { AssignForm, AssignmentRow, EndedRow } from '@/src/components/MeetingAssignments';
 import { MeetingRhythm } from '@/src/components/MeetingDue';
 import MeetingFields from '@/src/components/MeetingFields';
 import ReviewNumbers from '@/src/components/ReviewNumbers';
@@ -164,6 +164,16 @@ function Meetings({ employeeId }: { employeeId: number | null }) {
         <p className="text-sm"><b>No one assigned:</b> {unassigned.map((e) => e.name).join(', ')}</p>
       )}
 
+      {record && record.ended.length > 0 && (
+        <section className="card p-5">
+          <h2 className="text-lg font-extrabold">Ended meetings</h2>
+          <p className="mt-1 text-sm opacity-70">No one meets with them now. Assign meetings again and all of this comes along.</p>
+          <ul className="mt-1 divide-y divide-[var(--border)]">
+            {record.ended.map((e) => <EndedRow key={e.employeeId} item={e} onChanged={load} />)}
+          </ul>
+        </section>
+      )}
+
       {isEmployee && user && <MyGoals userId={user.userId} refresh={checks} />}
 
       {isEmployee && (
@@ -179,7 +189,7 @@ function Meetings({ employeeId }: { employeeId: number | null }) {
           <p className="mt-1 text-xs opacity-60">
             Other employees can&apos;t see these. Only you, owners, and the manager who meets with you can.
           </p>
-          <div className="mt-2"><MeetingList meetings={data.meetings} mine /></div>
+          <div className="mt-2"><MeetingList meetings={data.meetings} skips={data.skips} mine /></div>
         </section>
       )}
 
@@ -194,7 +204,8 @@ function Meetings({ employeeId }: { employeeId: number | null }) {
             <option value="">Pick an employee</option>
             {record.history.map((p) => <option key={p.userId} value={p.userId}>{p.name}</option>)}
           </select>
-          {lookUp && <div className="mt-2"><EmployeeMeetings key={lookUp} employeeId={lookUp} onChanged={load} /></div>}
+          {lookUp && <div className="mt-2"><EmployeeMeetings key={lookUp} employeeId={lookUp}
+            employeeName={record.history.find((p) => p.userId === lookUp)?.name ?? ''} onChanged={load} /></div>}
         </section>
       )}
     </div>

@@ -100,9 +100,10 @@ public class MeetingGoalService {
 	/**
 	 * Current goals first, then past ones, newest first. {@code through}: the last day in this week's numbers,
 	 * null when none are in; {@code missing}: earlier days this week that aren't in them. {@code measures} is
-	 * empty unless the viewer can set goals.
+	 * empty unless the viewer can set goals. {@code canStop}: also true for owners, and for whoever met with
+	 * them last once the meetings ended, so no goal is left running with nobody to stop it.
 	 */
-	public record GoalList(boolean linked, boolean canSet, LocalDate through, List<LocalDate> missing, List<GoalView> goals,
+	public record GoalList(boolean linked, boolean canSet, boolean canStop, LocalDate through, List<LocalDate> missing, List<GoalView> goals,
 		List<MeasureView> measures, WeekPlan plan) {}
 
 	public record GoalInput(GoalMeasure measure, BigDecimal target, LocalDate reachBy) {}
@@ -164,7 +165,9 @@ public class MeetingGoalService {
 
 	/** A new target or date. What it measures stays. */
 	public GoalList change(User viewer, Long id, GoalInput input) {
-		MeetingGoal g = currentGoal(viewer, id);
+		MeetingGoal g = findGoal(id);
+		requireManagerOf(viewer, g.getEmployeeId());
+		requireCurrent(g);
 		if (input == null) throw bad("Enter the goal");
 		fill(g, input, today());
 		goals.save(g);
@@ -173,7 +176,9 @@ public class MeetingGoalService {
 
 	/** Stop a goal. One set today was likely a mistake and goes away; an older one moves to past goals. */
 	public GoalList stop(User viewer, Long id) {
-		MeetingGoal g = currentGoal(viewer, id);
+		MeetingGoal g = findGoal(id);
+		if (!meetings.canStopGoals(viewer, g.getEmployeeId())) throw forbidden("Only an owner or the manager who meets with them can stop a goal");
+		requireCurrent(g);
 		if (g.getSetOn().equals(today())) {
 			goals.delete(g);
 		} else {
@@ -197,11 +202,12 @@ public class MeetingGoalService {
 		g.setReachBy(input.reachBy());
 	}
 
-	private MeetingGoal currentGoal(User viewer, Long id) {
-		MeetingGoal g = goals.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "That goal is gone"));
-		requireManagerOf(viewer, g.getEmployeeId());
+	private MeetingGoal findGoal(Long id) {
+		return goals.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "That goal is gone"));
+	}
+
+	private void requireCurrent(MeetingGoal g) {
 		if (!g.isCurrent(today())) throw bad("That goal has ended. Set a new one instead.");
-		return g;
 	}
 
 	private void requireManagerOf(User viewer, Long employeeId) {
@@ -222,7 +228,7 @@ public class MeetingGoalService {
 		List<MeasureView> measures = !canSet || !n.linked() ? List.of() : Arrays.stream(GoalMeasure.values())
 			.filter(m -> m.appliesTo(employee.getRoles()))
 			.map(m -> new MeasureView(m, m.label(), m.unit(), latest(n, m, null))).toList();
-		return new GoalList(n.linked(), canSet, n.soFar() == null ? null : n.soFar().through(),
+		return new GoalList(n.linked(), canSet, meetings.canStopGoals(viewer, employee.getUserId()), n.soFar() == null ? null : n.soFar().through(),
 			n.soFar() == null ? List.of() : n.soFar().missing(), views, measures, plan.week());
 	}
 

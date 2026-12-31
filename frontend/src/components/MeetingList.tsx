@@ -1,29 +1,32 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { api, type Meeting, type MeetingNumbers } from '@/src/lib/api';
+import { api, type Meeting, type MeetingNumbers, type MeetingSkip } from '@/src/lib/api';
 import { formatDate } from '@/src/lib/format';
 import { useUnsavedChangesGuard } from '@/src/lib/leaveGuard';
 import { useDialogs } from './Dialogs';
 import { HaircutTimesTable } from './HaircutTimes';
 import MeetingFields from './MeetingFields';
-import GoalsView, { useGoals } from './MeetingGoals';
+import GoalsView, { useGoals, useGoalSaving } from './MeetingGoals';
 import { ReviewNumbersTable } from './ReviewNumbers';
 
 const FIRST_SHOWN = 5;
 
-/** Fetches and shows one employee's goals and meetings, for the manager who meets with them and for owners. */
-export function EmployeeMeetings({ employeeId, onChanged }: { employeeId: number; onChanged: () => void }) {
+/** Fetches and shows one employee's goals, meetings, and skipped ones, for the manager who meets with them and for owners. */
+export function EmployeeMeetings({ employeeId, employeeName, onChanged }: { employeeId: number; employeeName: string; onChanged: () => void }) {
   const [meetings, setMeetings] = useState<Meeting[] | null>(null);
+  const [skips, setSkips] = useState<MeetingSkip[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    api.employeeMeetings(employeeId).then(setMeetings)
+    Promise.all([api.employeeMeetings(employeeId), api.meetingSkips(employeeId)])
+      .then(([m, s]) => { setMeetings(m); setSkips(s); })
       .catch((e) => setError(e instanceof Error ? e.message : 'Could not load the meetings'));
   }, [employeeId]);
   useEffect(load, [load]);
 
-  const { goals } = useGoals(employeeId);
+  const { goals, set } = useGoals(employeeId);
+  const saving = useGoalSaving(employeeId, employeeName, goals, (g) => { set(g); onChanged(); });
 
   if (error) return <p className="text-sm text-[var(--danger)]">{error}</p>;
   if (!meetings) return <p className="text-sm opacity-60">Loading…</p>;
@@ -32,30 +35,47 @@ export function EmployeeMeetings({ employeeId, onChanged }: { employeeId: number
       {goals && goals.goals.length > 0 && (
         <div className="border-b border-[var(--border)] py-2">
           <h3 className="text-sm font-extrabold">Goals</h3>
-          <GoalsView list={goals} empty="No current goals." />
+          <GoalsView list={goals} empty="No current goals." onStop={goals.canStop ? (g) => void saving.stop(g) : undefined} />
+          {saving.error && <p className="mt-1 text-sm text-[var(--danger)]">{saving.error}</p>}
         </div>
       )}
-      <MeetingList meetings={meetings} onChanged={() => { load(); onChanged(); }} />
+      <MeetingList meetings={meetings} skips={skips} onChanged={() => { load(); onChanged(); }} />
     </>
   );
 }
 
-/** Meetings with their notes, newest first. Only the latest few until you ask for the rest. */
-export default function MeetingList({ meetings, onChanged, mine = false }: { meetings: Meeting[]; onChanged?: () => void; mine?: boolean }) {
+/** Meetings with their notes, and skipped ones with the reason, newest first. Only the latest few until you ask for the rest. */
+export default function MeetingList({ meetings, skips, onChanged, mine = false }: {
+  meetings: Meeting[]; skips: MeetingSkip[]; onChanged?: () => void; mine?: boolean;
+}) {
   const [all, setAll] = useState(false);
-  if (meetings.length === 0) return <p className="text-sm opacity-60">No meetings yet.</p>;
-  const shown = all ? meetings : meetings.slice(0, FIRST_SHOWN);
+  const rows = [
+    ...meetings.map((m) => ({ date: m.date, row: <MeetingItem key={m.id} meeting={m} onChanged={onChanged} mine={mine} /> })),
+    ...skips.map((s) => ({ date: s.dueDate, row: <SkippedItem key={`skip-${s.id}`} skip={s} /> })),
+  ].sort((a, b) => b.date.localeCompare(a.date));
+  if (rows.length === 0) return <p className="text-sm opacity-60">No meetings yet.</p>;
+  const shown = all ? rows : rows.slice(0, FIRST_SHOWN);
   return (
     <>
       <ul className="divide-y divide-[var(--border)]">
-        {shown.map((m) => <MeetingItem key={m.id} meeting={m} onChanged={onChanged} mine={mine} />)}
+        {shown.map((r) => r.row)}
       </ul>
-      {shown.length < meetings.length && (
+      {shown.length < rows.length && (
         <button type="button" className="mt-2 text-sm font-bold text-[var(--accent-strong)] hover:underline" onClick={() => setAll(true)}>
-          Show all {meetings.length} meetings
+          Show all {rows.length}
         </button>
       )}
     </>
+  );
+}
+
+function SkippedItem({ skip: s }: { skip: MeetingSkip }) {
+  return (
+    <li className="py-3 text-sm">
+      <div className="font-bold">Skipped, was due {formatDate(s.dueDate)}</div>
+      <div className="text-xs opacity-60">By {s.managerName} on {formatDate(s.skippedOn)}</div>
+      <p className="mt-1.5 whitespace-pre-wrap break-words">{s.reason}</p>
+    </li>
   );
 }
 

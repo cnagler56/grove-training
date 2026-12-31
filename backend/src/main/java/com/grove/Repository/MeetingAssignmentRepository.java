@@ -16,7 +16,12 @@ public interface MeetingAssignmentRepository extends JpaRepository<MeetingAssign
 
 	List<MeetingAssignment> findByEndedAtIsNull();
 
+	List<MeetingAssignment> findByEndedAtIsNotNull();
+
 	Optional<MeetingAssignment> findFirstByEmployeeIdAndEndedAtIsNull(Long employeeId);
+
+	/** The current one, or the last one if they've all ended. */
+	Optional<MeetingAssignment> findFirstByEmployeeIdOrderByIdDesc(Long employeeId);
 
 	@Modifying
 	@Query("delete from MeetingAssignment a where a.employeeId = :userId")

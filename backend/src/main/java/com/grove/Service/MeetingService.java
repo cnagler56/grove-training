@@ -31,6 +31,7 @@ import com.grove.Domain.Dtos.Person;
 import com.grove.Domain.EmployeeMeeting;
 import com.grove.Domain.MeetingAssignment;
 import com.grove.Domain.MeetingFrequency;
+import com.grove.Domain.MeetingSkip;
 import com.grove.Domain.MeetingTopic;
 import com.grove.Domain.MeetingTopicDone;
 import com.grove.Domain.NotificationKind;
@@ -41,6 +42,8 @@ import com.grove.Domain.User;
 import com.grove.Repository.EmployeeMeetingRepository;
 import com.grove.Repository.EmployeeMeetingRepository.Latest;
 import com.grove.Repository.MeetingAssignmentRepository;
+import com.grove.Repository.MeetingGoalRepository;
+import com.grove.Repository.MeetingSkipRepository;
 import com.grove.Repository.MeetingTopicRepository;
 import com.grove.Repository.MeetingTopicDoneRepository;
 import com.grove.Repository.OpenMeetingRepository;
@@ -77,12 +80,21 @@ public class MeetingService {
 	}
 
 	/**
-	 * Who meets with whom, how often, and where it stands. {@code started}: at least one meeting held under it.
+	 * Who meets with whom, how often, and where it stands. {@code started}: at least one meeting held or skipped under it.
+	 * {@code goals}: how many of the employee's goals are still running. {@code history}: there's something in their past meetings.
 	 * {@code openSince}: when the manager started a meeting they haven't saved yet, or null.
 	 */
 	public record AssignmentView(Long id, Long employeeId, String employeeName, Long managerId, String managerName,
 		MeetingFrequency frequency, LocalDate lastMeeting, LocalDate nextDue, DueStatus status, boolean started, boolean canChange,
-		LocalDateTime openSince) {}
+		LocalDateTime openSince, int goals, boolean history) {}
+
+	/** A meeting that was skipped, and why. */
+	public record SkipView(Long id, LocalDate dueDate, String managerName, String reason, LocalDate skippedOn) {}
+
+	public record SkipInput(String reason) {}
+
+	/** Someone whose meetings ended and haven't been assigned again. {@code managerName}: who met with them last. */
+	public record EndedView(Long employeeId, String employeeName, String managerName, MeetingFrequency frequency, LocalDate endedOn, int goals) {}
 
 	public record MeetingView(Long id, Long employeeId, String employeeName, String managerName, LocalDate date, String notes,
 		LocalDateTime editedAt, boolean canEdit, boolean canDelete) {}
@@ -91,14 +103,16 @@ public class MeetingService {
 	public record MeetingNumbers(ReviewNumbers numbers, HaircutTimesService.HaircutTimes haircuts) {}
 
 	/** The Meetings page: the people you meet with, who meets with you, and your own meetings. */
-	public record MyMeetings(List<AssignmentView> people, AssignmentView withMe, List<MeetingView> meetings) {}
+	public record MyMeetings(List<AssignmentView> people, AssignmentView withMe, List<MeetingView> meetings, List<SkipView> skips) {}
 
 	/**
 	 * Who meets with whom, on the Meetings page for managers and up. {@code managers} and {@code employees} are who can be picked when assigning
 	 * (employees who already have someone are left out).
-	 * {@code history} is everyone with meetings on file, for owners only.
+	 * {@code ended} is people whose meetings ended with something to look back on: all of them for owners, and
+	 * the ones a manager used to meet with for that manager. {@code history} is everyone with meetings on file, for owners only.
 	 */
-	public record MeetingRecord(List<AssignmentView> assignments, List<Person> managers, List<Person> employees, List<Person> history) {}
+	public record MeetingRecord(List<AssignmentView> assignments, List<Person> managers, List<Person> employees, List<EndedView> ended,
+		List<Person> history) {}
 
 	public record AssignInput(Long managerId, List<Long> employeeIds, MeetingFrequency frequency, LocalDate firstDue) {}
 
@@ -135,12 +149,14 @@ public class MeetingService {
 	private final ReviewNumbersService numbers;
 	private final PermissionService perms;
 	private final OpenMeetingRepository open;
+	private final MeetingGoalRepository goals;
+	private final MeetingSkipRepository skips;
 	private final ObjectMapper json;
 	private final ZoneId zone;
 
 	public MeetingService(MeetingAssignmentRepository assignments, EmployeeMeetingRepository meetings, UserRepository users,
 			PushService push, ReviewNumbersService numbers, HaircutTimesService haircuts, MeetingTopicRepository topics, MeetingTopicDoneRepository topicsDone, PermissionService perms,
-			OpenMeetingRepository open, ObjectMapper json, @Value("${app.time-zone:America/Chicago}") String zone) {
+			OpenMeetingRepository open, MeetingGoalRepository goals, MeetingSkipRepository skips, ObjectMapper json, @Value("${app.time-zone:America/Chicago}") String zone) {
 		this.assignments = assignments;
 		this.meetings = meetings;
 		this.users = users;
@@ -151,6 +167,8 @@ public class MeetingService {
 		this.topicsDone = topicsDone;
 		this.perms = perms;
 		this.open = open;
+		this.goals = goals;
+		this.skips = skips;
 		this.json = json;
 		this.zone = ZoneId.of(zone);
 	}
@@ -164,7 +182,7 @@ public class MeetingService {
 			current.stream().filter(a -> meetsWith(viewer, a)).toList(),
 			current.stream().filter(a -> a.employeeId().equals(viewer.getUserId()) && a.status() != DueStatus.NEEDS_MANAGER)
 				.findFirst().orElse(null),
-			views(viewer, meetings.findByEmployeeIdOrderByDateDescIdDesc(viewer.getUserId())));
+			views(viewer, meetings.findByEmployeeIdOrderByDateDescIdDesc(viewer.getUserId())), skipViews(viewer.getUserId()));
 	}
 
 	/** The viewer's meetings that are overdue or due within a week, for their to-do list. */
@@ -183,6 +201,36 @@ public class MeetingService {
 		return views(viewer, meetings.findByEmployeeIdOrderByDateDescIdDesc(employeeId));
 	}
 
+	/** The meetings skipped with this employee, newest first, for the same people as their notes. */
+	public List<SkipView> skipsFor(User viewer, Long employeeId) {
+		if (!canRead(viewer, employeeId)) throw forbidden("You can only see meetings for people you meet with");
+		return skipViews(employeeId);
+	}
+
+	private List<SkipView> skipViews(Long employeeId) {
+		List<MeetingSkip> all = skips.findByEmployeeIdOrderByDueDateDescIdDesc(employeeId);
+		Map<Long, User> people = byId(users.findAllById(all.stream().map(MeetingSkip::getManagerId).distinct().toList()));
+		return all.stream().map(s -> new SkipView(s.getId(), s.getDueDate(), nameOf(people.get(s.getManagerId())), s.getReason(),
+			s.getCreatedAt().toLocalDate())).toList();
+	}
+
+	/** Skip the next meeting, for whoever would hold it. The one after is a week or month later, and the reason stays on file. */
+	public synchronized AssignmentView skip(User viewer, Long employeeId, SkipInput input) {
+		MeetingAssignment a = assignmentHeldBy(viewer, employeeId);
+		if (a == null) throw forbidden("You can only skip meetings with people assigned to you");
+		String reason = input == null || input.reason() == null ? "" : input.reason().trim();
+		if (reason.isEmpty()) throw bad("Give a reason for skipping it");
+		if (reason.length() > TOPIC_LENGTH) throw bad("Keep the reason under " + TOPIC_LENGTH + " characters");
+		if (openFor(employeeId) != null) throw conflict("This meeting has started. Save it, or close it without saving, first.");
+		LocalDate due = view(viewer, employeeId).nextDue();
+		skips.save(new MeetingSkip(a, viewer.getUserId(), due, due.isBefore(today()) ? today() : due, reason, LocalDateTime.now(zone)));
+		return view(viewer, employeeId);
+	}
+
+	private AssignmentView view(User viewer, Long employeeId) {
+		return current(viewer, today()).stream().filter(a -> a.employeeId().equals(employeeId)).findFirst().orElseThrow();
+	}
+
 	/** Start a meeting: the employee is told, and sees the same numbers from now until it's saved or closed. */
 	public synchronized AssignmentView start(User viewer, Long employeeId) {
 		if (assignmentHeldBy(viewer, employeeId) == null) throw forbidden("You can only start meetings with people assigned to you");
@@ -191,7 +239,7 @@ public class MeetingService {
 			push.notify(NotificationKind.MEETINGS, List.of(employeeId), "Your meeting has started",
 				name(viewer) + " started your meeting. Open Meetings to see your numbers together.", PAGE);
 		}
-		return current(viewer, today()).stream().filter(a -> a.employeeId().equals(employeeId)).findFirst().orElseThrow();
+		return view(viewer, employeeId);
 	}
 
 	/** Close a started meeting without saving it. Nothing goes on record. */
@@ -356,7 +404,32 @@ public class MeetingService {
 			all.stream().filter(a -> outranks(viewer, byId.get(a.employeeId()))).toList(),
 			people(everyone, u -> canBeManager(viewer, u)),
 			people(everyone, u -> isEmployee(u) && outranks(viewer, u) && !taken.contains(u.getUserId())),
+			ended(viewer, byId, withMeetings),
 			viewer.getRoles() != Role.OWNER ? List.of() : people(everyone, u -> withMeetings.contains(u.getUserId())));
+	}
+
+	private List<EndedView> ended(User viewer, Map<Long, User> byId, Set<Long> withMeetings) {
+		Set<Long> current = assignments.findByEndedAtIsNull().stream().map(MeetingAssignment::getEmployeeId).collect(Collectors.toSet());
+		Map<Long, MeetingAssignment> last = new HashMap<>();
+		for (MeetingAssignment a : assignments.findByEndedAtIsNotNull()) {
+			if (!current.contains(a.getEmployeeId())) last.merge(a.getEmployeeId(), a, (x, y) -> x.getId() > y.getId() ? x : y);
+		}
+		Map<Long, Integer> running = runningGoals(today());
+		Set<Long> skipped = skips.findAll().stream().map(MeetingSkip::getEmployeeId).collect(Collectors.toSet());
+		return last.values().stream()
+			.filter(a -> byId.containsKey(a.getEmployeeId()) && isEmployee(byId.get(a.getEmployeeId())))
+			.filter(a -> viewer.getRoles() == Role.OWNER
+				|| (a.getManagerId().equals(viewer.getUserId()) && stillHolds(viewer, byId.get(a.getEmployeeId()))))
+			.filter(a -> withMeetings.contains(a.getEmployeeId()) || skipped.contains(a.getEmployeeId()) || running.containsKey(a.getEmployeeId()))
+			.map(a -> new EndedView(a.getEmployeeId(), name(byId.get(a.getEmployeeId())), nameOf(byId.get(a.getManagerId())),
+				a.getFrequency(), a.getEndedAt().toLocalDate(), running.getOrDefault(a.getEmployeeId(), 0)))
+			.sorted(Comparator.comparing((EndedView e) -> e.employeeName().toLowerCase())).toList();
+	}
+
+	/** How many goals each employee has running; people without any aren't in it. */
+	private Map<Long, Integer> runningGoals(LocalDate today) {
+		return goals.findByStoppedOnIsNullAndReachByGreaterThanEqualOrderByIdAsc(today).stream()
+			.collect(Collectors.toMap(g -> g.getEmployeeId(), g -> 1, Integer::sum));
 	}
 
 	/** Assign one manager to several employees. All or nothing. Synchronized so no one ends up with two managers. */
@@ -399,7 +472,8 @@ public class MeetingService {
 		User employee = users.findById(a.getEmployeeId()).orElseThrow(MeetingService::assignmentGone);
 		User manager = pickManager(viewer, input.managerId());
 		checkPair(manager, employee);
-		if (input.firstDue() != null && !input.firstDue().equals(a.getFirstDue()) && !meetings.existsByAssignmentId(a.getId())) {
+		if (input.firstDue() != null && !input.firstDue().equals(a.getFirstDue()) && !meetings.existsByAssignmentId(a.getId())
+				&& skips.findByEmployeeIdOrderByDueDateDescIdDesc(a.getEmployeeId()).stream().noneMatch(s -> s.getAssignmentId().equals(a.getId()))) {
 			a.setFirstDue(checkDue(input.firstDue()));
 		}
 		boolean newManager = !manager.getUserId().equals(a.getManagerId());
@@ -413,9 +487,21 @@ public class MeetingService {
 		}
 	}
 
-	/** Stop the meetings. Ones already held stay on record. */
+	/**
+	 * Stop the weekly or monthly meetings. Everything already on file stays, and shows again if they're assigned
+	 * later. Not while a goal is running or a meeting is in progress, so neither is left behind.
+	 */
 	public synchronized void end(User viewer, Long id) {
 		MeetingAssignment a = changeable(viewer, id);
+		String employee = nameOf(users.findById(a.getEmployeeId()).orElse(null));
+		if (openFor(a.getEmployeeId()) != null) {
+			throw conflict(employee + "'s meeting has started and isn't saved. Save it, or close it without saving, before ending their meetings.");
+		}
+		int running = runningGoals(today()).getOrDefault(a.getEmployeeId(), 0);
+		if (running > 0) {
+			throw conflict(employee + " still has " + (running == 1 ? "a goal" : running + " goals") + " running. An owner or the manager who meets with them has to stop "
+				+ (running == 1 ? "it" : "them") + " before their meetings can end.");
+		}
 		a.setEndedAt(LocalDateTime.now(zone));
 		assignments.save(a);
 		open.deleteByEmployeeId(a.getEmployeeId());
@@ -596,10 +682,21 @@ public class MeetingService {
 			.filter(a -> a.getManagerId().equals(viewer.getUserId())).orElse(null);
 	}
 
+	/** Owners, the employee, and the manager who meets with them, or did last if their meetings ended. */
 	boolean canRead(User viewer, Long employeeId) {
 		return viewer.getRoles() == Role.OWNER
 			|| (viewer.getRoles().isStaff() && viewer.getUserId().equals(employeeId))
-			|| assignmentHeldBy(viewer, employeeId) != null;
+			|| metLast(viewer, employeeId);
+	}
+
+	/** The manager who meets with this employee now, or who did last and nobody has since. */
+	private boolean metLast(User viewer, Long employeeId) {
+		return stillHolds(viewer, users.findById(employeeId).filter(MeetingService::isEmployee).orElse(null))
+			&& assignments.findFirstByEmployeeIdOrderByIdDesc(employeeId).filter(a -> a.getManagerId().equals(viewer.getUserId())).isPresent();
+	}
+
+	boolean canStopGoals(User viewer, Long employeeId) {
+		return viewer.getRoles() == Role.OWNER || metLast(viewer, employeeId);
 	}
 
 	private static boolean canEdit(User viewer, EmployeeMeeting m, boolean assigned) {
@@ -625,6 +722,13 @@ public class MeetingService {
 			lastByAssignment.put(l.getAssignmentId(), l.getLastDate());
 			lastByEmployee.merge(l.getEmployeeId(), l.getLastDate(), (a, b) -> a.isAfter(b) ? a : b);
 		}
+		Map<Long, LocalDate> skippedByAssignment = new HashMap<>();
+		Set<Long> skippedWith = new java.util.HashSet<>();
+		for (MeetingSkip s : skips.findAll()) {
+			skippedByAssignment.merge(s.getAssignmentId(), s.getCountsFrom(), (a, b) -> a.isAfter(b) ? a : b);
+			skippedWith.add(s.getEmployeeId());
+		}
+		Map<Long, Integer> running = runningGoals(today);
 		Map<Long, OpenMeeting> inProgress = open.findAll().stream().collect(Collectors.toMap(OpenMeeting::getEmployeeId, Function.identity()));
 		return assignments.findByEndedAtIsNull().stream()
 			.filter(a -> people.containsKey(a.getEmployeeId()) && isEmployee(people.get(a.getEmployeeId())))
@@ -632,19 +736,23 @@ public class MeetingService {
 				User employee = people.get(a.getEmployeeId());
 				User manager = people.get(a.getManagerId());
 				LocalDate last = lastByAssignment.get(a.getId());
-				LocalDate due = nextDue(a, last);
+				LocalDate skipped = skippedByAssignment.get(a.getId());
+				LocalDate due = nextDue(a, last, skipped);
 				OpenMeeting o = inProgress.get(a.getEmployeeId());
 				return new AssignmentView(a.getId(), a.getEmployeeId(), name(employee), a.getManagerId(), nameOf(manager),
 					a.getFrequency(), lastByEmployee.get(a.getEmployeeId()), due, status(manager, employee, due, today),
-					last != null, viewer != null && canChange(viewer, employee, manager),
-					o != null && o.getManagerId().equals(a.getManagerId()) && stillHolds(manager, employee) ? o.getStartedAt() : null);
+					last != null || skipped != null, viewer != null && canChange(viewer, employee, manager),
+					o != null && o.getManagerId().equals(a.getManagerId()) && stillHolds(manager, employee) ? o.getStartedAt() : null,
+					running.getOrDefault(a.getEmployeeId(), 0), lastByEmployee.containsKey(a.getEmployeeId())
+						|| skippedWith.contains(a.getEmployeeId()) || running.containsKey(a.getEmployeeId()));
 			})
 			.sorted(Comparator.comparing(AssignmentView::nextDue).thenComparing(a -> a.employeeName().toLowerCase()))
 			.toList();
 	}
 
-	/** A week or month after the last meeting, but never before the first due date (an old meeting can be written up late). */
-	private static LocalDate nextDue(MeetingAssignment a, LocalDate last) {
+	/** A week or month after the last one held or skipped, but never before the first due date (an old meeting can be written up late). */
+	private static LocalDate nextDue(MeetingAssignment a, LocalDate held, LocalDate skipped) {
+		LocalDate last = held == null || (skipped != null && skipped.isAfter(held)) ? skipped : held;
 		if (last == null) return a.getFirstDue();
 		LocalDate next = a.getFrequency().after(last);
 		return next.isBefore(a.getFirstDue()) ? a.getFirstDue() : next;
@@ -703,6 +811,10 @@ public class MeetingService {
 
 	private static ResponseStatusException forbidden(String message) {
 		return new ResponseStatusException(HttpStatus.FORBIDDEN, message);
+	}
+
+	private static ResponseStatusException conflict(String message) {
+		return new ResponseStatusException(HttpStatus.CONFLICT, message);
 	}
 
 	private static ResponseStatusException bad(String message) {

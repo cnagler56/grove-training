@@ -1234,11 +1234,34 @@ export interface MeetingAssignment {
   lastMeeting: string | null;
   nextDue: string;
   status: MeetingDueStatus;
-  /** At least one meeting has been held under it, so its first due date no longer matters. */
+  /** At least one meeting has been held or skipped under it, so its first due date no longer matters. */
   started: boolean;
   canChange: boolean;
   /** When the manager started a meeting they haven't saved yet. The employee sees the numbers meanwhile. */
   openSince: string | null;
+  /** How many of their goals are still running. Their meetings can't end until those are stopped. */
+  goals: number;
+  /** There's something in their past meetings: a meeting, a skipped one, or a goal. */
+  history: boolean;
+}
+
+/** A meeting that was skipped, and why. */
+export interface MeetingSkip {
+  id: number;
+  dueDate: string;
+  managerName: string;
+  reason: string;
+  skippedOn: string;
+}
+
+/** Someone whose meetings ended and haven't been assigned again. */
+export interface EndedMeetings {
+  employeeId: number;
+  employeeName: string;
+  managerName: string;
+  frequency: MeetingFrequency;
+  endedOn: string;
+  goals: number;
 }
 
 /** A meeting that was held, and what was discussed. */
@@ -1356,6 +1379,8 @@ export interface MeetingGoal {
 export interface GoalList {
   linked: boolean;
   canSet: boolean;
+  /** Also true for owners, and for whoever met with them last once their meetings ended. */
+  canStop: boolean;
   /** The last day in this week's numbers; null when none are in. */
   through: string | null;
   /** Earlier days this week that aren't in them. */
@@ -1373,6 +1398,7 @@ export interface MyMeetings {
   people: MeetingAssignment[];
   withMe: MeetingAssignment | null;
   meetings: Meeting[];
+  skips: MeetingSkip[];
 }
 
 /** Who meets with whom, for managers and up. `employees` have no one assigned yet; `history` is for owners only. */
@@ -1380,6 +1406,7 @@ export interface MeetingRecord {
   assignments: MeetingAssignment[];
   managers: Person[];
   employees: Person[];
+  ended: EndedMeetings[];
   history: Person[];
 }
 
@@ -2004,6 +2031,9 @@ export const api = {
   /** Your meetings that are overdue or due within a week. */
   meetingTodos: () => send<MeetingAssignment[]>('/api/meetings/to-do'),
   employeeMeetings: (employeeId: number) => send<Meeting[]>(`/api/meetings/employees/${employeeId}`),
+  meetingSkips: (employeeId: number) => send<MeetingSkip[]>(`/api/meetings/employees/${employeeId}/skips`),
+  skipMeeting: (employeeId: number, reason: string) =>
+    send<MeetingAssignment>(`/api/meetings/employees/${employeeId}/skips`, 'POST', { reason }),
   reviewNumbers: (employeeId: number) => send<ReviewNumbers>(`/api/meetings/employees/${employeeId}/numbers`),
   haircutTimes: (employeeId: number) => send<HaircutTimes>(`/api/meetings/employees/${employeeId}/haircut-times`),
   /** Start a meeting: the employee is told and sees the same numbers until it's saved or closed. */

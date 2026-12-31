@@ -2,11 +2,12 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { api, type MeetingAssignment, type MeetingFrequency, type MeetingRecord, type Person } from '@/src/lib/api';
+import { api, type EndedMeetings, type MeetingAssignment, type MeetingFrequency, type MeetingRecord, type Person } from '@/src/lib/api';
 import DateField from '@/src/components/DateField';
 import { useDialogs } from '@/src/components/Dialogs';
 import MeetingDue, { MeetingRhythm } from '@/src/components/MeetingDue';
 import { EmployeeMeetings } from '@/src/components/MeetingList';
+import { formatDate } from '@/src/lib/format';
 import { canManage } from '@/src/lib/roles';
 
 function FrequencySelect({ value, onChange }: { value: MeetingFrequency; onChange: (f: MeetingFrequency) => void }) {
@@ -113,17 +114,29 @@ export function AssignmentRow({ item, managers, mine = false, isOwner, showManag
   onNotesChanged: () => void;
 }) {
   const dialogs = useDialogs();
-  const [open, setOpen] = useState<'notes' | 'change' | null>(null);
+  const [open, setOpen] = useState<'notes' | 'change' | 'skip' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const seesPast = (mine || isOwner) && item.history;
+
   async function end() {
+    setError(null);
+    if (item.openSince) {
+      setError('This meeting has started and isn\'t saved. Save it, or close it without saving, before ending these meetings.');
+      return;
+    }
+    if (item.goals > 0) {
+      const some = item.goals === 1 ? 'a goal' : `${item.goals} goals`;
+      setError(`${item.employeeName} still has ${some} running. ${seesPast ? 'Stop' : `${item.managerName} or an owner has to stop`} ${item.goals === 1 ? 'it' : 'them'}${seesPast ? ' below' : ''} before ending these meetings.`);
+      if (seesPast) setOpen('notes');
+      return;
+    }
     if (!(await dialogs.confirm({
       title: `End ${item.employeeName}'s meetings?`,
-      message: `${item.managerName} won't be asked to meet with ${item.employeeName} anymore. Notes from past meetings are kept.`,
+      message: `This only stops the ${item.frequency === 'WEEKLY' ? 'weekly' : 'monthly'} meetings. Past meetings are kept, and show again if you assign meetings with ${item.employeeName} later.`,
       confirmLabel: 'End meetings',
       danger: true,
     }))) return;
-    setError(null);
     try {
       onRecord(await api.endMeetingAssignment(item.id), `${item.employeeName}'s meetings ended.`);
     } catch (e) {
@@ -142,10 +155,13 @@ export function AssignmentRow({ item, managers, mine = false, isOwner, showManag
           {mine && item.openSince && <span className="block text-xs font-bold text-[var(--accent-strong)]">Meeting in progress, not saved yet</span>}
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 font-bold text-[var(--accent-strong)]">
-          {(mine || isOwner) && item.lastMeeting && (
+          {seesPast && (
             <button type="button" className={link} aria-expanded={open === 'notes'} onClick={() => setOpen(open === 'notes' ? null : 'notes')}>
               {open === 'notes' ? 'Hide past meetings' : 'Past meetings'}
             </button>
+          )}
+          {mine && !item.openSince && item.status !== 'ON_LEAVE' && (
+            <button type="button" className={link} aria-expanded={open === 'skip'} onClick={() => setOpen(open === 'skip' ? null : 'skip')}>Skip</button>
           )}
           {item.canChange && (
             <>
@@ -163,12 +179,78 @@ export function AssignmentRow({ item, managers, mine = false, isOwner, showManag
       {error && <p className="mt-1 text-[var(--danger)]">{error}</p>}
       {open === 'notes' && (
         <div className="mt-3 rounded-xl border border-[var(--border)] px-4 py-2">
-          <EmployeeMeetings employeeId={item.employeeId} onChanged={onNotesChanged} />
+          <EmployeeMeetings employeeId={item.employeeId} employeeName={item.employeeName} onChanged={() => { setError(null); onNotesChanged(); }} />
         </div>
       )}
+      {open === 'skip' && <SkipForm item={item} onCancel={() => setOpen(null)} onSkipped={() => { setOpen(null); onNotesChanged(); }} />}
       {open === 'change' && (
         <ChangeForm item={item} managers={managers} onCancel={() => setOpen(null)}
           onSaved={(r) => { setOpen(null); onRecord(r, `${item.employeeName}'s meetings updated.`); }} />
+      )}
+    </li>
+  );
+}
+
+/** Skipping needs a reason, which stays with their past meetings. */
+function SkipForm({ item, onSkipped, onCancel }: { item: MeetingAssignment; onSkipped: () => void; onCancel: () => void }) {
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await api.skipMeeting(item.employeeId, reason);
+      onSkipped();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not skip it');
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="mt-3 space-y-3 rounded-xl border border-[var(--border)] p-4">
+      <label className="block text-sm">
+        <span className="mb-1 block font-semibold opacity-80">Why skip the meeting due {formatDate(item.nextDue, false)}?</span>
+        <input className="input" maxLength={500} required value={reason} onChange={(e) => setReason(e.target.value)} />
+        <span className="mt-1 block text-xs opacity-60">
+          Kept with their past meetings, where {item.employeeName} and owners can see it. The next one will be due a {item.frequency === 'WEEKLY' ? 'week' : 'month'} {item.status === 'OVERDUE' ? 'from today' : 'later'}.
+        </span>
+      </label>
+      <div className="flex gap-2">
+        <button type="submit" className="btn" disabled={busy || !reason.trim()}>{busy ? 'Saving…' : 'Skip meeting'}</button>
+        <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
+      </div>
+      {error && <p className="text-[var(--danger)]">{error}</p>}
+    </form>
+  );
+}
+
+/** Someone whose meetings ended: what's on file, and any goals left running, to stop. */
+export function EndedRow({ item, onChanged }: { item: EndedMeetings; onChanged: () => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <li className="py-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0">
+          <span className="block break-words font-semibold">{item.employeeName}</span>
+          {item.goals > 0 && (
+            <span className="block text-xs font-semibold text-[var(--danger)]">{item.goals === 1 ? '1 goal' : `${item.goals} goals`} still running</span>
+          )}
+          <span className="block text-xs opacity-60">
+            {item.frequency === 'WEEKLY' ? 'Weekly' : 'Monthly'} with {item.managerName}, ended {formatDate(item.endedOn, false)}
+          </span>
+        </div>
+        <button type="button" className="font-bold text-[var(--accent-strong)] hover:underline" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? 'Hide past meetings' : item.goals > 0 ? 'Past meetings and goals' : 'Past meetings'}
+        </button>
+      </div>
+      {open && (
+        <div className="mt-3 rounded-xl border border-[var(--border)] px-4 py-2">
+          <EmployeeMeetings employeeId={item.employeeId} employeeName={item.employeeName} onChanged={onChanged} />
+        </div>
       )}
     </li>
   );

@@ -145,15 +145,22 @@ function PastGoals({ list }: { list: GoalList }) {
   );
 }
 
-/** Goals to look at, not change: for the employee, and with someone's past meetings. */
-export default function GoalsView({ list, empty }: { list: GoalList; empty: string }) {
+/** Goals to look at: for the employee, and with someone's past meetings, where `onStop` lets a manager or owner stop one. */
+export default function GoalsView({ list, empty, onStop }: { list: GoalList; empty: string; onStop?: (g: MeetingGoal) => void }) {
   const current = list.goals.filter((g) => g.current);
   return (
     <>
       {current.length === 0 ? <p className="mt-1 text-sm opacity-70">{empty}</p> : (
         <>
           <ul className="divide-y divide-[var(--border)]">
-            {current.map((g) => <GoalRow key={g.id} goal={g} through={list.through} />)}
+            {current.map((g) => (
+              <GoalRow key={g.id} goal={g} through={list.through}>
+                {onStop && (
+                  <button type="button" className="mt-1.5 py-1 text-xs font-bold text-[var(--danger)] hover:underline"
+                    aria-label={`Stop the ${g.label} goal`} onClick={() => onStop(g)}>Stop goal</button>
+                )}
+              </GoalRow>
+            ))}
           </ul>
           <Freshness list={list} />
         </>

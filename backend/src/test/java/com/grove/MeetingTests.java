@@ -301,7 +301,9 @@ class MeetingTests {
 		record(max, avaId, today.minusDays(1), NOTES).andExpect(status().isForbidden());
 		mvc.perform(get("/api/meetings/mine").cookie(ava)).andExpect(jsonPath("$.withMe").value(nullValue()))
 			.andExpect(jsonPath("$.meetings.length()").value(1));
-		mvc.perform(get("/api/meetings/employees/" + avaId).cookie(owner)).andExpect(jsonPath("$.length()").value(1));
+		for (Cookie who : List.of(owner, max)) {
+			mvc.perform(get("/api/meetings/employees/" + avaId).cookie(who)).andExpect(jsonPath("$.length()").value(1));
+		}
 
 		// Starting again uses the new first due date, and still shows when they last met.
 		assign(owner, miaId, "MONTHLY", today.plusDays(5), avaId).andExpect(status().isCreated())

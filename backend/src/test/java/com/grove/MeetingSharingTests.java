@@ -78,6 +78,7 @@ class MeetingSharingTests {
 	@Autowired EmployeeMeetingRepository meetings;
 	@Autowired OpenMeetingRepository open;
 	@Autowired MeetingGoalRepository goals;
+	@Autowired com.grove.Repository.MeetingSkipRepository skips;
 	@Autowired MeetingTopicRepository topics;
 	@Autowired WeeklyStatRepository weeks;
 	@Autowired DailyStatRepository days;
@@ -303,7 +304,8 @@ class MeetingSharingTests {
 		for (Cookie who : List.of(gm, mia, rae)) goalList(who).andExpect(status().isForbidden());
 		for (Cookie who : List.of(owner, gm, mia, ava, rae)) {
 			changeGoal(who, id, "1", today.plusWeeks(1)).andExpect(status().isForbidden());
-			mvc.perform(delete("/api/meetings/goals/" + id).cookie(who)).andExpect(status().isForbidden());
+			// Owners can stop one, just not set or change it.
+			if (who != owner) mvc.perform(delete("/api/meetings/goals/" + id).cookie(who)).andExpect(status().isForbidden());
 		}
 		assertThat(goals.findById(id).orElseThrow().getTarget()).isEqualByComparingTo("250");
 	}
@@ -533,6 +535,105 @@ class MeetingSharingTests {
 
 	// ---- Helpers -------------------------------------------------------------------------
 
+	// ---- Ending and skipping --------------------------------------------------------
+
+	private ResultActions end(Cookie who, long assignmentId) throws Exception {
+		return mvc.perform(delete("/api/meetings/assignments/" + assignmentId).cookie(who));
+	}
+
+	private long currentAssignment(long employeeId) {
+		return assignments.findFirstByEmployeeIdAndEndedAtIsNull(employeeId).orElseThrow().getId();
+	}
+
+	private ResultActions skip(Cookie who, long employeeId, String reason) throws Exception {
+		return mvc.perform(post("/api/meetings/employees/" + employeeId + "/skips").cookie(who).contentType(MediaType.APPLICATION_JSON)
+			.content("{\"reason\":\"" + reason + "\"}"));
+	}
+
+	@Test
+	void meetingsDoNotEndWithGoalsRunningOrAMeetingInProgress() throws Exception {
+		long id = currentAssignment(avaId);
+		goal(max, avaId, "RETAIL", "150", today.plusWeeks(4)).andExpect(status().isCreated());
+		long goalId = goals.findAll().get(0).getId();
+		end(max, id).andExpect(status().isConflict());
+		mvc.perform(get("/api/meetings/mine").cookie(max)).andExpect(jsonPath("$.people[?(@.employeeId == " + avaId + ")].goals").value(1));
+		// Whoever doesn't meet with them can't stop it, a general manager included.
+		for (Cookie who : List.of(gm, mia, ava, rae)) {
+			mvc.perform(delete("/api/meetings/goals/" + goalId).cookie(who)).andExpect(status().isForbidden());
+		}
+		// An owner can, though only the manager sets them.
+		goalList(owner).andExpect(jsonPath("$.canStop").value(true)).andExpect(jsonPath("$.canSet").value(false));
+		goalList(ava).andExpect(jsonPath("$.canStop").value(false));
+		mvc.perform(delete("/api/meetings/goals/" + goalId).cookie(owner)).andExpect(status().isOk());
+
+		start(max, avaId).andExpect(status().isOk());
+		end(owner, id).andExpect(status().isConflict());
+		mvc.perform(delete("/api/meetings/employees/" + avaId + "/open").cookie(max)).andExpect(status().isNoContent());
+		end(max, id).andExpect(status().isOk());
+	}
+
+	@Test
+	void afterMeetingsEndTheHistoryStaysAndLeftoverGoalsCanBeStopped() throws Exception {
+		record(max, avaId, today);
+		// Ended back when that was allowed with goals still running.
+		pastGoal(GoalMeasure.RETAIL, "150", today.minusDays(10), today.plusWeeks(2));
+		var a = assignments.findFirstByEmployeeIdAndEndedAtIsNull(avaId).orElseThrow();
+		a.setEndedAt(java.time.LocalDateTime.now());
+		assignments.save(a);
+		for (Cookie who : List.of(owner, max)) {
+			mvc.perform(get("/api/meetings/record").cookie(who))
+				.andExpect(jsonPath("$.ended.length()").value(1))
+				.andExpect(jsonPath("$.ended[0].employeeName").value("Ava Stone"))
+				.andExpect(jsonPath("$.ended[0].managerName").value("Max Hart"))
+				.andExpect(jsonPath("$.ended[0].goals").value(1));
+			mvc.perform(get("/api/meetings/employees/" + avaId).cookie(who)).andExpect(jsonPath("$.length()").value(1));
+		}
+		for (Cookie who : List.of(gm, mia)) {
+			mvc.perform(get("/api/meetings/record").cookie(who)).andExpect(jsonPath("$.ended.length()").value(0));
+			mvc.perform(get("/api/meetings/employees/" + avaId).cookie(who)).andExpect(status().isForbidden());
+		}
+		// They can stop it, but not set or change goals anymore.
+		long goalId = goals.findAll().get(0).getId();
+		changeGoal(max, goalId, "200", today.plusWeeks(3)).andExpect(status().isForbidden());
+		mvc.perform(delete("/api/meetings/goals/" + goalId).cookie(max)).andExpect(status().isOk());
+		mvc.perform(get("/api/meetings/record").cookie(max)).andExpect(jsonPath("$.ended[0].goals").value(0));
+
+		// Assigned to someone else: the history comes along, and the last manager is done with it.
+		assign(miaId, avaId);
+		mvc.perform(get("/api/meetings/employees/" + avaId).cookie(mia)).andExpect(jsonPath("$[0].managerName").value("Max Hart"));
+		mvc.perform(get("/api/meetings/employees/" + avaId).cookie(max)).andExpect(status().isForbidden());
+		mvc.perform(get("/api/meetings/record").cookie(owner)).andExpect(jsonPath("$.ended.length()").value(0));
+	}
+
+	@Test
+	void skippingMovesTheNextMeetingAndKeepsTheReason() throws Exception {
+		LocalDate due = assignments.findFirstByEmployeeIdAndEndedAtIsNull(avaId).orElseThrow().getFirstDue();
+		for (Cookie who : List.of(owner, gm, mia, ava, rae)) skip(who, avaId, "Out sick").andExpect(status().isForbidden());
+		skip(max, avaId, "  ").andExpect(status().isBadRequest());
+		start(max, avaId).andExpect(status().isOk());
+		skip(max, avaId, "Out sick").andExpect(status().isConflict());
+		mvc.perform(delete("/api/meetings/employees/" + avaId + "/open").cookie(max)).andExpect(status().isNoContent());
+
+		LocalDate next = (due.isBefore(today) ? today : due).plusWeeks(1);
+		skip(max, avaId, " Out sick ").andExpect(status().isOk()).andExpect(jsonPath("$.nextDue").value(next.toString()));
+		for (Cookie who : List.of(owner, max, ava)) {
+			mvc.perform(get("/api/meetings/employees/" + avaId + "/skips").cookie(who))
+				.andExpect(jsonPath("$[0].reason").value("Out sick"))
+				.andExpect(jsonPath("$[0].dueDate").value(due.toString()))
+				.andExpect(jsonPath("$[0].managerName").value("Max Hart"));
+		}
+		for (Cookie who : List.of(gm, mia, rae)) {
+			mvc.perform(get("/api/meetings/employees/" + avaId + "/skips").cookie(who)).andExpect(status().isForbidden());
+		}
+		// A long overdue one counts from the day it's skipped, so the next isn't overdue too.
+		skips.deleteAll();
+		var a = assignments.findFirstByEmployeeIdAndEndedAtIsNull(avaId).orElseThrow();
+		a.setFirstDue(today.minusWeeks(5));
+		assignments.save(a);
+		skip(max, avaId, "Holiday rush").andExpect(jsonPath("$.nextDue").value(today.plusWeeks(1).toString()))
+			.andExpect(jsonPath("$.status").value("UPCOMING"));
+	}
+
 	private long gmId() {
 		return users.findByEmail("gia@grove.test").orElseThrow().getUserId();
 	}
@@ -651,6 +752,7 @@ class MeetingSharingTests {
 		schedule.deleteAll();
 		open.deleteAll();
 		goals.deleteAll();
+		skips.deleteAll();
 		topics.deleteAll();
 		weeks.deleteAll();
 		days.deleteAll();

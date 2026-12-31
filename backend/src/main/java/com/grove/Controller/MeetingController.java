@@ -73,6 +73,20 @@ public class MeetingController {
 		return meetings.start(sessions.requireUser(token), employeeId);
 	}
 
+	/** The meetings skipped with someone, and why. */
+	@GetMapping("/employees/{employeeId}/skips")
+	public List<MeetingService.SkipView> skips(@PathVariable Long employeeId,
+			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
+		return meetings.skipsFor(sessions.requireUser(token), employeeId);
+	}
+
+	/** Skip the next meeting with someone you meet with, giving a reason. */
+	@PostMapping("/employees/{employeeId}/skips")
+	public AssignmentView skip(@PathVariable Long employeeId, @RequestBody MeetingService.SkipInput body,
+			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
+		return meetings.skip(sessions.requireUser(token), employeeId, body);
+	}
+
 	/** Close a started meeting without saving it. */
 	@DeleteMapping("/employees/{employeeId}/open")
 	public ResponseEntity<Void> close(@PathVariable Long employeeId,
