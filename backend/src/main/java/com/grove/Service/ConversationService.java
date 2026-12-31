@@ -25,8 +25,9 @@ import com.grove.Repository.UserRepository;
 
 /**
  * Conversations with employees, written down by people with the CONVERSATIONS permission (the owner decides
- * on Settings) about anyone ranked below them. They read everyone's except those about themselves, which are
- * treated as if they didn't exist: not listed, counted, or told apart from one that was deleted. No one is notified.
+ * on Settings) about anyone ranked below them. They read only those about people ranked below them; owners read
+ * all but their own. The rest are treated as if they didn't exist: not listed, counted, or told apart from one
+ * that was deleted. No one is notified.
  */
 @Service
 public class ConversationService {
@@ -61,7 +62,9 @@ public class ConversationService {
 		List<Person> people = users.findAll().stream().filter(u -> canWriteAbout(viewer, u))
 			.sorted(Comparator.comparing(u -> StatsService.name(u).toLowerCase()))
 			.map(u -> new Person(u.getUserId(), StatsService.name(u), u.getRoles())).toList();
-		return new Conversations(people, views(viewer, conversations.findByEmployeeIdNotOrderByDateDescIdDesc(viewer.getUserId())));
+		Map<Long, User> everyone = users.findAll().stream().collect(Collectors.toMap(User::getUserId, Function.identity()));
+		return new Conversations(people, views(viewer, conversations.findAllByOrderByDateDescIdDesc().stream()
+			.filter(c -> canRead(viewer, everyone.get(c.getEmployeeId()))).toList()));
 	}
 
 	public ConversationView add(User viewer, ConversationInput input) {
@@ -100,10 +103,16 @@ public class ConversationService {
 		c.setNotes(notes);
 	}
 
-	/** One about the viewer gets the same answer as one that isn't there. */
+	/** Goes by their roles now: someone promoted past the viewer drops off the viewer's list. */
+	private static boolean canRead(User viewer, User employee) {
+		if (employee == null || employee.getUserId().equals(viewer.getUserId())) return false;
+		return viewer.getRoles() == Role.OWNER || viewer.getRoles().outranks(employee.getRoles());
+	}
+
+	/** One the viewer can't read gets the same answer as one that isn't there. */
 	private Conversation visible(User viewer, Long id) {
 		require(viewer);
-		return conversations.findById(id).filter(c -> !c.getEmployeeId().equals(viewer.getUserId()))
+		return conversations.findById(id).filter(c -> canRead(viewer, users.findById(c.getEmployeeId()).orElse(null)))
 			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "That conversation isn't there anymore"));
 	}
 

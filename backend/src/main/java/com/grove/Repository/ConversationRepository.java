@@ -13,8 +13,7 @@ import com.grove.Domain.Conversation;
 @Repository
 public interface ConversationRepository extends JpaRepository<Conversation, Long> {
 
-	/** Everything this person may read: never one about themselves. */
-	List<Conversation> findByEmployeeIdNotOrderByDateDescIdDesc(Long viewerId);
+	List<Conversation> findAllByOrderByDateDescIdDesc();
 
 	@Modifying
 	@Query("delete from Conversation c where c.employeeId = :employeeId")

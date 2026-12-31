@@ -318,7 +318,7 @@ export interface CallIns {
   callIns: CallInView[];
 }
 
-/** What was said in a conversation with an employee. The server never sends one about the person asking. */
+/** What was said in a conversation with an employee. The server only sends those about people ranked below the person asking. */
 export interface Conversation {
   id: number;
   employeeId: number;

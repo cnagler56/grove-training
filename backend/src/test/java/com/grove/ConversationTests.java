@@ -37,7 +37,7 @@ import com.grove.Repository.UserSessionRepository;
 import com.grove.Service.SessionService;
 import com.jayway.jsonpath.JsonPath;
 
-/** The Conversations page: who writes them, who reads them, and that no one sees one about themselves. */
+/** The Conversations page: who writes them, and that people only read those about someone ranked below them. */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -90,26 +90,34 @@ class ConversationTests {
 	}
 
 	@Test
-	void noOneSeesAConversationAboutThemselves() throws Exception {
+	void theyReadOnlyThoseAboutPeopleRankedBelowThem() throws Exception {
 		long aboutGm = add(owner, gmId, "About Gia");
 		long aboutMax = add(owner, maxId, "About Max");
 		add(max, avaId, "About Ava");
 
 		list(owner).andExpect(jsonPath("$.conversations[*].notes").value(contains("About Ava", "About Max", "About Gia")));
-		// Everyone else with access reads the rest.
-		list(mia).andExpect(jsonPath("$.conversations.length()").value(3));
+		// Not about someone above them or beside them.
+		String seen = list(mia).andExpect(jsonPath("$.conversations[*].notes").value(contains("About Ava")))
+			.andReturn().getResponse().getContentAsString();
+		assertThat(seen).doesNotContain("About Max").doesNotContain("About Gia");
 		String gia = list(gm).andExpect(jsonPath("$.conversations[*].notes").value(contains("About Ava", "About Max")))
 			.andReturn().getResponse().getContentAsString();
 		assertThat(gia).doesNotContain("About Gia");
-		list(max).andExpect(jsonPath("$.conversations[*].notes").value(contains("About Ava", "About Gia")));
+		list(max).andExpect(jsonPath("$.conversations[*].notes").value(contains("About Ava")));
 
 		// Asking for it directly is the same as one that was never there.
-		for (long id : new long[] {aboutMax, 999_999}) {
+		for (long id : new long[] {aboutMax, aboutGm, 999_999}) {
 			change(max, id, "Changed").andExpect(status().isNotFound()).andExpect(status().reason(containsString("isn't there anymore")));
 			remove(max, id).andExpect(status().isNotFound()).andExpect(status().reason(containsString("isn't there anymore")));
 		}
 		remove(gm, aboutGm).andExpect(status().isNotFound());
 		assertThat(conversations.count()).isEqualTo(3);
+
+		// Promoted to manager: only a general manager and owners still read it, not even the manager who wrote it.
+		setRole("ava@grove.test", Role.MANAGER);
+		for (Cookie who : new Cookie[] {max, mia, ava}) list(who).andExpect(jsonPath("$.conversations.length()").value(0));
+		list(gm).andExpect(jsonPath("$.conversations.length()").value(2));
+		list(owner).andExpect(jsonPath("$.conversations.length()").value(3));
 	}
 
 	@Test

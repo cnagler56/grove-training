@@ -24,7 +24,7 @@ public enum Permission {
 		"Use the Call ins tab to log when an employee calls in, and see each person's call ins on their Employee info profile.",
 		EnumSet.of(Role.GENERAL_MANAGER, Role.MANAGER)),
 	CONVERSATIONS("Conversations",
-		"Write down a conversation with someone ranked below them, and read everyone's. No one ever sees a conversation about themselves, or that there is one.",
+		"Write down and read conversations with people ranked below them. No one ever sees one about themselves, or that there is one.",
 		EnumSet.of(Role.GENERAL_MANAGER, Role.MANAGER)),
 	POST_UPDATES("Post on the team board",
 		"Write posts and share photos on the staff Home page. Everyone on staff can comment and like.",

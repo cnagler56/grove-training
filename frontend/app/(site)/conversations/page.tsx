@@ -14,7 +14,7 @@ const PAGE = 10;
 
 /**
  * Write down a conversation with an employee, and read the others. The owner decides on Settings who
- * gets this page, and the server leaves out any about the person looking.
+ * gets this page, and the server only sends those about people ranked below the person looking.
  */
 export default function ConversationsPage() {
   const [data, setData] = useState<Conversations | null>(null);
@@ -65,7 +65,7 @@ export default function ConversationsPage() {
       <div>
         <h1 className="text-3xl font-extrabold tracking-tight">Conversations</h1>
         <p className="mt-1 text-sm opacity-70">
-          Write down a conversation with an employee. They can&apos;t see it, but others who can open this page can.
+          Write down a conversation with an employee. They can&apos;t see it. Only people ranked above them who can open this page can.
         </p>
       </div>
 
