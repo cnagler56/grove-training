@@ -11,6 +11,8 @@ export type ConfirmOptions = {
   danger?: boolean;
 };
 
+export type AlertOptions = Pick<ConfirmOptions, 'title' | 'message' | 'confirmLabel'>;
+
 export type PromptOptions = ConfirmOptions & {
   placeholder?: string;
   initial?: string;
@@ -22,6 +24,8 @@ export type PromptOptions = ConfirmOptions & {
 };
 
 type Dialogs = {
+  /** Our own message box with one button (instead of the browser's alert()). Resolves once it's closed. */
+  alert: (o: AlertOptions) => Promise<void>;
   /** Our own yes/no box (instead of the browser's confirm()). Resolves true on confirm. */
   confirm: (o: ConfirmOptions) => Promise<boolean>;
   /** Our own text box (instead of the browser's prompt()). Resolves the text, or null if cancelled. */
@@ -29,7 +33,7 @@ type Dialogs = {
 };
 
 type Open =
-  | { kind: 'confirm'; opts: ConfirmOptions; resolve: (v: boolean) => void }
+  | { kind: 'confirm'; opts: ConfirmOptions; resolve: (v: boolean) => void; oneButton?: boolean }
   | { kind: 'prompt'; opts: PromptOptions; resolve: (v: string | null) => void };
 
 const DialogContext = createContext<Dialogs | null>(null);
@@ -38,13 +42,15 @@ const DialogContext = createContext<Dialogs | null>(null);
 export function DialogProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState<Open | null>(null);
 
+  const alert = useCallback((opts: AlertOptions) =>
+    new Promise<void>((resolve) => setOpen({ kind: 'confirm', opts, resolve: () => resolve(), oneButton: true })), []);
   const confirm = useCallback((opts: ConfirmOptions) =>
     new Promise<boolean>((resolve) => setOpen({ kind: 'confirm', opts, resolve })), []);
   const prompt = useCallback((opts: PromptOptions) =>
     new Promise<string | null>((resolve) => setOpen({ kind: 'prompt', opts, resolve })), []);
 
   // Stable, so hooks that depend on it don't re-run each time a dialog opens.
-  const value = useMemo(() => ({ confirm, prompt }), [confirm, prompt]);
+  const value = useMemo(() => ({ alert, confirm, prompt }), [alert, confirm, prompt]);
 
   return (
     <DialogContext.Provider value={value}>
@@ -122,7 +128,9 @@ function DialogBox({ open, close }: { open: Open; close: () => void }) {
         )}
 
         <div className="mt-6 flex justify-end gap-2">
-          <button className="btn-ghost" onClick={cancel}>{opts.cancelLabel ?? 'Cancel'}</button>
+          {!(open.kind === 'confirm' && open.oneButton) && (
+            <button className="btn-ghost" onClick={cancel}>{opts.cancelLabel ?? 'Cancel'}</button>
+          )}
           <button
             ref={confirmRef}
             className={opts.danger

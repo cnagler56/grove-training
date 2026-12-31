@@ -12,7 +12,7 @@ import { useUser } from '@/src/lib/UserContext';
 
 /**
  * Who is meeting with whom, grouped by manager: the last meeting, and what's due or
- * overdue. Owners and general managers assign managers here; managers can only look. Only owners can open
+ * overdue. Managers and up assign managers here. Only owners can open
  * everyone's notes; the server enforces all of it.
  */
 export default function MeetingRecordPage() {

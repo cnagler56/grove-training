@@ -45,9 +45,25 @@ export default function TimeOffPage() {
   useEffect(() => {
     if (asks) api.timeOffBlackouts().then(setBlackouts).catch(() => {});
   }, [asks]);
-  const blockedPicked = start
-    ? blackouts.filter((b) => b.date >= start && b.date <= (end && end >= start ? end : start))
-    : [];
+  const blockedPicked = blockedBetween(blackouts, start, end);
+
+  /** The popup for dates that can't be requested. False when there was nothing to say. */
+  function sayBlocked(blocked: BlackoutDay[]) {
+    if (blocked.length === 0) return false;
+    const one = blocked.length === 1;
+    void dialogs.alert({
+      title: 'That time is not available',
+      message: `${one ? 'This day is' : 'These days are'} blocked, so ${one ? 'it' : 'they'} can't be requested off:\n\n`
+        + `${blocked.map((b) => longDayLabel(b.date) + (b.note ? ` (${b.note})` : '')).join('\n')}\n\nPlease pick different dates.`,
+    });
+    return true;
+  }
+
+  function pick(first: string | null, last: string | null) {
+    setStart(first);
+    setEnd(last);
+    sayBlocked(blockedBetween(blackouts, first, last));
+  }
 
   const load = useCallback(() => {
     if (asks) api.myTimeOff().then(setMine).catch((e) => setError(e.message));
@@ -76,6 +92,12 @@ export default function TimeOffPage() {
     e.preventDefault();
     if (!start) return;
     const last = end ?? start;
+    // Asked for again, in case a day was blocked while this page was open.
+    setBusy(true);
+    const latest = await api.timeOffBlackouts().catch(() => blackouts);
+    setBusy(false);
+    setBlackouts(latest);
+    if (sayBlocked(blockedBetween(latest, start, last))) return;
     const sent = await run(() => api.requestTimeOff({ startDate: start, endDate: last, note: note.trim() || null }),
       'Sent. You\'ll see the answer here.');
     if (sent) {
@@ -181,8 +203,8 @@ export default function TimeOffPage() {
             </div>
           )}
           <div key={formKey} className="grid gap-3 sm:grid-cols-2">
-            <DateField label="First day off" value={start} onChange={setStart} />
-            <DateField label="Last day off" value={end} onChange={setEnd} hint="Leave blank for just one day" />
+            <DateField label="First day off" value={start} onChange={(d) => pick(d, end)} />
+            <DateField label="Last day off" value={end} onChange={(d) => pick(start, d)} hint="Leave blank for just one day" />
           </div>
           <label className="block text-sm">
             <span className="mb-1 block font-semibold opacity-80">Note (optional)</span>
@@ -195,7 +217,7 @@ export default function TimeOffPage() {
               {blockedPicked.length === 1 ? 'is' : 'are'} blacked out. Pick dates around {blockedPicked.length === 1 ? 'it' : 'them'}.
             </p>
           )}
-          <button type="submit" className="btn" disabled={busy || !start || blockedPicked.length > 0}>
+          <button type="submit" className="btn" disabled={busy || !start}>
             {busy ? 'Sending…' : 'Send request'}
           </button>
         </form>
@@ -278,6 +300,10 @@ export default function TimeOffPage() {
     </div>
   );
 }
+
+/** The blocked days in a request from `first` through `last` (or just `first`). */
+const blockedBetween = (blackouts: BlackoutDay[], first: string | null, last: string | null) =>
+  (first ? blackouts.filter((b) => b.date >= first && b.date <= (last && last >= first ? last : first)) : []);
 
 /** After an approval: done, or whose is still needed. */
 const approvedNotice = (r: TimeOffRequest) => (r.status === 'APPROVED'

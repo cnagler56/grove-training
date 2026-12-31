@@ -134,10 +134,11 @@ class MeetingTests {
 	}
 
 	@Test
-	void onlyOwnersAndGeneralManagersAssign() throws Exception {
+	void onlyManagersAndUpAssignOrSeeTheRecord() throws Exception {
 		assign(owner, maxId, "WEEKLY", null, avaId).andExpect(status().isCreated());
 		long id = assignmentId(avaId);
-		for (Cookie who : List.of(max, ava, rae)) {
+		for (Cookie who : List.of(ava, rae)) {
+			mvc.perform(get("/api/meetings/record").cookie(who)).andExpect(status().isForbidden());
 			assign(who, miaId, "WEEKLY", null, raeId).andExpect(status().isForbidden());
 			change(who, id, miaId, "MONTHLY", null).andExpect(status().isForbidden());
 			mvc.perform(delete("/api/meetings/assignments/" + id).cookie(who)).andExpect(status().isForbidden());
@@ -148,24 +149,27 @@ class MeetingTests {
 	}
 
 	@Test
-	void managersLookAtTheRecordWithoutChangingIt() throws Exception {
-		assign(owner, maxId, "WEEKLY", null, avaId).andExpect(status().isCreated());
-		assign(owner, gmId, "WEEKLY", null, miaId).andExpect(status().isCreated());
-		record(max, avaId, today, NOTES).andExpect(status().isCreated());
-		// Mia sees Max's meetings with Ava, but not her own or other managers' meetings, and no notes.
-		String seen = mvc.perform(get("/api/meetings/record").cookie(mia)).andExpect(status().isOk())
+	void managersAssignLikeGeneralManagersForPeopleRankedBelowThem() throws Exception {
+		assign(owner, gmId, "WEEKLY", null, avaId, miaId).andExpect(status().isCreated());
+		// Max sees who meets with Ava, but not other managers' own meetings; past notes stay with owners.
+		mvc.perform(get("/api/meetings/record").cookie(max)).andExpect(status().isOk())
 			.andExpect(jsonPath("$.assignments[*].employeeName").value(contains("Ava Stone")))
-			.andExpect(jsonPath("$.assignments[0].managerName").value("Max Hart"))
-			.andExpect(jsonPath("$.assignments[0].lastMeeting").value(today.toString()))
-			.andExpect(jsonPath("$.assignments[0].canChange").value(false))
-			.andExpect(jsonPath("$.managers.length()").value(0))
-			.andExpect(jsonPath("$.employees.length()").value(0))
-			.andExpect(jsonPath("$.history.length()").value(0))
-			.andReturn().getResponse().getContentAsString();
-		assertThat(seen).doesNotContain(NOTES);
-		for (Cookie who : List.of(ava, rae)) {
-			mvc.perform(get("/api/meetings/record").cookie(who)).andExpect(status().isForbidden());
-		}
+			.andExpect(jsonPath("$.assignments[0].canChange").value(true))
+			.andExpect(jsonPath("$.managers[*].name").value(contains("Gia Ray", "Max Hart", "Mia Lane")))
+			.andExpect(jsonPath("$.employees[*].name").value(contains("Rae Cole")))
+			.andExpect(jsonPath("$.history.length()").value(0));
+
+		assign(max, maxId, "MONTHLY", null, raeId).andExpect(status().isCreated());
+		change(max, assignmentId(avaId), miaId, "MONTHLY", null).andExpect(status().isOk());
+		mvc.perform(delete("/api/meetings/assignments/" + assignmentId(raeId)).cookie(max)).andExpect(status().isOk());
+
+		// Not other managers or themselves as the employee, not an owner as the manager, and not one an owner holds.
+		change(max, assignmentId(miaId), maxId, "WEEKLY", null).andExpect(status().isForbidden());
+		mvc.perform(delete("/api/meetings/assignments/" + assignmentId(miaId)).cookie(max)).andExpect(status().isForbidden());
+		assign(max, gmId, "WEEKLY", null, maxId).andExpect(status().isForbidden());
+		assign(max, ownerId, "WEEKLY", null, raeId).andExpect(status().isBadRequest());
+		assign(owner, ownerId, "WEEKLY", null, raeId).andExpect(status().isCreated());
+		change(max, assignmentId(raeId), maxId, "WEEKLY", null).andExpect(status().isForbidden());
 	}
 
 	@Test

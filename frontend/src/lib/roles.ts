@@ -33,9 +33,6 @@ export const assignsTodos = (r: UserRole | undefined) => canManageSite(r) || r =
 /** Every time off request needs a yes from an owner and a general manager; managers can only look. */
 export const answersTimeOff = (r: UserRole | undefined) => r === 'OWNER' || r === 'GENERAL_MANAGER';
 
-/** Owners and general managers assign employee meetings. Managers can look at the Meeting record too. */
-export const assignsMeetings = (r: UserRole | undefined) => r === 'OWNER' || r === 'GENERAL_MANAGER';
-
 /** The Employee info pages: anyone the owner lets see at least one part. */
 export const seesEmployeeInfo = (p: { viewFavorites: boolean; viewPersonalInfo: boolean; viewHiringTerms: boolean }) =>
   p.viewFavorites || p.viewPersonalInfo || p.viewHiringTerms;

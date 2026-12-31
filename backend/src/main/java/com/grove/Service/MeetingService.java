@@ -48,8 +48,7 @@ import com.grove.Repository.UserRepository;
 import com.grove.Service.ReviewNumbersService.ReviewNumbers;
 
 /**
- * Employee meetings. Owners and general managers assign a manager to an employee, weekly
- * or monthly; the manager records each meeting with notes of what was discussed.
+ * Employee meetings. Managers and up assign a manager to an employee, weekly or monthly; the manager records each meeting with notes of what was discussed.
  *
  * Notes are read by the employee, the manager assigned to them now, and owners, no one
  * else. General managers and managers see who is meeting with whom and what's due for people
@@ -96,7 +95,7 @@ public class MeetingService {
 
 	/**
 	 * The Meeting record page. {@code managers} and {@code employees} are who can be picked when assigning
-	 * (employees who already have someone are left out); both are empty for managers, who can only look.
+	 * (employees who already have someone are left out).
 	 * {@code history} is everyone with meetings on file, for owners only.
 	 */
 	public record MeetingRecord(List<AssignmentView> assignments, List<Person> managers, List<Person> employees, List<Person> history) {}
@@ -347,8 +346,7 @@ public class MeetingService {
 
 	/** Who is meeting with whom. A general manager sees it for the people ranked below them. */
 	public MeetingRecord record(User viewer) {
-		if (!viewer.getRoles().canManageSite()) throw forbidden("Only managers and up can see the meeting record");
-		boolean assigns = isAssigner(viewer);
+		requireAssigner(viewer);
 		List<User> everyone = users.findAll();
 		Map<Long, User> byId = byId(everyone);
 		List<AssignmentView> all = current(viewer, today());
@@ -356,8 +354,8 @@ public class MeetingService {
 		Set<Long> withMeetings = meetings.latest().stream().map(Latest::getEmployeeId).collect(Collectors.toSet());
 		return new MeetingRecord(
 			all.stream().filter(a -> outranks(viewer, byId.get(a.employeeId()))).toList(),
-			people(everyone, u -> assigns && canBeManager(viewer, u)),
-			people(everyone, u -> assigns && isEmployee(u) && outranks(viewer, u) && !taken.contains(u.getUserId())),
+			people(everyone, u -> canBeManager(viewer, u)),
+			people(everyone, u -> isEmployee(u) && outranks(viewer, u) && !taken.contains(u.getUserId())),
 			viewer.getRoles() != Role.OWNER ? List.of() : people(everyone, u -> withMeetings.contains(u.getUserId())));
 	}
 
@@ -374,7 +372,7 @@ public class MeetingService {
 		for (Long id : new LinkedHashSet<>(input.employeeIds())) {
 			User employee = id == null ? null : users.findById(id).orElse(null);
 			if (employee == null || !isEmployee(employee)) throw bad("One of those people isn't on the team anymore");
-			if (!outranks(viewer, employee)) throw forbidden("Only an owner can assign someone to meet with " + name(employee));
+			if (!outranks(viewer, employee)) throw forbidden("Only someone with a higher role than yours can assign meetings with " + name(employee));
 			checkPair(manager, employee);
 			if (assignments.findFirstByEmployeeIdAndEndedAtIsNull(id).isPresent()) {
 				throw new ResponseStatusException(HttpStatus.CONFLICT, name(employee) + " already has someone assigned. Change that one instead.");
@@ -559,7 +557,7 @@ public class MeetingService {
 	// ---- Rules ---------------------------------------------------------------
 
 	private static boolean isAssigner(User u) {
-		return u.getRoles() == Role.OWNER || u.getRoles() == Role.GENERAL_MANAGER;
+		return u.getRoles().canManageSite();
 	}
 
 	/** Someone meetings can be held with: anyone who works shifts. */
@@ -613,7 +611,7 @@ public class MeetingService {
 	}
 
 	private static void requireAssigner(User viewer) {
-		if (!isAssigner(viewer)) throw forbidden("Only owners and general managers can assign meetings");
+		if (!isAssigner(viewer)) throw forbidden("Only managers and up can assign meetings");
 	}
 
 	// ---- Views ---------------------------------------------------------------
