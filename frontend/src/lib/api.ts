@@ -1375,7 +1375,7 @@ export interface MyMeetings {
   meetings: Meeting[];
 }
 
-/** The Meeting record page. `employees` have no one assigned yet; `history` is for owners only. */
+/** Who meets with whom, for managers and up. `employees` have no one assigned yet; `history` is for owners only. */
 export interface MeetingRecord {
   assignments: MeetingAssignment[];
   managers: Person[];

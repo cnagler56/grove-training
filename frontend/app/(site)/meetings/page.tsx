@@ -1,16 +1,17 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
-import { api, type MeetingAssignment, type MyMeetings, type PendingTopic } from '@/src/lib/api';
-import MeetingDue, { MeetingRhythm } from '@/src/components/MeetingDue';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { api, type MeetingAssignment, type MeetingRecord, type MyMeetings, type PendingTopic } from '@/src/lib/api';
+import { AssignForm, AssignmentRow } from '@/src/components/MeetingAssignments';
+import { MeetingRhythm } from '@/src/components/MeetingDue';
 import MeetingFields from '@/src/components/MeetingFields';
 import ReviewNumbers from '@/src/components/ReviewNumbers';
 import HaircutTimes from '@/src/components/HaircutTimes';
 import GoalsView, { GoalReminderSwitch, useGoals } from '@/src/components/MeetingGoals';
 import { useDialogs } from '@/src/components/Dialogs';
-import { TopicsToDiscuss, usePendingTopics } from '@/src/components/MeetingTopics';
+import OwnerMeetingTopics, { TopicsToDiscuss, usePendingTopics } from '@/src/components/MeetingTopics';
 import MeetingList, { EmployeeMeetings } from '@/src/components/MeetingList';
 import { formatDate, formatDateTime } from '@/src/lib/format';
 import { useUnsavedChangesGuard } from '@/src/lib/leaveGuard';
@@ -30,31 +31,35 @@ export default function MeetingsPage() {
 /** How often an employee's open page checks whether their meeting started, or a goal was added. */
 const CHECK_MS = 15_000;
 
-/** "Open meeting" on the to-do list opens this with that person picked, even if it's already open. */
+/** "Open meeting", here or on the to-do list, opens this with that person picked. */
 function FromLink() {
-  const preset = Number(useSearchParams().get('employee')) || null;
-  return <Meetings key={preset} preset={preset} />;
+  return <Meetings employeeId={Number(useSearchParams().get('employee')) || null} />;
 }
 
 /**
- * For managers: who they're assigned to meet with, when it's due, and the meeting itself:
- * numbers, goals, and notes. For employees: the meeting going on now, their goals, and
- * past meetings.
+ * Everything about meetings on one page. Managers and up see who meets with whom, their own people first, and
+ * assign managers here; opening one of theirs shows just that meeting. Owners also get topics and everyone's
+ * past meetings. Employees see the meeting going on now, their goals, and their past meetings.
  */
-function Meetings({ preset }: { preset: number | null }) {
+function Meetings({ employeeId }: { employeeId: number | null }) {
   const { user } = useUser();
+  const router = useRouter();
+  const manages = canManageSite(user?.roles);
+  const isOwner = user?.roles === 'OWNER';
   const [data, setData] = useState<MyMeetings | null>(null);
+  const [record, setRecord] = useState<MeetingRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [employeeId, setEmployeeId] = useState<number | null>(preset);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [assigning, setAssigning] = useState(false);
+  const [lookUp, setLookUp] = useState<number | null>(null);
   // Bumped on each check, so the employee's goals reload with everything else.
   const [checks, setChecks] = useState(0);
-  // Bumped when a meeting is recorded, so an open list of past meetings reloads.
-  const [saves, setSaves] = useState(0);
-  const formRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(() => {
-    api.myMeetings().then(setData).catch((e) => setError(e instanceof Error ? e.message : 'Could not load your meetings'));
-  }, []);
+    const failed = (e: unknown) => setError(e instanceof Error ? e.message : 'Could not load the meetings');
+    api.myMeetings().then(setData).catch(failed);
+    if (manages) api.meetingRecord().then(setRecord).catch(failed);
+  }, [manages]);
   useEffect(load, [load]);
 
   // The employee may have this open while the manager starts the meeting and adds goals.
@@ -71,40 +76,92 @@ function Meetings({ preset }: { preset: number | null }) {
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', check); };
   }, [hasManager, load]);
 
-  // Coming from the to-do list, go straight to the form.
-  const loaded = data !== null;
-  useEffect(() => {
-    if (loaded && preset) formRef.current?.scrollIntoView({ block: 'start' });
-  }, [loaded, preset]);
+  if (!data || (manages && !record)) return <p className="opacity-60">{error ?? 'Loading…'}</p>;
 
-  if (!data) return <p className="opacity-60">{error ?? 'Loading…'}</p>;
+  const opened = data.people.find((p) => p.employeeId === employeeId);
+  if (opened) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-4">
+        <Link href="/meetings" className="block w-fit text-sm font-semibold text-[var(--accent-strong)] hover:underline" onClick={() => setNotice(null)}>Back to all meetings</Link>
+        <MeetingForm key={opened.employeeId} employee={opened} onChanged={load}
+          onDone={(message) => { setNotice(message); load(); router.push('/meetings'); }} />
+      </div>
+    );
+  }
+
   const isEmployee = onSchedule(user?.roles);
+  const mine = new Set(data.people.map((p) => p.id));
+  const others = (record?.assignments ?? []).filter((a) => !mine.has(a.id));
+  const stuck = others.filter((a) => a.status === 'NEEDS_MANAGER');
+  const held = others.filter((a) => a.status !== 'NEEDS_MANAGER');
+  const byManager = [...new Map(held.map((a) => [a.managerId, a.managerName]))]
+    .map(([id, name]) => ({ id, name, rows: held.filter((a) => a.managerId === id) }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const total = data.people.length + held.length;
+  const overdue = [...data.people, ...held].filter((a) => a.status === 'OVERDUE').length;
+  const unassigned = record?.employees ?? [];
+  const nobodyYet = !!record && total + stuck.length === 0;
+  const changed = (r: MeetingRecord, message: string) => { setRecord(r); setNotice(message); load(); };
+  const rowProps = { managers: record?.managers ?? [], isOwner, onRecord: changed, onNotesChanged: load };
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <h1 className="text-3xl font-extrabold tracking-tight">Meetings</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-extrabold tracking-tight">Meetings</h1>
+          {total > 0 && (
+            <p className={`mt-1 text-sm font-semibold ${overdue > 0 ? 'text-[var(--danger)]' : 'opacity-70'}`}>
+              {overdue > 0 ? `${overdue} overdue` : 'Nothing overdue'}
+            </p>
+          )}
+        </div>
+        {!nobodyYet && unassigned.length > 0 && (
+          <button type="button" className="btn" onClick={() => { setNotice(null); setAssigning(!assigning); }}>
+            {assigning ? 'Close' : 'Assign meetings'}
+          </button>
+        )}
+      </div>
+
+      {notice && <p className="text-sm font-semibold text-[var(--success)]">{notice}</p>}
+      {error && <p className="text-sm text-[var(--danger)]">{error}</p>}
 
       {user && data.withMe?.openSince && <MeetingNow item={data.withMe} refresh={checks} />}
 
-      {data.people.length > 0 && (
-        <>
-          <section className="card p-5">
-            <h2 className="text-lg font-extrabold">People you meet with</h2>
-            <ul className="mt-1 divide-y divide-[var(--border)]">
-              {data.people.map((p) => (
-                <PersonRow key={`${p.id}-${saves}`} item={p} onChanged={load} onOpen={() => {
-                  setEmployeeId(p.employeeId);
-                  formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                }} />
-              ))}
-            </ul>
-          </section>
+      {record && unassigned.length > 0 && (assigning || nobodyYet) && (
+        <AssignForm record={record} onAssigned={(r, message) => { changed(r, message); setAssigning(false); }} />
+      )}
+      {nobodyYet && unassigned.length === 0 && <p className="card p-5 text-sm opacity-80">No meetings are assigned yet.</p>}
 
-          <div ref={formRef} className="scroll-mt-4">
-            <MeetingForm people={data.people} employeeId={employeeId} onEmployee={setEmployeeId}
-              onChanged={load} onSaved={() => { setSaves(saves + 1); load(); }} />
-          </div>
-        </>
+      {stuck.length > 0 && (
+        <section className="card p-5">
+          <h2 className="text-lg font-extrabold">Needs a new manager</h2>
+          <p className="mt-1 text-sm opacity-70">The manager left, or changed roles and can&apos;t meet with them now.</p>
+          <ul className="mt-1 divide-y divide-[var(--border)]">
+            {stuck.map((a) => <AssignmentRow key={a.id} item={a} showManager {...rowProps} />)}
+          </ul>
+        </section>
+      )}
+
+      {data.people.length > 0 && (
+        <section className="card p-5">
+          <h2 className="text-lg font-extrabold">People you meet with</h2>
+          <ul className="mt-1 divide-y divide-[var(--border)]">
+            {data.people.map((a) => <AssignmentRow key={a.id} item={a} mine {...rowProps} />)}
+          </ul>
+        </section>
+      )}
+
+      {byManager.map((m) => (
+        <section key={m.id} className="card p-5">
+          <h2 className="text-lg font-extrabold">{m.name} meets with</h2>
+          <ul className="mt-1 divide-y divide-[var(--border)]">
+            {m.rows.map((a) => <AssignmentRow key={a.id} item={a} {...rowProps} />)}
+          </ul>
+        </section>
+      ))}
+
+      {!nobodyYet && unassigned.length > 0 && (
+        <p className="text-sm"><b>No one assigned:</b> {unassigned.map((e) => e.name).join(', ')}</p>
       )}
 
       {isEmployee && user && <MyGoals userId={user.userId} refresh={checks} />}
@@ -126,16 +183,19 @@ function Meetings({ preset }: { preset: number | null }) {
         </section>
       )}
 
-      {!isEmployee && data.people.length === 0 && (
-        <p className="card p-5 text-sm opacity-80">No one is assigned to meet with you.</p>
-      )}
+      {isOwner && <OwnerMeetingTopics />}
 
-      {canManageSite(user?.roles) && (
-        <p className="text-sm">
-          <Link href="/meetings/record" className="font-semibold text-[var(--accent-strong)] hover:underline">
-            Assign managers and see everyone&apos;s meetings
-          </Link>
-        </p>
+      {isOwner && record && record.history.length > 0 && (
+        <section className="card p-5">
+          <h2 className="text-lg font-extrabold">Look up past meetings</h2>
+          <p className="mt-1 text-sm opacity-70">Includes people whose meetings ended or who left.</p>
+          <select className="input mt-3 cursor-pointer sm:max-w-xs" aria-label="Show meetings for" value={lookUp ?? ''}
+            onChange={(e) => setLookUp(e.target.value ? Number(e.target.value) : null)}>
+            <option value="">Pick an employee</option>
+            {record.history.map((p) => <option key={p.userId} value={p.userId}>{p.name}</option>)}
+          </select>
+          {lookUp && <div className="mt-2"><EmployeeMeetings key={lookUp} employeeId={lookUp} onChanged={load} /></div>}
+        </section>
       )}
     </div>
   );
@@ -170,64 +230,27 @@ function MyGoals({ userId, refresh }: { userId: number; refresh: number }) {
   );
 }
 
-function PersonRow({ item, onOpen, onChanged }: { item: MeetingAssignment; onOpen: () => void; onChanged: () => void }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <li className="py-3 text-sm">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="min-w-0">
-          <span className="block break-words font-semibold">{item.employeeName}</span>
-          <MeetingDue item={item} />
-          <MeetingRhythm item={item} />
-          {item.openSince && <span className="block text-xs font-bold text-[var(--accent-strong)]">Meeting in progress, not saved yet</span>}
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          {item.lastMeeting && (
-            <button type="button" className="btn-ghost" aria-expanded={open} onClick={() => setOpen(!open)}>
-              {open ? 'Hide past meetings' : 'Past meetings'}
-            </button>
-          )}
-          <button type="button" className="btn-ghost" onClick={onOpen}>{item.openSince ? 'Continue meeting' : 'Open meeting'}</button>
-        </div>
-      </div>
-      {open && (
-        <div className="mt-3 rounded-xl border border-[var(--border)] px-4 py-2">
-          <EmployeeMeetings employeeId={item.employeeId} onChanged={onChanged} />
-        </div>
-      )}
-    </li>
-  );
-}
-
 /**
- * The manager's side. Picking someone shows their numbers to look over first; Start meeting shows the same
+ * The manager's side of one meeting. It shows their numbers to look over first; Start meeting shows the same
  * numbers to the employee and opens the notes and the goal boxes beside the numbers.
  */
-function MeetingForm({ people, employeeId, onEmployee, onChanged, onSaved }: {
-  people: MeetingAssignment[];
-  employeeId: number | null;
-  onEmployee: (id: number | null) => void;
+function MeetingForm({ employee, onChanged, onDone }: {
+  employee: MeetingAssignment;
   onChanged: () => void;
-  onSaved: () => void;
+  /** Saved, or closed without saving; the message is for the list they go back to. */
+  onDone: (message: string | null) => void;
 }) {
   const { confirm } = useDialogs();
   const [date, setDate] = useState<string | null>(todayIso());
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   useUnsavedChangesGuard(notes.trim() !== '', {
     title: 'Leave without saving?', message: "The meeting you're writing up hasn't been saved.",
   });
-  const employee = people.find((p) => p.employeeId === employeeId);
-  const pending = usePendingTopics(employee?.employeeId ?? null);
+  const pending = usePendingTopics(employee.employeeId);
   // Topics checked off for this person; they leave the list and go into the notes.
   const [checked, setChecked] = useState<number[]>([]);
-  const [checkedFor, setCheckedFor] = useState<number | null>(null);
-  if (checkedFor !== (employee?.employeeId ?? null)) {
-    setCheckedFor(employee?.employeeId ?? null);
-    setChecked([]);
-  }
 
   function checkOff(t: PendingTopic) {
     setChecked((c) => [...c, t.id]);
@@ -236,10 +259,8 @@ function MeetingForm({ people, employeeId, onEmployee, onChanged, onSaved }: {
   }
 
   async function start() {
-    if (!employee) return;
     setBusy(true);
     setError(null);
-    setNotice(null);
     try {
       await api.startMeeting(employee.employeeId);
       onChanged();
@@ -251,7 +272,6 @@ function MeetingForm({ people, employeeId, onEmployee, onChanged, onSaved }: {
   }
 
   async function close() {
-    if (!employee) return;
     if (!(await confirm({
       title: 'Close this meeting without saving?',
       message: `${notes.trim() ? 'Your notes will be lost, and ' : ''}${employee.employeeName} won't see the numbers anymore. Goals you set stay.`,
@@ -262,9 +282,7 @@ function MeetingForm({ people, employeeId, onEmployee, onChanged, onSaved }: {
     try {
       await api.closeMeeting(employee.employeeId);
       setNotes('');
-      setChecked([]);
-      onEmployee(null);
-      onChanged();
+      onDone(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not close the meeting');
     }
@@ -272,17 +290,13 @@ function MeetingForm({ people, employeeId, onEmployee, onChanged, onSaved }: {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!employee || !date) return;
+    if (!date) return;
     setBusy(true);
     setError(null);
-    setNotice(null);
     try {
       const saved = await api.addMeeting(employee.employeeId, date, notes, checked);
-      setNotice(`Saved. ${saved.employeeName} can see the notes and numbers now.`);
-      onEmployee(null);
-      setDate(todayIso());
       setNotes('');
-      onSaved();
+      onDone(`Saved. ${saved.employeeName} can see the notes and numbers now.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save the meeting');
     } finally {
@@ -292,16 +306,11 @@ function MeetingForm({ people, employeeId, onEmployee, onChanged, onSaved }: {
 
   return (
     <form onSubmit={submit} className="card space-y-4 p-5">
-      <h2 className="text-lg font-extrabold">Hold a meeting</h2>
-      <label className="block text-sm sm:max-w-xs">
-        <span className="mb-1 block font-semibold opacity-80">Employee</span>
-        <select className="input cursor-pointer" required value={employee?.employeeId ?? ''}
-          onChange={(e) => { setNotice(null); onEmployee(e.target.value ? Number(e.target.value) : null); }}>
-          <option value="">Pick an employee</option>
-          {people.map((p) => <option key={p.employeeId} value={p.employeeId}>{p.employeeName}</option>)}
-        </select>
-      </label>
-      {employee && (employee.openSince ? (
+      <div>
+        <h1 className="text-2xl font-extrabold tracking-tight">Meeting with {employee.employeeName}</h1>
+        <MeetingRhythm item={employee} />
+      </div>
+      {employee.openSince ? (
         <p className="rounded-xl bg-[var(--accent-soft)] px-4 py-3 text-sm">
           <b>Meeting started {formatDateTime(employee.openSince)}.</b> {employee.employeeName} sees these numbers and goals on their Meetings tab now.
           Topics from the owner{pending.length === 0 ? '' : ' below'} and call ins only show here.
@@ -311,11 +320,11 @@ function MeetingForm({ people, employeeId, onEmployee, onChanged, onSaved }: {
           <p>Look over the numbers first if you like. When you start, {employee.employeeName} is told and sees them too.</p>
           <button type="button" className="btn mt-3" disabled={busy} onClick={() => void start()}>{busy ? 'Starting…' : 'Start meeting'}</button>
         </div>
-      ))}
-      {employee && <TopicsToDiscuss topics={pending.filter((t) => !checked.includes(t.id))} onCheck={employee.openSince ? checkOff : undefined} />}
-      {employee && <ReviewNumbers key={employee.employeeId} employeeId={employee.employeeId} employeeName={employee.employeeName} setsGoals={!!employee.openSince} />}
-      {employee && <HaircutTimes key={`cuts-${employee.employeeId}`} employeeId={employee.employeeId} employeeName={employee.employeeName} />}
-      {employee?.openSince && (
+      )}
+      <TopicsToDiscuss topics={pending.filter((t) => !checked.includes(t.id))} onCheck={employee.openSince ? checkOff : undefined} />
+      <ReviewNumbers employeeId={employee.employeeId} employeeName={employee.employeeName} setsGoals={!!employee.openSince} />
+      <HaircutTimes employeeId={employee.employeeId} employeeName={employee.employeeName} />
+      {employee.openSince && (
         <>
           <MeetingFields employeeName={employee.employeeName} date={date} notes={notes} onDate={setDate} onNotes={setNotes} />
           <div className="flex flex-wrap items-center gap-3">
@@ -324,7 +333,6 @@ function MeetingForm({ people, employeeId, onEmployee, onChanged, onSaved }: {
           </div>
         </>
       )}
-      {notice && <p className="text-sm font-semibold text-[var(--success)]">{notice}</p>}
       {error && <p className="text-sm text-[var(--danger)]">{error}</p>}
     </form>
   );

@@ -17,8 +17,8 @@ type MenuItem = { href: string; label: string; count?: number };
 /** A menu across the top. With one page it's a plain link; with more it opens a list. */
 type MenuGroup = { label: string; items: MenuItem[] };
 
-/** Manage videos, Payroll, Time off, and Meetings only match exactly; they're prefixes of other pages. */
-const EXACT = ['/admin', '/payroll', '/time-off', '/meetings'];
+/** Manage videos, Payroll, and Time off only match exactly; they're prefixes of other pages. */
+const EXACT = ['/admin', '/payroll', '/time-off'];
 const isOn = (pathname: string, href: string) => (EXACT.includes(href) ? pathname === href : pathname.startsWith(href));
 
 /** A menu tab in the cap band. The open page's tab takes the page's gray, so it reads as joined to it. */
@@ -137,10 +137,7 @@ function Header() {
       ...page(manages, '/admin/models', 'Models'),
       ...page(manages, '/admin/contacts', 'Contacts'),
     ] },
-    { label: 'Meetings', items: [
-      ...page(isStaff, '/meetings', 'Meetings'),
-      ...page(manages, '/meetings/record', 'Meeting record'),
-    ] },
+    { label: 'Meetings', items: page(isStaff, '/meetings', 'Meetings') },
     { label: 'Settings', items: [
       ...page(isOwner, '/admin/settings', 'Settings'),
       // The public page has no menus, so owners get there from here (opens with the editor up).
@@ -297,7 +294,6 @@ function Gate({ children }: { children: React.ReactNode }) {
     || pathname.startsWith('/challenges')
     || pathname.startsWith('/notifications') || pathname.startsWith('/meetings') || pathname.startsWith('/onboarding');
   const needsEmployeeInfo = pathname.startsWith('/employee-info');
-  const needsMeetingRecord = pathname.startsWith('/meetings/record');
   const needsMyWeek = pathname.startsWith('/my-week');
   const needsCalendar = pathname.startsWith('/calendar');
   const needsTimeOff = pathname.startsWith('/time-off');
@@ -317,7 +313,6 @@ function Gate({ children }: { children: React.ReactNode }) {
     (needsAdmin && !canManageSite(user.roles))
     || (needsOwner && user.roles !== 'OWNER')
     || (needsStaff && user.roles === 'CUSTOMER')
-    || (needsMeetingRecord && !canManageSite(user.roles))
     || (needsMyWeek && !hasMyWeek(user.roles))
     || (needsTimeOff && !onSchedule(user.roles) && !perms.approveTimeOff)
     || (needsCalendar && !seesCalendar(user.roles, perms))

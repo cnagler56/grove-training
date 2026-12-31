@@ -94,7 +94,7 @@ public class MeetingService {
 	public record MyMeetings(List<AssignmentView> people, AssignmentView withMe, List<MeetingView> meetings) {}
 
 	/**
-	 * The Meeting record page. {@code managers} and {@code employees} are who can be picked when assigning
+	 * Who meets with whom, on the Meetings page for managers and up. {@code managers} and {@code employees} are who can be picked when assigning
 	 * (employees who already have someone are left out).
 	 * {@code history} is everyone with meetings on file, for owners only.
 	 */
@@ -342,7 +342,7 @@ public class MeetingService {
 		m.setNotes(notes);
 	}
 
-	// ---- The Meeting record page: owners and general managers ----------------
+	// ---- Who meets with whom: managers and up --------------------------------
 
 	/** Who is meeting with whom. A general manager sees it for the people ranked below them. */
 	public MeetingRecord record(User viewer) {

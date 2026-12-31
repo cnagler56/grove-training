@@ -18,6 +18,8 @@ const nextConfig: NextConfig = {
       { source: "/admin/team/:path*", destination: "/employee-info/:path*", permanent: false },
       // The calendar has its own tab now.
       { source: "/time-off/calendar", destination: "/calendar", permanent: false },
+      // The Meeting record became part of Meetings.
+      { source: "/meetings/record", destination: "/meetings", permanent: false },
     ];
   },
   async rewrites() {

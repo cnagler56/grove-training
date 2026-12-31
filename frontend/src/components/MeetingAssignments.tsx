@@ -1,114 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
+import Link from 'next/link';
 import { api, type MeetingAssignment, type MeetingFrequency, type MeetingRecord, type Person } from '@/src/lib/api';
 import DateField from '@/src/components/DateField';
 import { useDialogs } from '@/src/components/Dialogs';
 import MeetingDue, { MeetingRhythm } from '@/src/components/MeetingDue';
 import { EmployeeMeetings } from '@/src/components/MeetingList';
-import OwnerMeetingTopics from '@/src/components/MeetingTopics';
 import { canManage } from '@/src/lib/roles';
-import { useUser } from '@/src/lib/UserContext';
-
-/**
- * Who is meeting with whom, grouped by manager: the last meeting, and what's due or
- * overdue. Managers and up assign managers here. Only owners can open
- * everyone's notes; the server enforces all of it.
- */
-export default function MeetingRecordPage() {
-  const { user } = useUser();
-  const isOwner = user?.roles === 'OWNER';
-  const [record, setRecord] = useState<MeetingRecord | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [assigning, setAssigning] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [lookUp, setLookUp] = useState<number | null>(null);
-
-  const load = useCallback(() => {
-    api.meetingRecord().then(setRecord).catch((e) => setError(e instanceof Error ? e.message : 'Could not load the meetings'));
-  }, []);
-  useEffect(load, [load]);
-
-  if (!record) return <p className="opacity-60">{error ?? 'Loading…'}</p>;
-
-  const changed = (r: MeetingRecord, message: string) => { setRecord(r); setNotice(message); };
-  const stuck = record.assignments.filter((a) => a.status === 'NEEDS_MANAGER');
-  const held = record.assignments.filter((a) => a.status !== 'NEEDS_MANAGER');
-  const overdue = held.filter((a) => a.status === 'OVERDUE').length;
-  const byManager = [...new Map(held.map((a) => [a.managerId, a.managerName]))]
-    .map(([id, name]) => ({ id, name, rows: held.filter((a) => a.managerId === id) }))
-    .sort((a, b) => a.name.localeCompare(b.name));
-  const showForm = assigning || record.assignments.length === 0;
-  const rowProps = { managers: record.managers, isOwner, onRecord: changed, onNotesChanged: load };
-
-  return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-3xl font-extrabold tracking-tight">Meeting record</h1>
-          {held.length > 0 && (
-            <p className={`mt-1 text-sm font-semibold ${overdue > 0 ? 'text-[var(--danger)]' : 'opacity-70'}`}>
-              {overdue > 0 ? `${overdue} overdue` : 'Nothing overdue'}
-            </p>
-          )}
-        </div>
-        {record.assignments.length > 0 && record.employees.length > 0 && (
-          <button type="button" className="btn" onClick={() => { setNotice(null); setAssigning(!assigning); }}>
-            {assigning ? 'Close' : 'Assign meetings'}
-          </button>
-        )}
-      </div>
-
-      {notice && <p className="text-sm font-semibold text-[var(--success)]">{notice}</p>}
-
-      {showForm && record.employees.length > 0 && (
-        <AssignForm record={record} onAssigned={(r, message) => { changed(r, message); setAssigning(false); }} />
-      )}
-
-      {record.assignments.length === 0 && record.employees.length === 0 && (
-        <p className="card p-5 text-sm opacity-80">No meetings are assigned yet.</p>
-      )}
-
-      {stuck.length > 0 && (
-        <section className="card p-5">
-          <h2 className="text-lg font-extrabold">Needs a new manager</h2>
-          <p className="mt-1 text-sm opacity-70">The manager left, or changed roles and can&apos;t meet with them now.</p>
-          <ul className="mt-1 divide-y divide-[var(--border)]">
-            {stuck.map((a) => <AssignmentRow key={a.id} item={a} showManager {...rowProps} />)}
-          </ul>
-        </section>
-      )}
-
-      {byManager.map((m) => (
-        <section key={m.id} className="card p-5">
-          <h2 className="text-lg font-extrabold">{m.name}</h2>
-          <ul className="mt-1 divide-y divide-[var(--border)]">
-            {m.rows.map((a) => <AssignmentRow key={a.id} item={a} {...rowProps} />)}
-          </ul>
-        </section>
-      ))}
-
-      {record.assignments.length > 0 && record.employees.length > 0 && (
-        <p className="text-sm"><b>No one assigned:</b> {record.employees.map((e) => e.name).join(', ')}</p>
-      )}
-
-      {isOwner && <OwnerMeetingTopics />}
-
-      {isOwner && record.history.length > 0 && (
-        <section className="card p-5">
-          <h2 className="text-lg font-extrabold">Look up past meetings</h2>
-          <p className="mt-1 text-sm opacity-70">Includes people whose meetings ended or who left.</p>
-          <select className="input mt-3 cursor-pointer sm:max-w-xs" aria-label="Show meetings for" value={lookUp ?? ''}
-            onChange={(e) => setLookUp(e.target.value ? Number(e.target.value) : null)}>
-            <option value="">Pick an employee</option>
-            {record.history.map((p) => <option key={p.userId} value={p.userId}>{p.name}</option>)}
-          </select>
-          {lookUp && <div className="mt-2"><EmployeeMeetings key={lookUp} employeeId={lookUp} onChanged={load} /></div>}
-        </section>
-      )}
-    </div>
-  );
-}
 
 function FrequencySelect({ value, onChange }: { value: MeetingFrequency; onChange: (f: MeetingFrequency) => void }) {
   return (
@@ -136,7 +35,7 @@ function ManagerSelect({ managers, value, onChange }: { managers: Person[]; valu
 }
 
 /** Pick a manager, then who they'll meet with, and how often. */
-function AssignForm({ record, onAssigned }: { record: MeetingRecord; onAssigned: (r: MeetingRecord, message: string) => void }) {
+export function AssignForm({ record, onAssigned }: { record: MeetingRecord; onAssigned: (r: MeetingRecord, message: string) => void }) {
   const [managerId, setManagerId] = useState<number | null>(null);
   const [picked, setPicked] = useState<number[]>([]);
   const [frequency, setFrequency] = useState<MeetingFrequency>('WEEKLY');
@@ -200,9 +99,14 @@ function AssignForm({ record, onAssigned }: { record: MeetingRecord; onAssigned:
   );
 }
 
-function AssignmentRow({ item, managers, isOwner, showManager = false, onRecord, onNotesChanged }: {
+/**
+ * One person someone meets with. `mine`: the viewer holds it, so they can open the meeting. Past meetings are for
+ * whoever holds them and owners; the server enforces it.
+ */
+export function AssignmentRow({ item, managers, mine = false, isOwner, showManager = false, onRecord, onNotesChanged }: {
   item: MeetingAssignment;
   managers: Person[];
+  mine?: boolean;
   isOwner: boolean;
   showManager?: boolean;
   onRecord: (r: MeetingRecord, message: string) => void;
@@ -235,11 +139,12 @@ function AssignmentRow({ item, managers, isOwner, showManager = false, onRecord,
           <span className="block break-words font-semibold">{item.employeeName}</span>
           {showManager ? <span className="block text-xs opacity-60">Was assigned to {item.managerName}</span> : <MeetingDue item={item} />}
           <MeetingRhythm item={item} />
+          {mine && item.openSince && <span className="block text-xs font-bold text-[var(--accent-strong)]">Meeting in progress, not saved yet</span>}
         </div>
-        <div className="flex shrink-0 gap-4 font-bold text-[var(--accent-strong)]">
-          {isOwner && item.lastMeeting && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 font-bold text-[var(--accent-strong)]">
+          {(mine || isOwner) && item.lastMeeting && (
             <button type="button" className={link} aria-expanded={open === 'notes'} onClick={() => setOpen(open === 'notes' ? null : 'notes')}>
-              {open === 'notes' ? 'Hide notes' : 'Notes'}
+              {open === 'notes' ? 'Hide past meetings' : 'Past meetings'}
             </button>
           )}
           {item.canChange && (
@@ -249,6 +154,9 @@ function AssignmentRow({ item, managers, isOwner, showManager = false, onRecord,
               </button>
               <button type="button" className={`${link} text-[var(--danger)]`} onClick={() => void end()}>End</button>
             </>
+          )}
+          {mine && (
+            <Link href={`/meetings?employee=${item.employeeId}`} className="btn-ghost">{item.openSince ? 'Continue meeting' : 'Open meeting'}</Link>
           )}
         </div>
       </div>
