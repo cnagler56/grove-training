@@ -36,7 +36,7 @@ export default function TodosPage() {
   const { user } = useUser();
   const dialogs = useDialogs();
   const canAssign = assignsTodos(user?.roles);
-  // Transfers and birthday to-dos are for managers and up.
+  // Transfers are for managers and up.
   const manages = canManageSite(user?.roles);
   const owner = user?.roles === 'OWNER';
   const [tab, setTab] = useState<'open' | 'history'>('open');
@@ -49,8 +49,7 @@ export default function TodosPage() {
   // Submitted schedules to look over. Reviewing one takes it off.
   const reviews = useSchedulesToReview(true);
   const [assigned, setAssigned] = useState<Todo[] | null>(null);
-  // Birthday and anniversary to-dos, whoever has them, and who new ones go to.
-  const [celebrations, setCelebrations] = useState<Todo[]>([]);
+  // Owners pick who new birthday and anniversary to-dos go to.
   const [person, setPerson] = useState<TodoPerson | null>(null);
   const [transfers, setTransfers] = useState<TodoTransfer[]>([]);
   const [options, setOptions] = useState<TodoAssignOptions | null>(null);
@@ -68,10 +67,9 @@ export default function TodosPage() {
     api.assignedTodos().then((all) => setAssigned(all.filter(isOpen))).catch((e) => setError(e.message));
     api.todoAssignOptions().then(setOptions).catch((e) => setError(e.message));
     if (!manages) return;
-    api.celebrationTodos().then((all) => setCelebrations(all.filter(isOpen))).catch((e) => setError(e.message));
-    api.celebrationTodoPerson().then((c) => setPerson(c.person)).catch((e) => setError(e.message));
+    if (owner) api.celebrationTodoPerson().then((c) => setPerson(c.person)).catch((e) => setError(e.message));
     api.todoTransfers().then(setTransfers).catch((e) => setError(e.message));
-  }, [manages]);
+  }, [manages, owner]);
   const loadMine = useCallback(() => { api.myTodos().then((all) => setMine(all.filter(isOpen))).catch((e) => setError(e.message)); }, []);
 
   useEffect(() => {
@@ -231,7 +229,7 @@ export default function TodosPage() {
   async function takeBack(t: Todo) {
     if (!(await dialogs.confirm({
       title: 'Remove this to-do?',
-      message: `"${t.text}" will come off ${t.assigneeName}'s list and off this one.`,
+      message: `"${t.text}" will come off ${t.assigneeId === user?.userId ? 'your list' : `${t.assigneeName}'s list and off this one`}.`,
       confirmLabel: 'Remove',
       danger: true,
     }))) return;
@@ -270,7 +268,7 @@ export default function TodosPage() {
 
       {tab === 'history' && (
         <TodoHistory history={history} transfers={transfers} onPutBack={(t) => void putBack(t)} onDelete={(t, part) => void deleteDone(part, t)}
-          onDeleteAll={(part) => void deleteDone(part)} canDeleteCelebrations={owner}
+          onDeleteAll={(part) => void deleteDone(part)}
           transfersNote={owner ? 'Every to-do that was moved to someone else.' : 'To-dos you moved, gave up, or were given.'} />
       )}
 
@@ -288,7 +286,14 @@ export default function TodosPage() {
               {mine.length > 0 && (
                 <TodoChecklist todos={mine}
                   onChange={finished}
-                  actions={manages ? (t) => <TransferTodo todo={t} people={everyone} onDone={transferred} /> : undefined} />
+                  actions={manages ? (t) => (
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                      <TransferTodo todo={t} people={everyone} onDone={transferred} />
+                      {owner && t.celebration && (
+                        <button type="button" className="text-sm font-bold text-[var(--danger)] hover:underline" onClick={() => void takeBack(t)}>Remove</button>
+                      )}
+                    </div>
+                  ) : undefined} />
               )}
             </div>
           )}
@@ -371,30 +376,21 @@ export default function TodosPage() {
         </form>
       )}
 
-      {manages && (
+      {owner && options && (
         <section className="card p-5">
-          <h2 className="text-lg font-extrabold">Birthday and anniversary to-dos</h2>
+          <h2 className="text-lg font-extrabold">Who gets birthday and anniversary to-dos</h2>
           <p className="mt-1 text-sm opacity-70">
-            Each birthday and anniversary gets three as it shows up on the Home page list: gift ordered (due a week before),
+            Each birthday and anniversary puts three on this person&apos;s list: gift ordered (due a week before),
             Band post, and social media post (due that day).
           </p>
-          {owner && options ? (
-            <label className="mt-3 block text-sm sm:max-w-xs">
-              <span className="mb-1 block font-semibold opacity-80">New ones go to</span>
-              <select className="input cursor-pointer" value={person?.userId ?? ''} onChange={(e) => void choosePerson(e.target.value)}>
-                <option value="">Nobody (off)</option>
-                {everyone.map((p) => <option key={p.userId} value={p.userId}>{p.name}</option>)}
-              </select>
-              <span className="mt-1 block text-xs opacity-60">Changing this doesn&apos;t move ones already assigned. Use Transfer for those.</span>
-            </label>
-          ) : (
-            <p className="mt-3 text-sm">{person ? <>New ones go to <b>{person.name}</b>.</> : 'An owner hasn\'t picked who gets them yet.'}</p>
-          )}
-          <ul className="mt-2 divide-y divide-[var(--border)] text-sm">
-            {celebrations.map((t) => (
-              <AssignedRow key={t.id} todo={t} people={everyone} onTransfer={transferred} onRemove={owner ? () => void takeBack(t) : undefined} />
-            ))}
-          </ul>
+          <label className="mt-3 block text-sm sm:max-w-xs">
+            <span className="mb-1 block font-semibold opacity-80">New ones go to</span>
+            <select className="input cursor-pointer" value={person?.userId ?? ''} onChange={(e) => void choosePerson(e.target.value)}>
+              <option value="">Nobody (off)</option>
+              {everyone.map((p) => <option key={p.userId} value={p.userId}>{p.name}</option>)}
+            </select>
+            <span className="mt-1 block text-xs opacity-60">Changing this doesn&apos;t move ones already on someone&apos;s list.</span>
+          </label>
         </section>
       )}
 
@@ -412,7 +408,8 @@ export default function TodosPage() {
                   <h3 className="text-sm font-extrabold opacity-80">{section.label}</h3>
                   <ul className="divide-y divide-[var(--border)] text-sm">
                     {section.todos.map((t) => (
-                      <AssignedRow key={t.id} todo={t} people={everyone} onTransfer={manages ? transferred : undefined} onRemove={() => void takeBack(t)} />
+                      <AssignedRow key={t.id} todo={t} people={everyone} onTransfer={manages ? transferred : undefined}
+                        onRemove={owner || !t.celebration ? () => void takeBack(t) : undefined} />
                     ))}
                   </ul>
                 </div>

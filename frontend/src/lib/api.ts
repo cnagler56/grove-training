@@ -1184,11 +1184,10 @@ export interface Todo {
   transfers: TodoTransfer[];
 }
 
-/** Finished to-dos, latest first: your own, ones you assigned, and (managers and up) birthday and anniversary ones. */
+/** Finished to-dos, latest first: your own, and ones you assigned to others. */
 export interface TodoHistory {
   mine: Todo[];
   assigned: Todo[];
-  celebrations: Todo[];
 }
 
 /** The record of a to-do moving from one person's list to another's. */
@@ -1994,7 +1993,6 @@ export const api = {
     send<Todo[]>('/api/todos', 'POST', { text, userIds, dueDate }).then(todosChanged),
   transferTodo: (id: number, userId: number) => send<Todo>(`/api/todos/${id}/transfer`, 'PUT', { userId }).then(todosChanged),
   todoTransfers: () => send<TodoTransfer[]>('/api/todos/transfers'),
-  celebrationTodos: () => send<Todo[]>('/api/todos/celebrations'),
   /** Who new birthday and anniversary to-dos go to. */
   celebrationTodoPerson: () => send<{ person: TodoPerson | null }>('/api/todos/celebrations/person'),
   setCelebrationTodoPerson: (userId: number | null) =>

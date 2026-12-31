@@ -10,16 +10,15 @@ const SHOWN = 20;
 
 /**
  * Finished to-dos, latest first: your own (uncheck one to put it back on your list), the ones you
- * assigned, birthday and anniversary ones, and the record of transfers.
+ * assigned, and the record of transfers.
  */
-export default function TodoHistory({ history, transfers, transfersNote, onPutBack, onDelete, onDeleteAll, canDeleteCelebrations }: {
+export default function TodoHistory({ history, transfers, transfersNote, onPutBack, onDelete, onDeleteAll }: {
   history: History | null;
   transfers: TodoTransfer[];
   transfersNote: string;
   onPutBack: (t: Todo) => void;
   onDelete: (t: Todo, part: keyof History) => void;
   onDeleteAll: (part: keyof History) => void;
-  canDeleteCelebrations: boolean;
 }) {
   if (!history) return <section className="card p-5"><p className="text-sm opacity-60">Loading…</p></section>;
   return (
@@ -37,9 +36,6 @@ export default function TodoHistory({ history, transfers, transfersNote, onPutBa
       </section>
       <DoneByOthers title="Assigned by me" todos={history.assigned}
         onDelete={(t) => onDelete(t, 'assigned')} onDeleteAll={() => onDeleteAll('assigned')} />
-      <DoneByOthers title="Birthdays and anniversaries" todos={history.celebrations}
-        onDelete={canDeleteCelebrations ? (t) => onDelete(t, 'celebrations') : undefined}
-        onDeleteAll={canDeleteCelebrations ? () => onDeleteAll('celebrations') : undefined} />
       {transfers.length > 0 && (
         <section className="card p-5">
           <h2 className="text-lg font-extrabold">Transfer record</h2>
@@ -76,7 +72,7 @@ const DeleteButton = ({ onClick }: { onClick: () => void }) => (
 );
 
 function DoneByOthers({ title, todos, onDelete, onDeleteAll }: {
-  title: string; todos: Todo[]; onDelete?: (t: Todo) => void; onDeleteAll?: () => void;
+  title: string; todos: Todo[]; onDelete: (t: Todo) => void; onDeleteAll: () => void;
 }) {
   if (todos.length === 0) return null;
   return (
@@ -95,7 +91,7 @@ function DoneByOthers({ title, todos, onDelete, onDeleteAll }: {
                   )}
                   <TransferHistory todo={t} />
                 </div>
-                {onDelete && <DeleteButton onClick={() => onDelete(t)} />}
+                <DeleteButton onClick={() => onDelete(t)} />
               </li>
             ))}
           </ul>

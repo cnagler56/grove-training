@@ -18,8 +18,6 @@ public interface TodoAssignmentRepository extends JpaRepository<TodoAssignment, 
 
 	List<TodoAssignment> findByAssignedByOrderByAssignedAtDesc(Long assignedBy);
 
-	List<TodoAssignment> findByCelebrationTrueOrderByAssignedAtAsc();
-
 	List<TodoAssignment> findByCompletedAtIsNullAndDueDateBeforeOrderByDueDateAscIdAsc(LocalDate day);
 
 	boolean existsByAssigneeIdAndTextAndCompletedAtIsNull(Long assigneeId, String text);

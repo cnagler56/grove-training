@@ -61,7 +61,7 @@ public class TodoController {
 		return ResponseEntity.noContent().build();
 	}
 
-	/** Delete everything in one part of the history: MINE, ASSIGNED or CELEBRATIONS. */
+	/** Delete everything in one part of the history: MINE or ASSIGNED. */
 	@DeleteMapping("/history")
 	public ResponseEntity<Void> deleteAllFinished(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token,
 			@org.springframework.web.bind.annotation.RequestParam TodoService.HistoryPart part) {
@@ -107,12 +107,6 @@ public class TodoController {
 	@GetMapping("/transfers")
 	public List<TransferView> transfers(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
 		return todos.transfers(sessions.requireUser(token));
-	}
-
-	/** Birthday and anniversary to-dos, whoever has them. */
-	@GetMapping("/celebrations")
-	public List<TodoView> celebrations(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
-		return todos.celebrations(sessions.requireUser(token));
 	}
 
 	/** Who new birthday and anniversary to-dos go to. */

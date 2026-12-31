@@ -169,7 +169,6 @@ class TodoTests {
 		mvc.perform(get("/api/todos/assigned").cookie(lead)).andExpect(jsonPath("$[0].assigneeName").value("Owner Person"));
 		transfer(lead, id, "gm@grove.test", status().isForbidden());
 		mvc.perform(get("/api/todos/transfers").cookie(lead)).andExpect(status().isForbidden());
-		mvc.perform(get("/api/todos/celebrations").cookie(lead)).andExpect(status().isForbidden());
 		mvc.perform(delete("/api/todos/" + id).cookie(lead)).andExpect(status().isNoContent());
 	}
 
@@ -472,14 +471,19 @@ class TodoTests {
 		assertThat(todo("Gift ordered: Ava Stone's 3").getDueDate()).isEqualTo(today);
 		assertThat(todo("Band post: Ava Stone's birthday").getDueDate()).isEqualTo(LocalDate.of(2027, 1, 5));
 
-		// Any manager can hand one off; only owners take one off, and it isn't made again.
+		// They're only on the list of whoever has them, who can hand one off. Only owners take one off, and it isn't made again.
 		long band = todo("Band post: Ava Stone's birthday").getId();
-		mvc.perform(get("/api/todos/celebrations").cookie(manager)).andExpect(jsonPath("$.length()").value(6));
-		mvc.perform(get("/api/todos/celebrations").cookie(rae)).andExpect(status().isForbidden());
-		transfer(manager, band, "rae@grove.test", status().isOk());
+		mvc.perform(get("/api/todos/mine").cookie(owner)).andExpect(jsonPath("$.length()").value(6));
+		mvc.perform(get("/api/todos/assigned").cookie(owner)).andExpect(jsonPath("$.length()").value(0));
+		for (String list : new String[] {"mine", "assigned"}) {
+			mvc.perform(get("/api/todos/" + list).cookie(manager)).andExpect(jsonPath("$.length()").value(0));
+		}
+		transfer(manager, band, "rae@grove.test", status().isNotFound());
+		transfer(owner, band, "rae@grove.test", status().isOk());
+		mvc.perform(get("/api/todos/assigned").cookie(owner)).andExpect(jsonPath("$[*].assigneeName").value(contains("Rae Hill")));
 		mvc.perform(get("/api/todos/mine").cookie(rae))
 			.andExpect(jsonPath("$[0].assignedByName").value("Birthdays and anniversaries"))
-			.andExpect(jsonPath("$[0].transfers[0].byName").value("Manny Reed"));
+			.andExpect(jsonPath("$[0].transfers[0].byName").value("Owner Person"));
 		long social = todo("Social media post: Ava Stone's birthday").getId();
 		mvc.perform(delete("/api/todos/" + social).cookie(manager)).andExpect(status().isNotFound());
 		mvc.perform(delete("/api/todos/" + social).cookie(owner)).andExpect(status().isNoContent());
@@ -495,6 +499,9 @@ class TodoTests {
 
 		// Someone who left: finished ones stay, the rest go.
 		mvc.perform(put("/api/todos/" + band + "/done").cookie(rae)).andExpect(status().isOk());
+		history(rae).andExpect(jsonPath("$.mine.length()").value(1));
+		history(owner).andExpect(jsonPath("$.assigned.length()").value(1));
+		history(manager).andExpect(jsonPath("$.mine").isEmpty()).andExpect(jsonPath("$.assigned").isEmpty());
 		var ava = users.findByEmail("ava@grove.test").orElseThrow();
 		ava.setActive(false);
 		users.save(ava);
@@ -596,7 +603,6 @@ class TodoTests {
 		mvc.perform(delete("/api/todos/history").param("part", "ASSIGNED").cookie(manager)).andExpect(status().isNoContent());
 		org.junit.jupiter.api.Assertions.assertEquals(1, assignments.count());
 		mvc.perform(get("/api/todos/mine").cookie(rio)).andExpect(jsonPath("$.length()").value(1));
-		mvc.perform(delete("/api/todos/history").param("part", "CELEBRATIONS").cookie(manager)).andExpect(status().isForbidden());
 	}
 
 	private org.springframework.test.web.servlet.ResultActions history(Cookie who) throws Exception {
