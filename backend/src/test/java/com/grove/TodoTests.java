@@ -1,6 +1,7 @@
 package com.grove;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -277,8 +278,19 @@ class TodoTests {
 		// Other assigners don't see it.
 		mvc.perform(get("/api/todos/assigned").cookie(manager2)).andExpect(jsonPath("$.length()").value(0));
 
+		// It's in the history of whoever did it and whoever assigned it, and nobody else's, however old it gets.
+		var done = assignments.findById(id).orElseThrow();
+		done.setCompletedAt(java.time.LocalDateTime.now().minusDays(90));
+		assignments.save(done);
+		history(rae).andExpect(jsonPath("$.mine[*].text").value(contains("Restock retail"))).andExpect(jsonPath("$.assigned").isEmpty());
+		history(manager).andExpect(jsonPath("$.mine").isEmpty()).andExpect(jsonPath("$.assigned[*].assigneeName").value(contains("Rae Hill")));
+		for (Cookie other : new Cookie[] {rio, manager2}) {
+			history(other).andExpect(jsonPath("$.mine").isEmpty()).andExpect(jsonPath("$.assigned").isEmpty());
+		}
+
 		// A mistaken check can be undone.
 		mvc.perform(put("/api/todos/" + id + "/not-done").cookie(rae)).andExpect(jsonPath("$.completedAt").value(nullValue()));
+		history(rae).andExpect(jsonPath("$.mine").isEmpty());
 	}
 
 	@Test
@@ -555,6 +567,40 @@ class TodoTests {
 	private List<String> told(String email) {
 		Long id = userId(email);
 		return inbox.findAll().stream().filter(n -> n.getUserId().equals(id)).map(n -> n.getTitle() + ": " + n.getBody()).toList();
+	}
+
+	@Test
+	void finishedOnesCanBeDeletedFromTheHistory() throws Exception {
+		assign(manager, "Restock retail", status().isCreated(), "rae@grove.test", "rio@grove.test");
+		assign(manager, "Wash towels", status().isCreated(), "rae@grove.test");
+		var all = assignments.findAll();
+		long rios = all.stream().filter(t -> t.getAssigneeId().equals(users.findByEmail("rio@grove.test").orElseThrow().getUserId()))
+			.findFirst().orElseThrow().getId();
+		var raes = all.stream().filter(t -> t.getId() != rios).map(t -> t.getId()).toList();
+		// Not until it's done.
+		mvc.perform(delete("/api/todos/history/" + raes.get(0)).cookie(rae)).andExpect(status().isBadRequest());
+		for (Long id : raes) mvc.perform(put("/api/todos/" + id + "/done").cookie(rae)).andExpect(status().isOk());
+
+		// Out of Rae's history, but Manny still sees it was done. Nobody else can delete it.
+		mvc.perform(delete("/api/todos/history/" + raes.get(0)).cookie(rio)).andExpect(status().isNotFound());
+		mvc.perform(delete("/api/todos/history/" + raes.get(0)).cookie(manager2)).andExpect(status().isNotFound());
+		mvc.perform(delete("/api/todos/history/" + raes.get(0)).cookie(rae)).andExpect(status().isNoContent());
+		history(rae).andExpect(jsonPath("$.mine.length()").value(1));
+		mvc.perform(delete("/api/todos/history").param("part", "MINE").cookie(rae)).andExpect(status().isNoContent());
+		history(rae).andExpect(jsonPath("$.mine").isEmpty());
+		history(manager).andExpect(jsonPath("$.assigned.length()").value(2));
+
+		// Whoever assigned it deletes it for good. Ones still open stay.
+		mvc.perform(delete("/api/todos/history/" + raes.get(0)).cookie(manager)).andExpect(status().isNoContent());
+		org.junit.jupiter.api.Assertions.assertFalse(assignments.existsById(raes.get(0)));
+		mvc.perform(delete("/api/todos/history").param("part", "ASSIGNED").cookie(manager)).andExpect(status().isNoContent());
+		org.junit.jupiter.api.Assertions.assertEquals(1, assignments.count());
+		mvc.perform(get("/api/todos/mine").cookie(rio)).andExpect(jsonPath("$.length()").value(1));
+		mvc.perform(delete("/api/todos/history").param("part", "CELEBRATIONS").cookie(manager)).andExpect(status().isForbidden());
+	}
+
+	private org.springframework.test.web.servlet.ResultActions history(Cookie who) throws Exception {
+		return mvc.perform(get("/api/todos/history").cookie(who)).andExpect(status().isOk());
 	}
 
 	private void celebrate(String email, LocalDate birthday, LocalDate hired) {

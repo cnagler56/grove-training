@@ -8,6 +8,7 @@ import CheckInCard from '@/src/components/CheckInCard';
 import DateField from '@/src/components/DateField';
 import { formatDate } from '@/src/lib/format';
 import { todayIso } from '@/src/lib/schedule';
+import { useUser } from '@/src/lib/UserContext';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October',
   'November', 'December'];
@@ -31,14 +32,15 @@ const when = (iso: string | null) =>
  * Numbers from iVision (the check-in kiosk, coupons and texting): look up one client's kiosk
  * visits by name (from Salon Ultimate) or phone, each day's check-in rate, check-ins by stylist, how each coupon did, and
  * how the text list is doing. The owner decides
- * on Settings who can open this tab.
+ * on Settings who can open this tab, and separately who can look up clients.
  */
 export default function LoyaltyPage() {
+  const { perms } = useUser();
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-extrabold">Loyalty</h1>
       <CheckInCard />
-      <ClientLookup />
+      {perms.lookUpClients && <ClientLookup />}
       <StylistCheckInsSection />
       <CouponResults />
       <TextListHealth />

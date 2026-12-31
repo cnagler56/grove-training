@@ -47,6 +47,13 @@ public class TodoAssignment {
 	@Column(name = "completed_at")
 	private LocalDateTime completedAt;
 
+	/** The person who did it deleted it from their history. Whoever assigned it still has it. Null means no. */
+	@Column(name = "deleted_by_assignee")
+	private Boolean deletedByAssignee;
+
+	public boolean isDeletedByAssignee() { return Boolean.TRUE.equals(deletedByAssignee); }
+	public void setDeletedByAssignee(boolean deleted) { deletedByAssignee = deleted; }
+
 	/** Made for a birthday or anniversary. Null on ones from before those existed. */
 	@Column(name = "celebration")
 	private Boolean celebration;

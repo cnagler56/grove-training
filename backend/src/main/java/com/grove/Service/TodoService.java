@@ -44,6 +44,8 @@ public class TodoService {
 
 	/** The groups to-dos are assigned to, in the order they're offered. */
 	private static final List<Role> GROUPS = List.of(Role.OWNER, Role.MANAGER, Role.LEAD, Role.STYLIST, Role.RECEPTIONIST);
+	/** How many finished to-dos each part of the history shows. */
+	private static final int MAX_HISTORY = 200;
 	/** How many transfers the record shows. */
 	private static final int MAX_TRANSFERS = 200;
 
@@ -52,6 +54,11 @@ public class TodoService {
 
 	/** One to-do moving from one list to another, and who moved it. */
 	public record TransferView(Long id, String text, String fromName, String toName, String byName, LocalDateTime at) {}
+
+	/** Finished to-dos, latest first: the viewer's own, ones they assigned to others, and birthday and anniversary ones. */
+	public record History(List<TodoView> mine, List<TodoView> assigned, List<TodoView> celebrations) {}
+
+	public enum HistoryPart { MINE, ASSIGNED, CELEBRATIONS }
 
 	public record Person(Long userId, String name) {}
 
@@ -118,6 +125,61 @@ public class TodoService {
 	public List<TodoView> celebrations(User viewer) {
 		requireAssigner(viewer);
 		return openThenRecentlyDone(assignments.findByCelebrationTrueOrderByAssignedAtAsc(), DONE_DAYS_ON_ASSIGNED_LIST);
+	}
+
+	/** Everything finished, however long ago. Celebrations are for managers and up, without the viewer's own. */
+	public History history(User viewer) {
+		return new History(views(finished(viewer, HistoryPart.MINE)), views(finished(viewer, HistoryPart.ASSIGNED)),
+			views(finished(viewer, HistoryPart.CELEBRATIONS)));
+	}
+
+	private List<TodoView> views(List<TodoAssignment> all) {
+		return all.stream().limit(MAX_HISTORY).map(this::view).toList();
+	}
+
+	private List<TodoAssignment> finished(User viewer, HistoryPart part) {
+		Long me = viewer.getUserId();
+		return (switch (part) {
+			case MINE -> assignments.findByAssigneeIdOrderByAssignedAtAsc(me).stream().filter(t -> !t.isDeletedByAssignee());
+			case ASSIGNED -> assignments.findByAssignedByOrderByAssignedAtDesc(me).stream()
+				.filter(t -> !t.isCelebration() && !me.equals(t.getAssigneeId()));
+			case CELEBRATIONS -> assignments.findByCelebrationTrueOrderByAssignedAtAsc().stream()
+				.filter(t -> viewer.isAdmin() && !me.equals(t.getAssigneeId()));
+		}).filter(t -> t.getCompletedAt() != null)
+			.sorted(Comparator.comparing(TodoAssignment::getCompletedAt).reversed()).toList();
+	}
+
+	/** Delete one finished to-do from the viewer's history. */
+	@Transactional
+	public void deleteFinished(User viewer, Long id) {
+		TodoAssignment t = find(id);
+		if (t.getCompletedAt() == null) throw bad("That isn't done yet");
+		deleteFinished(viewer, t);
+	}
+
+	/** Delete every finished to-do in one part of the viewer's history. */
+	@Transactional
+	public void deleteAllFinished(User viewer, HistoryPart part) {
+		if (part == HistoryPart.CELEBRATIONS && viewer.getRoles() != Role.OWNER) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only owners can delete those");
+		}
+		finished(viewer, part).forEach(t -> deleteFinished(viewer, t));
+	}
+
+	/** Whoever assigned it deletes it for good. The person who did it only takes it out of their own history. */
+	private void deleteFinished(User viewer, TodoAssignment t) {
+		if (canRemove(viewer, t)) {
+			remove(viewer, t.getId());
+		} else if (t.getAssigneeId().equals(viewer.getUserId())) {
+			t.setDeletedByAssignee(true);
+			assignments.save(t);
+		} else {
+			throw notFound();
+		}
+	}
+
+	private static boolean canRemove(User viewer, TodoAssignment t) {
+		return t.isCelebration() ? viewer.getRoles() == Role.OWNER : t.getAssignedBy().equals(viewer.getUserId());
 	}
 
 	/** The record of transfers, newest first. Owners see all of them; general managers and managers the ones they were part of. */
@@ -217,7 +279,10 @@ public class TodoService {
 		TodoAssignment t = find(id);
 		if (!t.getAssigneeId().equals(viewer.getUserId())) throw notFound();
 		if (done && t.getCompletedAt() == null) t.setCompletedAt(LocalDateTime.now(zone));
-		if (!done) t.setCompletedAt(null);
+		if (!done) {
+			t.setCompletedAt(null);
+			t.setDeletedByAssignee(false);
+		}
 		return view(assignments.save(t));
 	}
 
@@ -258,7 +323,7 @@ public class TodoService {
 	@Transactional
 	public void remove(User viewer, Long id) {
 		TodoAssignment t = find(id);
-		if (t.isCelebration() ? viewer.getRoles() != Role.OWNER : !t.getAssignedBy().equals(viewer.getUserId())) throw notFound();
+		if (!canRemove(viewer, t)) throw notFound();
 		if (t.isCelebration()) celebrationTodos.removed(id);
 		assignments.delete(t);
 	}

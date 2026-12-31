@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { api, type MeetingAssignment, type Todo, type TodoAssignOptions, type TodoPerson, type TodoTransfer } from '@/src/lib/api';
+import { api, type MeetingAssignment, type Todo, type TodoAssignOptions, type TodoHistory as History, type TodoPerson, type TodoTransfer } from '@/src/lib/api';
 import { formatDateTime } from '@/src/lib/format';
 import { assignsTodos, canManageSite, type UserRole } from '@/src/lib/roles';
 import { useSchedulesToReview } from '@/src/lib/useOpenTodos';
@@ -11,6 +11,7 @@ import { useDialogs } from '@/src/components/Dialogs';
 import MeetingTodos from '@/src/components/MeetingTodos';
 import ScheduleTodos from '@/src/components/ScheduleTodos';
 import TransferTodo, { TransferHistory } from '@/src/components/TransferTodo';
+import TodoHistory from '@/src/components/TodoHistory';
 import TodoChecklist, { TodoDue } from '@/src/components/TodoChecklist';
 
 const NEW_ITEM = 'new';
@@ -28,7 +29,8 @@ const groupLabel = (role: UserRole) => GROUPS.find((g) => g.roles.includes(role)
  * assign to anyone; general managers and managers to owners and people ranked below
  * them; leads to owners. The server enforces this. Each group has its own saved
  * to-dos (general managers are with Managers), and only owners see the owners' ones. Managers and up can
- * transfer a to-do to someone else, and every transfer is kept on record.
+ * transfer a to-do to someone else, and every transfer is kept on record. Anything done
+ * leaves these lists for the History tab.
  */
 export default function TodosPage() {
   const { user } = useUser();
@@ -37,6 +39,10 @@ export default function TodosPage() {
   // Transfers and birthday to-dos are for managers and up.
   const manages = canManageSite(user?.roles);
   const owner = user?.roles === 'OWNER';
+  const [tab, setTab] = useState<'open' | 'history'>('open');
+  const [history, setHistory] = useState<History | null>(null);
+  // The one just checked off, in case it was a mistake.
+  const [justDone, setJustDone] = useState<Todo | null>(null);
   const [mine, setMine] = useState<Todo[] | null>(null);
   // Employee meetings overdue or due within a week. Recording the meeting takes it off.
   const [meetings, setMeetings] = useState<MeetingAssignment[]>([]);
@@ -59,14 +65,14 @@ export default function TodosPage() {
   const [saving, setSaving] = useState(false);
 
   const loadAssigning = useCallback(() => {
-    api.assignedTodos().then(setAssigned).catch((e) => setError(e.message));
+    api.assignedTodos().then((all) => setAssigned(all.filter(isOpen))).catch((e) => setError(e.message));
     api.todoAssignOptions().then(setOptions).catch((e) => setError(e.message));
     if (!manages) return;
-    api.celebrationTodos().then(setCelebrations).catch((e) => setError(e.message));
+    api.celebrationTodos().then((all) => setCelebrations(all.filter(isOpen))).catch((e) => setError(e.message));
     api.celebrationTodoPerson().then((c) => setPerson(c.person)).catch((e) => setError(e.message));
     api.todoTransfers().then(setTransfers).catch((e) => setError(e.message));
   }, [manages]);
-  const loadMine = useCallback(() => { api.myTodos().then(setMine).catch((e) => setError(e.message)); }, []);
+  const loadMine = useCallback(() => { api.myTodos().then((all) => setMine(all.filter(isOpen))).catch((e) => setError(e.message)); }, []);
 
   useEffect(() => {
     loadMine();
@@ -75,6 +81,40 @@ export default function TodosPage() {
       api.meetingTodos().then(setMeetings).catch((e) => setError(e.message));
     }
   }, [canAssign, manages, loadAssigning, loadMine]);
+
+  const loadHistory = useCallback(() => { api.todoHistory().then(setHistory).catch((e) => setError(e.message)); }, []);
+
+  function openTab(next: 'open' | 'history') {
+    setTab(next);
+    setError(null);
+    setNotice(null);
+    setJustDone(null);
+    if (next === 'history') loadHistory();
+  }
+
+  function reload() {
+    loadMine();
+    if (canAssign) loadAssigning();
+    if (tab === 'history') loadHistory();
+  }
+
+  function finished(t: Todo) {
+    setNotice(null);
+    setJustDone(t);
+    reload();
+  }
+
+  async function putBack(t: Todo) {
+    setError(null);
+    try {
+      if (t.completedAt) await api.setTodoDone(t.id, false);
+      setJustDone(null);
+      setNotice(`"${t.text}" is back on your list.`);
+      reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save that');
+    }
+  }
 
   // Someone who can only assign to one group doesn't need to choose it.
   const onlyGroup = options?.groups.length === 1;
@@ -165,6 +205,29 @@ export default function TodosPage() {
     }
   }
 
+  /** Delete one finished to-do, or without `t` everything in that part of the history. */
+  async function deleteDone(part: keyof History, t?: Todo) {
+    const mineOnly = part === 'mine';
+    const one = mineOnly ? 'If someone else assigned it, they still see that it was done.' : 'It also comes out of the history of whoever did it.';
+    const all = mineOnly ? 'Anyone else who assigned them still sees that they were done.' : 'They also come out of the history of whoever did them.';
+    if (!(await dialogs.confirm({
+      title: t ? 'Delete this to-do?' : 'Delete all of these?',
+      message: t ? `"${t.text}" is deleted and can't be brought back. ${one}`
+        : `Every finished to-do in this section is deleted and can't be brought back. ${all}`,
+      confirmLabel: t ? 'Delete' : 'Delete all',
+      danger: true,
+    }))) return;
+    setError(null);
+    setNotice(null);
+    try {
+      if (t) await api.deleteFinishedTodo(t.id);
+      else await api.deleteTodoHistory(part);
+      reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not delete that');
+    }
+  }
+
   async function takeBack(t: Todo) {
     if (!(await dialogs.confirm({
       title: 'Remove this to-do?',
@@ -176,8 +239,7 @@ export default function TodosPage() {
     setNotice(null);
     try {
       await api.removeTodo(t.id);
-      loadMine();
-      loadAssigning();
+      reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not remove that');
     }
@@ -187,12 +249,32 @@ export default function TodosPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-3xl font-extrabold tracking-tight">To-do</h1>
-        <p className="mt-1 text-sm opacity-70">Check things off as you finish them. Whoever assigned it sees when it was done.</p>
+        <p className="mt-1 text-sm opacity-70">Check things off as you finish them. They move to History, where whoever assigned it sees when it was done.</p>
+      </div>
+
+      <div className="flex gap-2" role="tablist">
+        {([['open', 'To do'], ['history', 'History']] as const).map(([key, label]) => (
+          <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'btn' : 'btn-ghost'}
+            onClick={() => openTab(key)}>{label}</button>
+        ))}
       </div>
 
       {error && <p className="text-sm text-[var(--danger)]">{error}</p>}
       {notice && <p className="text-sm font-semibold text-[var(--success)]">{notice}</p>}
+      {justDone && (
+        <p className="text-sm font-semibold text-[var(--success)]">
+          Done: {justDone.text}{' '}
+          <button type="button" className="ml-2 text-[var(--accent-strong)] hover:underline" onClick={() => void putBack(justDone)}>Undo</button>
+        </p>
+      )}
 
+      {tab === 'history' && (
+        <TodoHistory history={history} transfers={transfers} onPutBack={(t) => void putBack(t)} onDelete={(t, part) => void deleteDone(part, t)}
+          onDeleteAll={(part) => void deleteDone(part)} canDeleteCelebrations={owner}
+          transfersNote={owner ? 'Every to-do that was moved to someone else.' : 'To-dos you moved, gave up, or were given.'} />
+      )}
+
+      {tab === 'open' && <>
         <section className="card p-5">
           <h2 className="text-lg font-extrabold">My list</h2>
           {mine === null ? (
@@ -205,7 +287,7 @@ export default function TodosPage() {
               <MeetingTodos meetings={meetings} />
               {mine.length > 0 && (
                 <TodoChecklist todos={mine}
-                  onChange={(u) => { setMine(mine.map((t) => (t.id === u.id ? u : t))); if (canAssign) loadAssigning(); }}
+                  onChange={finished}
                   actions={manages ? (t) => <TransferTodo todo={t} people={everyone} onDone={transferred} /> : undefined} />
               )}
             </div>
@@ -322,7 +404,7 @@ export default function TodosPage() {
           {assigned === null ? (
             <p className="mt-2 text-sm opacity-60">Loading…</p>
           ) : assigned.length === 0 ? (
-            <p className="mt-2 text-sm opacity-80">You haven&apos;t assigned anything yet.</p>
+            <p className="mt-2 text-sm opacity-80">Nothing waiting on anyone else.</p>
           ) : (
             <div className="mt-3 space-y-5">
               {assignedSections.map((section) => (
@@ -340,26 +422,14 @@ export default function TodosPage() {
         </section>
       )}
 
-      {manages && transfers.length > 0 && (
-        <section className="card p-5">
-          <h2 className="text-lg font-extrabold">Transfer record</h2>
-          <p className="mt-1 text-sm opacity-70">{owner ? 'Every to-do that was moved to someone else.' : 'To-dos you moved, gave up, or were given.'}</p>
-          <ul className="mt-2 max-h-96 divide-y divide-[var(--border)] overflow-y-auto text-sm">
-            {transfers.map((t) => (
-              <li key={t.id} className="py-3">
-                <p className="break-words font-semibold">{t.text}</p>
-                <p>From {t.fromName} to {t.toName}</p>
-                <p className="text-xs opacity-60">By {t.byName}, {formatDateTime(t.at)}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      </>}
     </div>
   );
 }
 
-/** A to-do on someone's list, as whoever oversees it sees it. */
+const isOpen = (t: Todo) => !t.completedAt;
+
+/** An unfinished to-do on someone's list, as whoever oversees it sees it. */
 function AssignedRow({ todo: t, people, onTransfer, onRemove }: {
   todo: Todo; people: TodoPerson[]; onTransfer?: (t: Todo) => void; onRemove?: () => void;
 }) {
@@ -369,11 +439,6 @@ function AssignedRow({ todo: t, people, onTransfer, onRemove }: {
       <TodoDue todo={t} />
       <p className="text-xs opacity-60">For {t.assigneeName}, assigned {formatDateTime(t.assignedAt)}</p>
       <TransferHistory todo={t} />
-      {t.completedAt ? (
-        <p className="mt-0.5 text-xs font-semibold text-[var(--success)]">Done {formatDateTime(t.completedAt)} by {t.assigneeName}</p>
-      ) : (
-        <p className="mt-0.5 text-xs font-semibold opacity-70">Not done yet</p>
-      )}
       <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
         {onTransfer && <TransferTodo todo={t} people={people} onDone={onTransfer} />}
         {onRemove && <button type="button" className="text-sm font-bold text-[var(--danger)] hover:underline" onClick={onRemove}>Remove</button>}

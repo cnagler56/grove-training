@@ -60,7 +60,7 @@ export default function TodoChecklist({ todos, onChange, actions }: {
                 <TransferHistory todo={t} />
               </span>
             </label>
-            {actions && !t.completedAt && <div className="-mt-1 pb-3 pl-8">{actions(t)}</div>}
+            {actions && <div className="-mt-1 pb-3 pl-8">{actions(t)}</div>}
           </li>
         ))}
       </ul>

@@ -249,6 +249,8 @@ export interface MyPermissions {
   manageMarketing: boolean;
   /** The Home check-in rate card and the Loyalty tab (iVision). */
   viewLoyalty: boolean;
+  /** Look up a client on the Loyalty tab. */
+  lookUpClients: boolean;
   /** The Missed appointments page (no-shows and late cancellations). */
   viewMissed: boolean;
   /** The Top 10 days page. */
@@ -499,7 +501,7 @@ export interface VacationPayQueue {
 
 export type PermissionKey = 'VIEW_SCHEDULE' | 'EDIT_SCHEDULE' | 'APPROVE_SCHEDULE' | 'APPROVE_TIME_OFF' | 'CALL_INS' | 'CONVERSATIONS' | 'POST_UPDATES'
   | 'PAYROLL_NOTES' | 'SALES_CREDITS' | 'VIEW_PAYROLL' | 'TIMECARD_ALERTS' | 'VIEW_GOALS' | 'VIEW_MARKETING' | 'MANAGE_MARKETING'
-  | 'VIEW_LOYALTY' | 'VIEW_MISSED' | 'VIEW_BEST_DAYS' | 'VIEW_FAVORITES' | 'VIEW_PERSONAL_INFO' | 'VIEW_HIRING_TERMS'
+  | 'VIEW_LOYALTY' | 'LOOK_UP_CLIENTS' | 'VIEW_MISSED' | 'VIEW_BEST_DAYS' | 'VIEW_FAVORITES' | 'VIEW_PERSONAL_INFO' | 'VIEW_HIRING_TERMS'
   | 'EMPLOYMENT_RECORDS';
 
 /** A month's goals; null = no goal for that one. */
@@ -1180,6 +1182,13 @@ export interface Todo {
   celebration: boolean;
   /** Each time it moved to someone else's list, oldest first. */
   transfers: TodoTransfer[];
+}
+
+/** Finished to-dos, latest first: your own, ones you assigned, and (managers and up) birthday and anniversary ones. */
+export interface TodoHistory {
+  mine: Todo[];
+  assigned: Todo[];
+  celebrations: Todo[];
 }
 
 /** The record of a to-do moving from one person's list to another's. */
@@ -1975,6 +1984,9 @@ export const api = {
   deleteModel: (id: number) => send<void>(`/api/admin/models/${id}`, 'DELETE'),
 
   myTodos: () => send<Todo[]>('/api/todos/mine'),
+  todoHistory: () => send<TodoHistory>('/api/todos/history'),
+  deleteFinishedTodo: (id: number) => send<void>(`/api/todos/history/${id}`, 'DELETE'),
+  deleteTodoHistory: (part: keyof TodoHistory) => send<void>(`/api/todos/history?part=${part.toUpperCase()}`, 'DELETE'),
   setTodoDone: (id: number, done: boolean) => send<Todo>(`/api/todos/${id}/${done ? 'done' : 'not-done'}`, 'PUT', {}).then(todosChanged),
   assignedTodos: () => send<Todo[]>('/api/todos/assigned'),
   todoAssignOptions: () => send<TodoAssignOptions>('/api/todos/assign-options'),

@@ -33,6 +33,12 @@ public class LoyaltyController {
 		perms.require(sessions.requireUser(token), Permission.VIEW_LOYALTY, "You don't have access to loyalty numbers");
 	}
 
+	/** Names, phone numbers and visits of one client: a switch of its own, on top of the tab's. */
+	private void allowClients(String token) {
+		allow(token);
+		perms.require(sessions.requireUser(token), Permission.LOOK_UP_CLIENTS, "You don't have access to look up clients");
+	}
+
 	@GetMapping("/home")
 	public LoyaltyService.Home home(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
 		allow(token);
@@ -43,7 +49,7 @@ public class LoyaltyController {
 	@GetMapping("/client")
 	public LoyaltyService.Client client(@RequestParam String phone,
 			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
-		allow(token);
+		allowClients(token);
 		return loyalty.client(phone);
 	}
 
@@ -51,7 +57,7 @@ public class LoyaltyController {
 	@GetMapping("/search")
 	public List<com.grove.Service.SalonClients.Match> search(@RequestParam String q,
 			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
-		allow(token);
+		allowClients(token);
 		return loyalty.search(q);
 	}
 

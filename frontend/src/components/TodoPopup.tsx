@@ -95,7 +95,7 @@ export default function TodoPopup() {
         <div className="mt-2 min-h-0 overflow-y-auto">
           <ScheduleTodos weeks={reviews} onOpen={() => setTodos(null)} />
           <MeetingTodos meetings={meetings} onOpen={() => setTodos(null)} />
-          {todos.length > 0 && <TodoChecklist todos={todos} onChange={(u) => setTodos(todos.map((t) => (t.id === u.id ? u : t)))} />}
+          {todos.length > 0 && <TodoChecklist todos={todos} onChange={(u) => setTodos(todos.filter((t) => t.id !== u.id))} />}
         </div>
         <div className="mt-4 flex items-center justify-between gap-2">
           <Link href="/todos" className="text-sm font-semibold hover:underline" onClick={() => setTodos(null)}>Open To-do page</Link>

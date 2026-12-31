@@ -48,6 +48,27 @@ public class TodoController {
 		return todos.mine(sessions.requireUser(token));
 	}
 
+	/** Finished to-dos the viewer had or assigned. */
+	@GetMapping("/history")
+	public TodoService.History history(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
+		return todos.history(sessions.requireUser(token));
+	}
+
+	@DeleteMapping("/history/{id}")
+	public ResponseEntity<Void> deleteFinished(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token,
+			@PathVariable Long id) {
+		todos.deleteFinished(sessions.requireUser(token), id);
+		return ResponseEntity.noContent().build();
+	}
+
+	/** Delete everything in one part of the history: MINE, ASSIGNED or CELEBRATIONS. */
+	@DeleteMapping("/history")
+	public ResponseEntity<Void> deleteAllFinished(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token,
+			@org.springframework.web.bind.annotation.RequestParam TodoService.HistoryPart part) {
+		todos.deleteAllFinished(sessions.requireUser(token), part);
+		return ResponseEntity.noContent().build();
+	}
+
 	@PutMapping("/{id}/done")
 	public TodoView done(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token,
 			@PathVariable Long id) {
