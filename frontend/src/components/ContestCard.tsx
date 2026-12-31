@@ -28,7 +28,13 @@ function placeLabel(c: Contest, rank: number | null): string {
   return `${tied ? 'Tied ' : ''}${ordinal(rank)}`;
 }
 
-/** One contest: its teams, then everyone's place and count, with the viewer's own row marked. */
+/** Side by side even on phones (three or four teams wrap there), so who's on which team shows at a glance. */
+const TEAM_COLUMNS: Record<number, string> = { 3: 'sm:grid-cols-3', 4: 'lg:grid-cols-4' };
+
+/**
+ * One contest, with the viewer's own row marked. In teams, each team is a column with its
+ * people under its total; otherwise it's one list of everyone's place and count.
+ */
 export default function ContestCard({ contest: c, viewerId, actions }: {
   contest: Contest;
   viewerId: number | undefined;
@@ -38,7 +44,10 @@ export default function ContestCard({ contest: c, viewerId, actions }: {
   const handicapped = c.handicap !== 'NONE';
   const best = Math.max(1, ...c.standings.map((s) => s.points ?? 0));
   const bestTeam = Math.max(1, ...c.teams.map((t) => t.total));
-  const teamName = (position: number | null) => c.teams.find((t) => t.position === position)?.name;
+  const inTeams = c.teams.length > 0;
+  /** "1 color", "4 waxes". */
+  const countLabel = (s: { count: number | null }) =>
+    `${s.count} ${s.count === 1 ? c.metricLabel.replace(c.metricLabel === 'waxes' ? /es$/ : /s$/, '') : c.metricLabel}`;
   const checked = c.lastCheckedAt !== null;
   const teamUnit = handicapped ? 'points' : c.metricLabel;
 
@@ -70,15 +79,15 @@ export default function ContestCard({ contest: c, viewerId, actions }: {
         {actions && <div className="mt-3 flex flex-wrap gap-2">{actions}</div>}
       </div>
 
-      {c.teams.length > 0 && (
-        <div className="grid gap-3 sm:grid-cols-2">
+      {inTeams && (
+        <div className={`grid grid-cols-2 gap-2 sm:gap-3 ${TEAM_COLUMNS[c.teams.length] ?? ''}`}>
           {c.teams.map((t) => {
             const leading = checked && t.rank === 1 && c.teams.filter((o) => o.rank === 1).length === 1;
             return (
               <div key={t.position}
-                className={`rounded-xl p-4 ${leading ? 'border-2 border-[var(--accent)] bg-[var(--accent-soft)]' : 'border border-[var(--border)]'}`}>
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-lg font-extrabold">{t.name}</span>
+                className={`min-w-0 rounded-xl p-3 sm:p-4 ${leading ? 'border-2 border-[var(--accent)] bg-[var(--accent-soft)]' : 'border border-[var(--border)]'}`}>
+                <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+                  <span className="min-w-0 break-words text-lg font-extrabold">{t.name}</span>
                   {checked && t.rank !== null && <span className="text-sm font-bold">{leading ? 'In the lead' : ordinal(t.rank)}</span>}
                 </div>
                 <div className="mt-1 text-3xl font-extrabold">{checked ? t.total.toLocaleString('en-US') : '-'}</div>
@@ -86,13 +95,29 @@ export default function ContestCard({ contest: c, viewerId, actions }: {
                 <div className="mt-2 h-2 rounded-full bg-[var(--surface-2)]">
                   <div className="h-2 rounded-full bg-[var(--accent)]" style={{ width: `${(t.total / bestTeam) * 100}%` }} />
                 </div>
+                <ol className="mt-3 divide-y divide-[var(--border)] border-t border-[var(--border)]">
+                  {c.standings.filter((s) => s.team === t.position).map((s) => {
+                    const me = s.userId === viewerId;
+                    return (
+                      <li key={s.userId} className={`-mx-1 px-1 py-2 ${me ? 'rounded-lg bg-[var(--accent-soft)]' : ''}`}>
+                        <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+                          <span className="min-w-0 break-words text-sm font-bold">{s.name}{me && ' (you)'}</span>
+                          {checked && <span className="ml-auto shrink-0 font-extrabold">{s.points === null ? '-' : s.points.toLocaleString('en-US')}</span>}
+                        </div>
+                        {checked && s.rank !== null && (
+                          <div className="text-xs opacity-70">{placeLabel(c, s.rank)}{handicapped && s.count !== null && `, ${countLabel(s)}${s.worth !== null ? `, worth ${s.worth} each` : ''}`}</div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ol>
               </div>
             );
           })}
         </div>
       )}
 
-      <ol className="divide-y divide-[var(--border)]">
+      {!inTeams && <ol className="divide-y divide-[var(--border)]">
         {c.standings.map((s) => {
           const me = s.userId === viewerId;
           return (
@@ -101,11 +126,10 @@ export default function ContestCard({ contest: c, viewerId, actions }: {
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-baseline gap-x-2">
                   <span className="break-words font-bold">{s.name}{me && ' (you)'}</span>
-                  {teamName(s.team) && <span className="text-xs font-semibold opacity-60">{teamName(s.team)}</span>}
                 </div>
                 {handicapped && checked && s.count !== null && (
                   <div className="text-xs opacity-70">
-                    {s.count} {s.count === 1 ? c.metricLabel.replace(/(es|s)$/, '') : c.metricLabel}
+                    {countLabel(s)}
                     {s.worth !== null && `, worth ${s.worth} each`}
                   </div>
                 )}
@@ -121,7 +145,7 @@ export default function ContestCard({ contest: c, viewerId, actions }: {
             </li>
           );
         })}
-      </ol>
+      </ol>}
     </section>
   );
 }
