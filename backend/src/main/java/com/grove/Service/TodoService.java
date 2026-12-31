@@ -27,9 +27,9 @@ import com.grove.Repository.UserRepository;
 
 /**
  * To-do checklists. Owners assign to anyone on staff, other owners and themselves included;
- * general managers to managers, stylists, and receptionists; managers to stylists and
- * receptionists. Assigning is by group (general managers are with Managers, leads with
- * Stylists), and each group keeps its own saved items. Each person checks off their own copy,
+ * general managers and managers to owners and everyone ranked below them; leads to owners only.
+ * Assigning is by group (general managers are with Managers), and each group keeps its own
+ * saved items. The owners' saved items are only for owners. Each person checks off their own copy,
  * and whoever assigned it sees when it was done and by whom. Managers and up can transfer a
  * to-do to someone else, which is always recorded.
  */
@@ -43,7 +43,7 @@ public class TodoService {
 	private static final int MAX_TEXT = 200;
 
 	/** The groups to-dos are assigned to, in the order they're offered. */
-	private static final List<Role> GROUPS = List.of(Role.OWNER, Role.MANAGER, Role.STYLIST, Role.RECEPTIONIST);
+	private static final List<Role> GROUPS = List.of(Role.OWNER, Role.MANAGER, Role.LEAD, Role.STYLIST, Role.RECEPTIONIST);
 	/** How many transfers the record shows. */
 	private static final int MAX_TRANSFERS = 200;
 
@@ -87,14 +87,20 @@ public class TodoService {
 	public static boolean canAssign(Role assigner, Role assignee) {
 		return switch (assigner) {
 			case OWNER -> assignee.isStaff();
-			case GENERAL_MANAGER, MANAGER -> assignee.isStaff() && assigner.outranks(assignee);
+			case GENERAL_MANAGER, MANAGER -> assignee == Role.OWNER || (assignee.isStaff() && assigner.outranks(assignee));
+			case LEAD -> assignee == Role.OWNER;
 			default -> false;
 		};
 	}
 
-	/** General managers are in the Managers group, and leads in Stylists. */
+	/** General managers are in the Managers group. */
 	private static Role groupOf(Role role) {
-		return role == Role.GENERAL_MANAGER ? Role.MANAGER : role == Role.LEAD ? Role.STYLIST : role;
+		return role == Role.GENERAL_MANAGER ? Role.MANAGER : role;
+	}
+
+	/** What owners save for each other can be private, so nobody else sees it or adds to it. */
+	private static boolean usesSavedItems(User viewer, Role group) {
+		return group != Role.OWNER || viewer.getRoles() == Role.OWNER;
 	}
 
 	/** The viewer's own list: what's left, soonest due first, then what they finished lately. */
@@ -137,7 +143,7 @@ public class TodoService {
 	}
 
 	public AssignOptions options(User viewer) {
-		requireAssigner(viewer);
+		requireCanAssign(viewer);
 		List<User> everyone = users.findAll();
 		List<TodoItem> allItems = items.findAll();
 		return new AssignOptions(GROUPS.stream()
@@ -149,12 +155,13 @@ public class TodoService {
 					.sorted(Comparator.comparing((Person p) -> p.name().toLowerCase()))
 					.toList(),
 				allItems.stream()
-					.filter(i -> i.getRole() == null || groupOf(i.getRole()) == group)
+					.filter(i -> usesSavedItems(viewer, group) && (i.getRole() == null || groupOf(i.getRole()) == group))
 					.map(i -> new SavedItem(i.getId(), i.getText()))
 					.sorted(Comparator.comparing((SavedItem i) -> i.text().toLowerCase()))
 					.toList()))
 			.toList(),
-			everyone.stream().filter(u -> u.isActive() && u.getRoles().isStaff())
+			// Only for transfers, which leads can't make.
+			everyone.stream().filter(u -> viewer.isAdmin() && u.isActive() && u.getRoles().isStaff())
 				.map(u -> new Person(u.getUserId(), name(u)))
 				.sorted(Comparator.comparing((Person p) -> p.name().toLowerCase()))
 				.toList());
@@ -163,7 +170,7 @@ public class TodoService {
 	/** Puts one item on each person's list and saves it in that group's dropdown. All or nothing. */
 	@Transactional
 	public List<TodoView> assign(User assigner, AssignRequest body) {
-		requireAssigner(assigner);
+		requireCanAssign(assigner);
 		String typed = body == null || body.text() == null ? "" : body.text().trim();
 		if (typed.isEmpty()) throw bad("Pick or type a to-do");
 		if (typed.length() > MAX_TEXT) typed = typed.substring(0, MAX_TEXT);
@@ -185,7 +192,7 @@ public class TodoService {
 		Role group = groupOf(people.get(0).getRoles());
 		if (people.stream().anyMatch(u -> groupOf(u.getRoles()) != group)) throw bad("Assign to one group at a time");
 
-		String text = saved(group, typed).getText();
+		String text = usesSavedItems(assigner, group) ? saved(group, typed).getText() : typed;
 		LocalDateTime now = LocalDateTime.now(zone);
 		// Someone who still has this one open doesn't need it twice.
 		List<TodoAssignment> created = people.stream()
@@ -257,7 +264,7 @@ public class TodoService {
 	/** Take an item out of the dropdown. Lists it's already on keep it. */
 	public void removeSavedItem(User viewer, Long id) {
 		requireAssigner(viewer);
-		items.delete(items.findById(id)
+		items.delete(items.findById(id).filter(i -> i.getRole() == null || usesSavedItems(viewer, i.getRole()))
 			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "That item isn't saved anymore")));
 	}
 
@@ -273,9 +280,17 @@ public class TodoService {
 			});
 	}
 
+	/** Managers and up, and leads (to owners). */
+	private static void requireCanAssign(User viewer) {
+		if (!viewer.isAdmin() && viewer.getRoles() != Role.LEAD) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only owners, general managers, managers, and leads can assign to-dos");
+		}
+	}
+
+	/** Managers and up: transfers, saved items, and birthday to-dos. */
 	private static void requireAssigner(User viewer) {
 		if (!viewer.isAdmin()) {
-			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only owners, general managers, and managers can assign to-dos");
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only owners, general managers, and managers can do that");
 		}
 	}
 

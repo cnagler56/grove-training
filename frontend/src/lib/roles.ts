@@ -25,8 +25,10 @@ export const onSchedule = (r: UserRole | undefined) => !!r && r !== 'OWNER' && r
 
 export const canManageSite = (r: UserRole | undefined) => !!r && rank(r) >= rank('MANAGER');
 
-/** The To-do tab: everyone on staff can be given to-dos; managers and up assign them. */
+/** The To-do tab: everyone on staff can be given to-dos; managers and up assign them, and leads can to owners. */
 export const hasTodos = (r: UserRole | undefined) => !!r && r !== 'CUSTOMER';
+
+export const assignsTodos = (r: UserRole | undefined) => canManageSite(r) || r === 'LEAD';
 
 /** Every time off request needs a yes from an owner and a general manager; managers can only look. */
 export const answersTimeOff = (r: UserRole | undefined) => r === 'OWNER' || r === 'GENERAL_MANAGER';
@@ -48,9 +50,10 @@ export const canManage = (actor: UserRole, target: UserRole) => actor === 'OWNER
 export const roleOptions = (actor: UserRole, current: UserRole) =>
   ROLES.filter((r) => r.value === current || actor === 'OWNER' || rank(actor) > r.rank);
 
-/** Badge colors: managers in the brand color, staff neutral, customers muted. */
+/** Badge colors: managers in the brand color, leads purple, other staff green, customers muted. */
 export function roleBadgeClass(r: UserRole): string {
   if (canManageSite(r)) return 'bg-[var(--accent-soft)] text-[var(--accent-strong)]';
   if (r === 'CUSTOMER') return 'bg-black/5 opacity-70';
+  if (r === 'LEAD') return 'bg-[var(--lead-soft)] text-[var(--lead)]';
   return 'bg-[var(--success-soft)] text-[var(--success)]';
 }

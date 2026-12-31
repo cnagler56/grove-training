@@ -84,55 +84,103 @@ class TodoTests {
 		assign(owner, "Review the books", status().isCreated(), "gm@grove.test");
 		assign(owner, "Order towels", status().isCreated(), "manny@grove.test");
 		assign(owner, "Fold towels", status().isCreated(), "rae@grove.test");
-		// Leads are with the stylists, and owners can put things on their own list.
-		assign(owner, "Try the new color line", status().isCreated(), "ava@grove.test", "lee@grove.test");
+		// Leads are their own group, and owners can put things on their own list.
+		assign(owner, "Try the new color line", status().isBadRequest(), "ava@grove.test", "lee@grove.test");
+		assign(owner, "Try the new color line", status().isCreated(), "ava@grove.test");
+		assign(owner, "Train the new stylist", status().isCreated(), "lee@grove.test");
 		assign(owner, "Pay the rent", status().isCreated(), "owner@grove.test");
 		mvc.perform(get("/api/todos/mine").cookie(owner)).andExpect(jsonPath("$[0].text").value("Pay the rent"));
 		mvc.perform(get("/api/todos/mine").cookie(stylist)).andExpect(jsonPath("$[0].text").value("Try the new color line"));
 		mvc.perform(get("/api/todos/mine").cookie(gm)).andExpect(jsonPath("$[0].text").value("Review the books"));
 		mvc.perform(get("/api/todos/assign-options").cookie(owner))
-			.andExpect(jsonPath("$.groups.length()").value(4))
+			.andExpect(jsonPath("$.groups.length()").value(5))
 			.andExpect(jsonPath("$.groups[1].role").value("MANAGER"))
 			.andExpect(jsonPath("$.groups[1].people.length()").value(3))
 			.andExpect(jsonPath("$.groups[1].people[0].name").value("Gia Ray"))
 			.andExpect(jsonPath("$.groups[1].people[1].name").value("Manny Reed"))
 			.andExpect(jsonPath("$.groups[0].role").value("OWNER"))
-			.andExpect(jsonPath("$.groups[2].role").value("STYLIST"))
-			.andExpect(jsonPath("$.groups[2].people.length()").value(2))
-			.andExpect(jsonPath("$.groups[3].role").value("RECEPTIONIST"));
+			.andExpect(jsonPath("$.groups[2].role").value("LEAD"))
+			.andExpect(jsonPath("$.groups[2].people.length()").value(1))
+			.andExpect(jsonPath("$.groups[2].items[0].text").value("Train the new stylist"))
+			.andExpect(jsonPath("$.groups[3].role").value("STYLIST"))
+			.andExpect(jsonPath("$.groups[3].people.length()").value(1))
+			.andExpect(jsonPath("$.groups[4].role").value("RECEPTIONIST"));
 		// General managers and managers can get the same assignment.
 		assign(owner, "Staff meeting", status().isCreated(), "gm@grove.test", "manny@grove.test");
 	}
 
 	@Test
-	void generalManagersAssignToManagersAndReceptionists() throws Exception {
+	void generalManagersAssignToOwnersAndEveryoneBelowThem() throws Exception {
 		assign(gm, "Order towels", status().isCreated(), "manny@grove.test");
 		assign(gm, "Fold towels", status().isCreated(), "rae@grove.test");
-		assign(gm, "Sweep", status().isCreated(), "ava@grove.test", "lee@grove.test");
-		for (String no : List.of("gm@grove.test", "owner@grove.test")) {
-			assign(gm, "No", status().isForbidden(), no);
-		}
+		assign(gm, "Sweep", status().isCreated(), "ava@grove.test");
+		assign(gm, "Sweep", status().isCreated(), "lee@grove.test");
+		assign(gm, "Approve the color order", status().isCreated(), "owner@grove.test");
+		assign(gm, "No", status().isForbidden(), "gm@grove.test");
 		mvc.perform(get("/api/todos/assign-options").cookie(gm))
-			.andExpect(jsonPath("$.groups.length()").value(3))
-			.andExpect(jsonPath("$.groups[0].role").value("MANAGER"))
-			.andExpect(jsonPath("$.groups[0].people.length()").value(2))
-			.andExpect(jsonPath("$.groups[0].people[0].name").value("Manny Reed"))
-			.andExpect(jsonPath("$.groups[2].role").value("RECEPTIONIST"));
+			.andExpect(jsonPath("$.groups.length()").value(5))
+			.andExpect(jsonPath("$.groups[0].role").value("OWNER"))
+			.andExpect(jsonPath("$.groups[1].role").value("MANAGER"))
+			.andExpect(jsonPath("$.groups[1].people.length()").value(2))
+			.andExpect(jsonPath("$.groups[1].people[0].name").value("Manny Reed"))
+			.andExpect(jsonPath("$.groups[4].role").value("RECEPTIONIST"));
 	}
 
 	@Test
-	void managersAssignToStylistsAndReceptionists() throws Exception {
+	void managersAssignToOwnersAndEveryoneBelowThem() throws Exception {
 		assign(manager, "Wipe the counter", status().isCreated(), "rae@grove.test");
 		assign(manager, "No", status().isForbidden(), "mo@grove.test");
 		assign(manager, "No", status().isForbidden(), "manny@grove.test");
 		assign(manager, "No", status().isForbidden(), "gm@grove.test");
-		assign(manager, "No", status().isForbidden(), "owner@grove.test");
+		assign(manager, "Approve the color order", status().isCreated(), "owner@grove.test");
 		assign(manager, "Sweep", status().isCreated(), "ava@grove.test");
 		mvc.perform(get("/api/todos/assign-options").cookie(manager))
-			.andExpect(jsonPath("$.groups.length()").value(2))
-			.andExpect(jsonPath("$.groups[1].role").value("RECEPTIONIST"))
-			.andExpect(jsonPath("$.groups[1].people[0].name").value("Rae Hill"))
-			.andExpect(jsonPath("$.groups[1].people[1].name").value("Rio Park"));
+			.andExpect(jsonPath("$.groups.length()").value(4))
+			.andExpect(jsonPath("$.groups[0].role").value("OWNER"))
+			.andExpect(jsonPath("$.groups[1].role").value("LEAD"))
+			.andExpect(jsonPath("$.groups[3].role").value("RECEPTIONIST"))
+			.andExpect(jsonPath("$.groups[3].people[0].name").value("Rae Hill"))
+			.andExpect(jsonPath("$.groups[3].people[1].name").value("Rio Park"));
+	}
+
+	@Test
+	void leadsAssignToOwnersOnly() throws Exception {
+		for (String no : List.of("gm@grove.test", "manny@grove.test", "lee@grove.test", "ava@grove.test", "rae@grove.test")) {
+			assign(lead, "No", status().isForbidden(), no);
+		}
+		assign(lead, "Order more foils", status().isCreated(), "owner@grove.test");
+		mvc.perform(get("/api/todos/mine").cookie(owner))
+			.andExpect(jsonPath("$[0].text").value("Order more foils"))
+			.andExpect(jsonPath("$[0].assignedByName").value("Lee Moss"));
+		mvc.perform(get("/api/todos/assign-options").cookie(lead))
+			.andExpect(jsonPath("$.groups.length()").value(1))
+			.andExpect(jsonPath("$.groups[0].role").value("OWNER"))
+			.andExpect(jsonPath("$.groups[0].people.length()").value(1))
+			.andExpect(jsonPath("$.everyone.length()").value(0));
+
+		// They see when it's done and can take it back, but the managers' extras stay closed.
+		long id = assignments.findAll().get(0).getId();
+		mvc.perform(get("/api/todos/assigned").cookie(lead)).andExpect(jsonPath("$[0].assigneeName").value("Owner Person"));
+		transfer(lead, id, "gm@grove.test", status().isForbidden());
+		mvc.perform(get("/api/todos/transfers").cookie(lead)).andExpect(status().isForbidden());
+		mvc.perform(get("/api/todos/celebrations").cookie(lead)).andExpect(status().isForbidden());
+		mvc.perform(delete("/api/todos/" + id).cookie(lead)).andExpect(status().isNoContent());
+	}
+
+	@Test
+	void onlyOwnersSeeWhatOwnersSaved() throws Exception {
+		assign(owner, "Something private", status().isCreated(), "owner@grove.test");
+		for (Cookie who : List.of(gm, manager, lead)) {
+			mvc.perform(get("/api/todos/assign-options").cookie(who))
+				.andExpect(jsonPath("$.groups[0].role").value("OWNER"))
+				.andExpect(jsonPath("$.groups[0].items.length()").value(0));
+		}
+		long saved = items.findAll().get(0).getId();
+		mvc.perform(delete("/api/todos/items/" + saved).cookie(gm)).andExpect(status().isNotFound());
+		// What others send an owner isn't added to the owners' saved items.
+		assign(manager, "Call the plumber", status().isCreated(), "owner@grove.test");
+		assertThat(items.findAll()).hasSize(1);
+		mvc.perform(get("/api/todos/assign-options").cookie(owner)).andExpect(jsonPath("$.groups[0].items.length()").value(1));
 	}
 
 	@Test
@@ -167,7 +215,8 @@ class TodoTests {
 
 	@Test
 	void everyoneElseCannotAssign() throws Exception {
-		for (Cookie who : List.of(rae, lead, stylist)) {
+		for (Cookie who : List.of(rae, stylist)) {
+			assign(who, "No", status().isForbidden(), "owner@grove.test");
 			assign(who, "No", status().isForbidden(), "rio@grove.test");
 			mvc.perform(get("/api/todos/assign-options").cookie(who)).andExpect(status().isForbidden());
 		}
@@ -249,9 +298,9 @@ class TodoTests {
 		assign(owner, "Backup the register", status().isCreated(), "rio@grove.test");
 
 		mvc.perform(get("/api/todos/assign-options").cookie(manager))
-			.andExpect(jsonPath("$.groups[1].items.length()").value(2))
-			.andExpect(jsonPath("$.groups[1].items[0].text").value("Backup the register"))
-			.andExpect(jsonPath("$.groups[1].items[1].text").value("Restock retail"));
+			.andExpect(jsonPath("$.groups[3].items.length()").value(2))
+			.andExpect(jsonPath("$.groups[3].items[0].text").value("Backup the register"))
+			.andExpect(jsonPath("$.groups[3].items[1].text").value("Restock retail"));
 		mvc.perform(get("/api/todos/mine").cookie(rio)).andExpect(jsonPath("$[0].text").value("Restock retail"));
 
 		// Removing from the dropdown leaves it on lists. Only assigners can.
@@ -259,7 +308,7 @@ class TodoTests {
 		mvc.perform(delete("/api/todos/items/" + saved).cookie(rae)).andExpect(status().isForbidden());
 		mvc.perform(delete("/api/todos/items/" + saved).cookie(manager)).andExpect(status().isNoContent());
 		mvc.perform(delete("/api/todos/items/" + saved).cookie(manager)).andExpect(status().isNotFound());
-		mvc.perform(get("/api/todos/assign-options").cookie(manager)).andExpect(jsonPath("$.groups[1].items.length()").value(1));
+		mvc.perform(get("/api/todos/assign-options").cookie(manager)).andExpect(jsonPath("$.groups[3].items.length()").value(1));
 		mvc.perform(get("/api/todos/mine").cookie(rae)).andExpect(jsonPath("$[0].text").value("Restock retail"));
 	}
 
@@ -277,15 +326,15 @@ class TodoTests {
 			.andExpect(jsonPath("$.groups[1].items[0].text").value("Fold towels"))
 			.andExpect(jsonPath("$.groups[1].items[1].text").value("Order towels"))
 			.andExpect(jsonPath("$.groups[1].items[2].text").value("Review the books"))
-			.andExpect(jsonPath("$.groups[3].items.length()").value(1))
-			.andExpect(jsonPath("$.groups[3].items[0].text").value("Fold towels"));
+			.andExpect(jsonPath("$.groups[4].items.length()").value(1))
+			.andExpect(jsonPath("$.groups[4].items[0].text").value("Fold towels"));
 
 		long managersCopy = items.findAll().stream()
 			.filter(i -> i.getRole() == Role.MANAGER && i.getText().equals("Fold towels")).findFirst().orElseThrow().getId();
 		mvc.perform(delete("/api/todos/items/" + managersCopy).cookie(owner)).andExpect(status().isNoContent());
 		mvc.perform(get("/api/todos/assign-options").cookie(owner))
 			.andExpect(jsonPath("$.groups[1].items.length()").value(2))
-			.andExpect(jsonPath("$.groups[3].items[0].text").value("Fold towels"));
+			.andExpect(jsonPath("$.groups[4].items[0].text").value("Fold towels"));
 	}
 
 	@Test
@@ -296,7 +345,7 @@ class TodoTests {
 		items.save(old);
 		mvc.perform(get("/api/todos/assign-options").cookie(owner))
 			.andExpect(jsonPath("$.groups[1].items[0].text").value("Older item"))
-			.andExpect(jsonPath("$.groups[3].items.length()").value(0));
+			.andExpect(jsonPath("$.groups[4].items.length()").value(0));
 		assign(owner, "older item", status().isCreated(), "manny@grove.test");
 		assertThat(items.findAll()).hasSize(1);
 	}

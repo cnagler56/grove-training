@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.grove.Domain.Dtos.PayPeriods;
 import com.grove.Domain.Dtos.PayrollNoteInput;
@@ -55,29 +56,37 @@ public class PayrollController {
 	@GetMapping("/credits")
 	public com.grove.Domain.Dtos.SalesCredits credits(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token,
 			@RequestParam LocalDate checkDate) {
-		payrollUser(token);
-		return credits.forPeriod(checkDate);
+		return credits.forPeriod(creditUser(token), checkDate);
 	}
 
 	@PostMapping("/credits")
 	public ResponseEntity<com.grove.Domain.Dtos.SalesCreditView> addCredit(
 			@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token,
 			@RequestBody com.grove.Domain.Dtos.SalesCreditInput input) {
-		return ResponseEntity.status(HttpStatus.CREATED).body(credits.add(payrollUser(token), input));
+		return ResponseEntity.status(HttpStatus.CREATED).body(credits.add(creditUser(token), input));
 	}
 
 	@DeleteMapping("/credits/{id}")
 	public ResponseEntity<Void> deleteCredit(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token,
 			@PathVariable Long id) {
-		payrollUser(token);
+		creditUser(token);
 		credits.delete(id);
 		return ResponseEntity.noContent().build();
+	}
+
+	/** Sales credits have their own setting, so managers can add them without seeing pay. */
+	private User creditUser(String token) {
+		User user = sessions.requireUser(token);
+		if (!perms.canCreditSales(user)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No access to sales credits");
+		return user;
 	}
 
 	@GetMapping("/periods")
 	public PayPeriods periods(@CookieValue(name = SessionService.COOKIE_NAME, required = false) String token) {
 		User user = sessions.requireUser(token);
-		if (!perms.has(user, Permission.PAYROLL_NOTES)) perms.require(user, Permission.VIEW_PAYROLL, "No payroll access");
+		if (!perms.has(user, Permission.PAYROLL_NOTES) && !perms.canCreditSales(user)) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No payroll access");
+		}
 		return payroll.periods();
 	}
 

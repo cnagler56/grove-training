@@ -21,6 +21,7 @@ import com.grove.Domain.Dtos.PayPeriod;
 import com.grove.Domain.Dtos.SalesCreditInput;
 import com.grove.Domain.Dtos.SalesCreditView;
 import com.grove.Domain.Dtos.SalesCredits;
+import com.grove.Domain.Role;
 import com.grove.Domain.SalesCredit;
 import com.grove.Domain.User;
 import com.grove.Domain.WeeklyStat;
@@ -29,11 +30,11 @@ import com.grove.Repository.UserRepository;
 import com.grove.Repository.WeeklyStatRepository;
 
 /**
- * Sales credits on the Payroll tab: a service the owner gives a stylist credit for that Salon
+ * Sales credits on the Payroll notes page: a service a stylist gets credit for that Salon
  * Ultimate didn't record (e.g. the owner's own haircut, not rung up). The amount is added to that
  * week's service sales for the stylist's PPH and pay rate, and their leaderboard sales. Each credit
  * is kept on its own; the week's total sits on the weekly numbers row ({@code credited_sales}),
- * updated here and set again whenever the week is re-pulled.
+ * updated here and set again whenever the week is re-pulled. Only owners can credit themselves.
  */
 @Service
 public class SalesCreditService {
@@ -60,8 +61,8 @@ public class SalesCreditService {
 		return date.with(TemporalAdjusters.previousOrSame(DayOfWeek.SATURDAY));
 	}
 
-	/** Credits in a pay period's two weeks, and everyone who can be credited. */
-	public SalesCredits forPeriod(LocalDate checkDate) {
+	/** Credits in a pay period's two weeks, and everyone the viewer can credit. */
+	public SalesCredits forPeriod(User viewer, LocalDate checkDate) {
 		if (checkDate == null || !PayrollService.isCheckDate(checkDate)) throw bad("Pick a pay period");
 		PayPeriod p = PayrollService.period(checkDate);
 		LocalDate week1 = p.workStart();
@@ -69,6 +70,7 @@ public class SalesCreditService {
 		TreeSet<String> people = new TreeSet<>(Comparator.comparing(PayService::lastFirst, String.CASE_INSENSITIVE_ORDER));
 		stats.findByWeekStart(week1).forEach(s -> people.add(s.getSuName()));
 		stats.findByWeekStart(week2).forEach(s -> people.add(s.getSuName()));
+		people.removeIf(n -> isOwnCredit(viewer, n));
 		List<SalesCreditView> list = credits.findByWeekStartBetweenOrderByDateAscIdAsc(week1, week2).stream()
 			.map(this::view).toList();
 		return new SalesCredits(list, List.copyOf(people));
@@ -81,6 +83,7 @@ public class SalesCreditService {
 		if (name.isEmpty()) throw bad("Pick the stylist");
 		String known = stats.names().stream().filter(n -> n.equalsIgnoreCase(name)).findFirst().orElse(null);
 		if (known == null) throw bad("Salon Ultimate has no one named " + name);
+		if (isOwnCredit(by, known)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You can't give yourself a sales credit");
 		LocalDate today = LocalDate.now(zone);
 		LocalDate date = input.date();
 		if (date == null) throw bad("Pick the day of the service");
@@ -112,6 +115,11 @@ public class SalesCreditService {
 		credits.delete(c);
 		credits.flush();
 		refresh(c.getWeekStart(), c.getSuName());
+	}
+
+	/** A credit raises pay, so nobody but an owner gives one to themselves, by linked name or by their own name. */
+	private static boolean isOwnCredit(User by, String suName) {
+		return by.getRoles() != Role.OWNER && (suName.equalsIgnoreCase(by.getSalonUltimateName()) || suName.equalsIgnoreCase(name(by)));
 	}
 
 	/** Put the week's credit total for this person on their weekly numbers row, if Salon Ultimate has one. */

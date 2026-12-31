@@ -20,7 +20,31 @@ const EMPTY: Draft = { userId: '', kind: 'DEDUCTION', amount: '', note: '' };
  * show up on the Payroll tab for that period. Who can use this is set in Settings.
  */
 export default function PayrollNotesPage() {
-  // Sales credits change pay rates, so the server keeps them to people who can see the Payroll tab.
+  const { perms } = useUser();
+  return perms.payrollNotes ? <NotesPage /> : <CreditsOnlyPage />;
+}
+
+/** For people the owner lets add sales credits but not payroll notes (managers, by default). */
+function CreditsOnlyPage() {
+  const [periods, setPeriods] = useState<PayPeriods | null>(null);
+  const [checkDate, setCheckDate] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api.payPeriods().then((p) => { setPeriods(p); setCheckDate(p.defaultCheckDate); }).catch((e) => setError(e.message));
+  }, []);
+  if (!periods) return <p className="opacity-60">{error ?? 'Loading…'}</p>;
+  return (
+    <div className="space-y-6">
+      <h1 className="text-3xl font-extrabold tracking-tight">Sales credits</h1>
+      <div className="max-w-xl">
+        <PayPeriodPicker periods={periods.periods} value={checkDate} defaultCheckDate={periods.defaultCheckDate} onChange={setCheckDate} />
+      </div>
+      <SalesCreditsCard key={checkDate} checkDate={checkDate} onChange={() => {}} />
+    </div>
+  );
+}
+
+function NotesPage() {
   const { user, perms } = useUser();
   // Only owners enter dollar amounts; everyone else writes comments. The server enforces it.
   const isOwner = user?.roles === 'OWNER';
@@ -226,7 +250,7 @@ export default function PayrollNotesPage() {
         )}
       </section>
 
-      {perms.viewPayroll && checkDate && (
+      {perms.salesCredits && checkDate && (
         <SalesCreditsCard key={`credits-${checkDate}`} checkDate={checkDate} onChange={() => {}} />
       )}
     </div>

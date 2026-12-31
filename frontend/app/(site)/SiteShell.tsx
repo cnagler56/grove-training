@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '@/src/lib/api';
 import { UserProvider, useUser } from '@/src/lib/UserContext';
 import { assignsMeetings, canManageSite, hasTodos, onSchedule, seesEmployeeInfo } from '@/src/lib/roles';
-import { useOpenTodos } from '@/src/lib/useOpenTodos';
+import { useOpenTodos, useSchedulesToReview } from '@/src/lib/useOpenTodos';
 import { clearDelivered } from '@/src/lib/push';
 import AdpEmailPopup from '@/src/components/AdpEmailPopup';
 import TeamGuessPopup from '@/src/components/TeamGuessPopup';
@@ -108,9 +108,9 @@ function Header() {
     { label: 'Calendar', items: page(seesCalendar(role, perms), '/calendar', 'Calendar') },
     { label: 'Training', items: [
       ...page(isStaff, '/videos', 'Videos'),
-      ...page(isStaff, '/contests', 'Contests'),
       ...page(manages, '/admin', 'Manage videos'),
     ] },
+    { label: 'Contests', items: page(isStaff, '/contests', 'Contests') },
     { label: 'Numbers', items: [
       ...page(hasMyWeek(role), '/my-week', 'My week'),
       ...page(manages, '/admin/stats', 'Leaderboards'),
@@ -123,7 +123,8 @@ function Header() {
     ] },
     { label: 'Payroll', items: [
       ...page(perms.viewPayroll, '/payroll', 'Payroll'),
-      ...page(perms.payrollNotes, '/payroll-notes', 'Payroll notes'),
+      // People who can only add sales credits get the same page with just that card.
+      ...page(perms.payrollNotes || perms.salesCredits, '/payroll-notes', perms.payrollNotes ? 'Payroll notes' : 'Sales credits'),
     ] },
     { label: 'People', items: [
       ...page(manages || seesEmployeeInfo(perms), '/employee-info', 'Employee info'),
@@ -163,7 +164,7 @@ function Header() {
   }, [open, phoneMenu]);
 
   const showTodos = hasTodos(role);
-  const openTodos = useOpenTodos(showTodos, pathname).length;
+  const openTodos = useOpenTodos(showTodos, pathname).length + useSchedulesToReview(showTodos, pathname).length;
 
   return (
     <header className="print:hidden" ref={navRef}>
@@ -316,7 +317,7 @@ function Gate({ children }: { children: React.ReactNode }) {
     || (needsCalendar && !seesCalendar(user.roles, perms))
     || (needsVacationPay && !onSchedule(user.roles) && user.roles !== 'OWNER')
     || (needsTodos && !hasTodos(user.roles))
-    || (needsPayrollNotes && !perms.payrollNotes)
+    || (needsPayrollNotes && !perms.payrollNotes && !perms.salesCredits)
     || (needsPayroll && !perms.viewPayroll)
     || (needsCallIns && !perms.callIns)
     || (needsLoyalty && !perms.viewLoyalty)

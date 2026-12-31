@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, type MeetingAssignment, type Todo, type TodoAssignOptions, type TodoPerson, type TodoTransfer } from '@/src/lib/api';
 import { formatDateTime } from '@/src/lib/format';
-import { canManageSite, type UserRole } from '@/src/lib/roles';
+import { assignsTodos, canManageSite, type UserRole } from '@/src/lib/roles';
+import { useSchedulesToReview } from '@/src/lib/useOpenTodos';
 import { useUser } from '@/src/lib/UserContext';
 import DateField from '@/src/components/DateField';
 import { useDialogs } from '@/src/components/Dialogs';
 import MeetingTodos from '@/src/components/MeetingTodos';
+import ScheduleTodos from '@/src/components/ScheduleTodos';
 import TransferTodo, { TransferHistory } from '@/src/components/TransferTodo';
 import TodoChecklist, { TodoDue } from '@/src/components/TodoChecklist';
 
@@ -15,26 +17,31 @@ const NEW_ITEM = 'new';
 const GROUPS: { label: string; roles: UserRole[] }[] = [
   { label: 'Owners', roles: ['OWNER'] },
   { label: 'Managers', roles: ['GENERAL_MANAGER', 'MANAGER'] },
-  { label: 'Stylists', roles: ['LEAD', 'STYLIST'] },
+  { label: 'Leads', roles: ['LEAD'] },
+  { label: 'Stylists', roles: ['STYLIST'] },
   { label: 'Receptionists', roles: ['RECEPTIONIST'] },
 ];
 const groupLabel = (role: UserRole) => GROUPS.find((g) => g.roles.includes(role))?.label ?? role;
 
 /**
- * Your own checklist, plus, for managers and up, assigning to-dos and seeing
- * when they were done. Owners assign to anyone; general managers and managers to
- * people ranked below them. The server enforces this. Each group has its own saved
- * to-dos (general managers are with Managers, leads with Stylists). Managers and up can
+ * Your own checklist, plus assigning to-dos and seeing when they were done. Owners
+ * assign to anyone; general managers and managers to owners and people ranked below
+ * them; leads to owners. The server enforces this. Each group has its own saved
+ * to-dos (general managers are with Managers), and only owners see the owners' ones. Managers and up can
  * transfer a to-do to someone else, and every transfer is kept on record.
  */
 export default function TodosPage() {
   const { user } = useUser();
   const dialogs = useDialogs();
-  const canAssign = canManageSite(user?.roles);
+  const canAssign = assignsTodos(user?.roles);
+  // Transfers and birthday to-dos are for managers and up.
+  const manages = canManageSite(user?.roles);
   const owner = user?.roles === 'OWNER';
   const [mine, setMine] = useState<Todo[] | null>(null);
   // Employee meetings overdue or due within a week. Recording the meeting takes it off.
   const [meetings, setMeetings] = useState<MeetingAssignment[]>([]);
+  // Submitted schedules to look over. Reviewing one takes it off.
+  const reviews = useSchedulesToReview(true);
   const [assigned, setAssigned] = useState<Todo[] | null>(null);
   // Birthday and anniversary to-dos, whoever has them, and who new ones go to.
   const [celebrations, setCelebrations] = useState<Todo[]>([]);
@@ -54,19 +61,20 @@ export default function TodosPage() {
   const loadAssigning = useCallback(() => {
     api.assignedTodos().then(setAssigned).catch((e) => setError(e.message));
     api.todoAssignOptions().then(setOptions).catch((e) => setError(e.message));
+    if (!manages) return;
     api.celebrationTodos().then(setCelebrations).catch((e) => setError(e.message));
     api.celebrationTodoPerson().then((c) => setPerson(c.person)).catch((e) => setError(e.message));
     api.todoTransfers().then(setTransfers).catch((e) => setError(e.message));
-  }, []);
+  }, [manages]);
   const loadMine = useCallback(() => { api.myTodos().then(setMine).catch((e) => setError(e.message)); }, []);
 
   useEffect(() => {
     loadMine();
-    if (canAssign) {
-      loadAssigning();
+    if (canAssign) loadAssigning();
+    if (manages) {
       api.meetingTodos().then(setMeetings).catch((e) => setError(e.message));
     }
-  }, [canAssign, loadAssigning, loadMine]);
+  }, [canAssign, manages, loadAssigning, loadMine]);
 
   // Someone who can only assign to one group doesn't need to choose it.
   const onlyGroup = options?.groups.length === 1;
@@ -189,15 +197,16 @@ export default function TodosPage() {
           <h2 className="text-lg font-extrabold">My list</h2>
           {mine === null ? (
             <p className="mt-2 text-sm opacity-60">Loading…</p>
-          ) : mine.length === 0 && meetings.length === 0 ? (
+          ) : mine.length === 0 && meetings.length === 0 && reviews.length === 0 ? (
             <p className="mt-2 text-sm opacity-80">Nothing on your list right now.</p>
           ) : (
             <div className="mt-1">
+              <ScheduleTodos weeks={reviews} />
               <MeetingTodos meetings={meetings} />
               {mine.length > 0 && (
                 <TodoChecklist todos={mine}
                   onChange={(u) => { setMine(mine.map((t) => (t.id === u.id ? u : t))); if (canAssign) loadAssigning(); }}
-                  actions={canAssign ? (t) => <TransferTodo todo={t} people={everyone} onDone={transferred} /> : undefined} />
+                  actions={manages ? (t) => <TransferTodo todo={t} people={everyone} onDone={transferred} /> : undefined} />
               )}
             </div>
           )}
@@ -238,7 +247,9 @@ export default function TodosPage() {
                         <span className="mb-1 block font-semibold opacity-80">New to-do</span>
                         <input className="input" value={newText} onChange={(e) => setNewText(e.target.value)} maxLength={200}
                           placeholder="Restock the retail shelves" />
-                        <span className="mt-1 block text-xs opacity-60">It&apos;s saved so you can pick it from this group&apos;s list next time.</span>
+                        {(owner || group.role !== 'OWNER') && (
+                          <span className="mt-1 block text-xs opacity-60">It&apos;s saved so you can pick it from this group&apos;s list next time.</span>
+                        )}
                       </label>
                     )}
                     {savedItem && (
@@ -277,7 +288,7 @@ export default function TodosPage() {
         </form>
       )}
 
-      {canAssign && (
+      {manages && (
         <section className="card p-5">
           <h2 className="text-lg font-extrabold">Birthday and anniversary to-dos</h2>
           <p className="mt-1 text-sm opacity-70">
@@ -318,7 +329,7 @@ export default function TodosPage() {
                   <h3 className="text-sm font-extrabold opacity-80">{section.label}</h3>
                   <ul className="divide-y divide-[var(--border)] text-sm">
                     {section.todos.map((t) => (
-                      <AssignedRow key={t.id} todo={t} people={everyone} onTransfer={transferred} onRemove={() => void takeBack(t)} />
+                      <AssignedRow key={t.id} todo={t} people={everyone} onTransfer={manages ? transferred : undefined} onRemove={() => void takeBack(t)} />
                     ))}
                   </ul>
                 </div>
@@ -328,7 +339,7 @@ export default function TodosPage() {
         </section>
       )}
 
-      {canAssign && transfers.length > 0 && (
+      {manages && transfers.length > 0 && (
         <section className="card p-5">
           <h2 className="text-lg font-extrabold">Transfer record</h2>
           <p className="mt-1 text-sm opacity-70">{owner ? 'Every to-do that was moved to someone else.' : 'To-dos you moved, gave up, or were given.'}</p>
@@ -349,7 +360,7 @@ export default function TodosPage() {
 
 /** A to-do on someone's list, as whoever oversees it sees it. */
 function AssignedRow({ todo: t, people, onTransfer, onRemove }: {
-  todo: Todo; people: TodoPerson[]; onTransfer: (t: Todo) => void; onRemove?: () => void;
+  todo: Todo; people: TodoPerson[]; onTransfer?: (t: Todo) => void; onRemove?: () => void;
 }) {
   return (
     <li className="py-3">
@@ -363,7 +374,7 @@ function AssignedRow({ todo: t, people, onTransfer, onRemove }: {
         <p className="mt-0.5 text-xs font-semibold opacity-70">Not done yet</p>
       )}
       <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
-        <TransferTodo todo={t} people={people} onDone={onTransfer} />
+        {onTransfer && <TransferTodo todo={t} people={people} onDone={onTransfer} />}
         {onRemove && <button type="button" className="text-sm font-bold text-[var(--danger)] hover:underline" onClick={onRemove}>Remove</button>}
       </div>
     </li>

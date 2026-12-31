@@ -97,6 +97,19 @@ export default function StaffHomePage() {
   const today = new Date().getDay();
   const todayHours = dayHoursLabel(salon.hours[today]);
 
+  // Staff get these right after Your training, so the two stay together on a phone.
+  const newestVideos = isStaff && newest.length > 0 && (
+    <section>
+      <div className="mb-3 flex items-end justify-between">
+        <h2 className="text-lg font-extrabold">Newest videos</h2>
+        <Link href="/videos" className="text-sm font-semibold text-[var(--accent-strong)] hover:underline">See all videos</Link>
+      </div>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {newest.map((v) => <VideoCard key={v.id} video={v} />)}
+      </div>
+    </section>
+  );
+
   return (
     <div className="space-y-6">
       <div>
@@ -247,6 +260,8 @@ export default function StaffHomePage() {
           </section>
         )}
 
+        {!isOwner && newestVideos}
+
         {isOwner ? null : isStaff ? (
           <section className="card p-5">
             <div className="flex items-end justify-between gap-2">
@@ -302,17 +317,7 @@ export default function StaffHomePage() {
 
       {isManager && celebrations && <UpcomingCelebrations items={celebrations.upcoming} until={celebrations.upcomingUntil} />}
 
-      {isStaff && newest.length > 0 && (
-        <section>
-          <div className="mb-3 flex items-end justify-between">
-            <h2 className="text-lg font-extrabold">Newest videos</h2>
-            <Link href="/videos" className="text-sm font-semibold text-[var(--accent-strong)] hover:underline">See all videos</Link>
-          </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {newest.map((v) => <VideoCard key={v.id} video={v} />)}
-          </div>
-        </section>
-      )}
+      {isOwner && newestVideos}
 
       {isStaff && <InstallAppCard />}
 

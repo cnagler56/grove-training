@@ -129,7 +129,7 @@ class SalesCreditTests {
 	}
 
 	@Test
-	void creditsAreCheckedAndOnlyForThePayrollTab() throws Exception {
+	void creditsAreChecked() throws Exception {
 		stats.save(stat("Ava Stone", "10", "380"));
 		credit("Ava Stone", LocalDate.now().plusDays(2).toString(), "45", null).andExpect(status().isBadRequest());
 		credit("Nobody Here", "2026-11-24", "45", null).andExpect(status().isBadRequest());
@@ -139,15 +139,72 @@ class SalesCreditTests {
 		credit("ava stone", "2026-11-30", "30", null).andExpect(status().isCreated())
 			.andExpect(jsonPath("$.suName").value("Ava Stone"))
 			.andExpect(jsonPath("$.counted").value(false));
+	}
 
-		Cookie gm = signUp("gm@grove.test", "Gia", "Ray");
-		var u = users.findByEmail("gm@grove.test").orElseThrow();
-		u.setRoles(Role.GENERAL_MANAGER);
+	@Test
+	void managersAndGeneralManagersAddCreditsWithoutSeeingPay() throws Exception {
+		stats.save(stat("Ava Stone", "10", "380"));
+		for (Role role : List.of(Role.GENERAL_MANAGER, Role.MANAGER)) {
+			Cookie who = signUpAs(role);
+			mvc.perform(get("/api/me/permissions").cookie(who))
+				.andExpect(jsonPath("$.salesCredits").value(true)).andExpect(jsonPath("$.viewPayroll").value(false));
+			mvc.perform(get("/api/payroll/periods").cookie(who)).andExpect(status().isOk());
+			mvc.perform(post("/api/payroll/credits").cookie(who).contentType(MediaType.APPLICATION_JSON).content(CREDIT))
+				.andExpect(status().isCreated());
+			mvc.perform(get("/api/payroll/credits").param("checkDate", check.toString()).cookie(who))
+				.andExpect(jsonPath("$.credits.length()").value(1));
+			mvc.perform(delete("/api/payroll/credits/" + credits.findAll().get(0).getId()).cookie(who)).andExpect(status().isNoContent());
+			mvc.perform(get("/api/payroll/report").param("checkDate", check.toString()).cookie(who)).andExpect(status().isForbidden());
+		}
+		for (Role role : List.of(Role.LEAD, Role.STYLIST, Role.RECEPTIONIST)) {
+			Cookie who = signUpAs(role);
+			mvc.perform(get("/api/me/permissions").cookie(who)).andExpect(jsonPath("$.salesCredits").value(false));
+			mvc.perform(get("/api/payroll/periods").cookie(who)).andExpect(status().isForbidden());
+			mvc.perform(get("/api/payroll/credits").param("checkDate", check.toString()).cookie(who)).andExpect(status().isForbidden());
+			mvc.perform(post("/api/payroll/credits").cookie(who).contentType(MediaType.APPLICATION_JSON).content(CREDIT))
+				.andExpect(status().isForbidden());
+			mvc.perform(delete("/api/payroll/credits/1").cookie(who)).andExpect(status().isForbidden());
+		}
+	}
+
+	@Test
+	void onlyOwnersCreditThemselves() throws Exception {
+		stats.save(stat("Ava Stone", "10", "380"));
+		stats.save(stat("Gia Ray", "10", "380"));
+		stats.save(stat("Gee Ray", "10", "380"));
+		for (Role role : List.of(Role.GENERAL_MANAGER, Role.MANAGER)) {
+			Cookie who = signUpAs(role);
+			// By their own name, and by the Salon Ultimate name they're linked to.
+			var u = users.findByEmail(role.name().toLowerCase() + "@grove.test").orElseThrow();
+			u.setSalonUltimateName("Gee Ray");
+			users.save(u);
+			for (String self : List.of("Gia Ray", "gee ray")) {
+				mvc.perform(post("/api/payroll/credits").cookie(who).contentType(MediaType.APPLICATION_JSON)
+						.content(CREDIT.replace("Ava Stone", self)))
+					.andExpect(status().isForbidden());
+			}
+			mvc.perform(get("/api/payroll/credits").param("checkDate", check.toString()).cookie(who))
+				.andExpect(jsonPath("$.people.length()").value(1)).andExpect(jsonPath("$.people[0]").value("Ava Stone"));
+			u.setSalonUltimateName(null);
+			users.save(u);
+		}
+		assertThat(credits.findAll()).isEmpty();
+
+		var o = users.findByEmail("owner@grove.test").orElseThrow();
+		o.setSalonUltimateName("Gee Ray");
+		users.save(o);
+		credit("Gee Ray", "2026-11-24", "45", null).andExpect(status().isCreated());
+	}
+
+	private static final String CREDIT = "{\"suName\":\"Ava Stone\",\"date\":\"2026-11-24\",\"amount\":45}";
+
+	private Cookie signUpAs(Role role) throws Exception {
+		String email = role.name().toLowerCase() + "@grove.test";
+		Cookie c = signUp(email, "Gia", "Ray");
+		var u = users.findByEmail(email).orElseThrow();
+		u.setRoles(role);
 		users.save(u);
-		mvc.perform(get("/api/payroll/credits").param("checkDate", check.toString()).cookie(gm)).andExpect(status().isForbidden());
-		mvc.perform(post("/api/payroll/credits").cookie(gm).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"suName\":\"Ava Stone\",\"date\":\"2026-11-24\",\"amount\":45}"))
-			.andExpect(status().isForbidden());
+		return c;
 	}
 
 	private ResultActions credit(String name, String date, String amount, String note) throws Exception {

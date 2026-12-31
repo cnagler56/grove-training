@@ -83,7 +83,7 @@ export default function SalesCreditsCard({ checkDate, onChange }: { checkDate: s
       <div>
         <h2 className="text-lg font-extrabold">Sales credits</h2>
         <p className="mt-1 text-sm opacity-70">
-          Give a stylist credit for a service that wasn&apos;t rung up in Salon Ultimate, like your own haircut. It&apos;s
+          Give a stylist credit for a service that wasn&apos;t rung up in Salon Ultimate, like the owner&apos;s own haircut. It&apos;s
           added to that week&apos;s service sales, so their PPH, pay rate, and leaderboard sales go up.
         </p>
       </div>
@@ -110,7 +110,7 @@ export default function SalesCreditsCard({ checkDate, onChange }: { checkDate: s
             </label>
             <label className="block text-sm">
               <span className="mb-1 block font-semibold opacity-80">Note (optional)</span>
-              <input className="input" maxLength={200} value={note} placeholder="My haircut" onChange={(e) => setNote(e.target.value)} />
+              <input className="input" maxLength={200} value={note} placeholder="Owner's haircut" onChange={(e) => setNote(e.target.value)} />
             </label>
             <div className="sm:col-span-2 lg:col-span-4">
               <button type="submit" className="btn" disabled={busy || !name || !date || !amount}>

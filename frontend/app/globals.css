@@ -17,6 +17,8 @@
   --accent-strong: #2c5a82; /* darker steel blue: text on white, active states */
   --accent-soft: #dce7f1;
   --accent-ink: #ffffff;
+  --lead: #6b3fa0;          /* the Lead role badge */
+  --lead-soft: #ebe2f6;
   --success: #2e7d50;
   --success-soft: #dcf1e4;
   --warn: #a64d07;

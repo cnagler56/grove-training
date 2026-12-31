@@ -231,6 +231,8 @@ export interface MyPermissions {
   postUpdates: boolean;
   /** The Payroll notes tab: add deductions, additions, and comments. */
   payrollNotes: boolean;
+  /** The Sales credits card on the Payroll notes page. */
+  salesCredits: boolean;
   /** The Payroll tab: everything for a pay period. */
   viewPayroll: boolean;
   /** The monthly goals card on Home. */
@@ -466,7 +468,7 @@ export interface VacationPayQueue {
 }
 
 export type PermissionKey = 'VIEW_SCHEDULE' | 'EDIT_SCHEDULE' | 'APPROVE_SCHEDULE' | 'APPROVE_TIME_OFF' | 'CALL_INS' | 'POST_UPDATES'
-  | 'PAYROLL_NOTES' | 'VIEW_PAYROLL' | 'TIMECARD_ALERTS' | 'VIEW_GOALS' | 'VIEW_MARKETING' | 'MANAGE_MARKETING'
+  | 'PAYROLL_NOTES' | 'SALES_CREDITS' | 'VIEW_PAYROLL' | 'TIMECARD_ALERTS' | 'VIEW_GOALS' | 'VIEW_MARKETING' | 'MANAGE_MARKETING'
   | 'VIEW_LOYALTY' | 'VIEW_MISSED' | 'VIEW_BEST_DAYS' | 'VIEW_FAVORITES' | 'VIEW_PERSONAL_INFO' | 'VIEW_HIRING_TERMS'
   | 'EMPLOYMENT_RECORDS';
 
@@ -1734,10 +1736,10 @@ export const api = {
   /** Pick when a reviewed week posts on its own; null cancels it. */
   postScheduleAt: (weekStart: string, postAt: string | null) =>
     send<WeekSchedule>(`/api/schedule/${weekStart}/post-at`, 'PUT', { postAt }),
-  submitSchedule: (weekStart: string) => send<WeekSchedule>(`/api/schedule/${weekStart}/submit`, 'POST'),
-  scheduleLooksGood: (weekStart: string) => send<WeekSchedule>(`/api/schedule/${weekStart}/looks-good`, 'POST'),
+  submitSchedule: (weekStart: string) => send<WeekSchedule>(`/api/schedule/${weekStart}/submit`, 'POST').then(todosChanged),
+  scheduleLooksGood: (weekStart: string) => send<WeekSchedule>(`/api/schedule/${weekStart}/looks-good`, 'POST').then(todosChanged),
   sendBackSchedule: (weekStart: string, note: string) =>
-    send<WeekSchedule>(`/api/schedule/${weekStart}/send-back`, 'POST', { note }),
+    send<WeekSchedule>(`/api/schedule/${weekStart}/send-back`, 'POST', { note }).then(todosChanged),
   waitingSchedules: () => send<PendingWeek[]>('/api/schedule/waiting'),
 
   pushKey: () => send<{ publicKey: string }>('/api/push/key'),

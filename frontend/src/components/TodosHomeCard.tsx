@@ -1,14 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { useOpenTodos } from '@/src/lib/useOpenTodos';
+import { useOpenTodos, useSchedulesToReview } from '@/src/lib/useOpenTodos';
 import TodoChecklist from './TodoChecklist';
 
 const SHOWN = 5;
 
 /** Owners: right under the greeting, since the business and goals cards come before the list itself. */
 export function TodosHomeLine() {
-  const count = useOpenTodos(true).length;
+  const count = useOpenTodos(true).length + useSchedulesToReview(true).length;
   if (count === 0) return null;
   return (
     <Link href="/todos" className="card flex items-center justify-between gap-3 border-2 border-[var(--accent)] bg-[var(--accent-soft)] px-5 py-3 hover:underline">
