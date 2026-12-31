@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, type GoalList, type GoalMeasure, type MeetingGoal } from '@/src/lib/api';
 import { formatDate } from '@/src/lib/format';
 import { showReviewNumber } from '@/src/lib/reviews';
@@ -131,18 +131,62 @@ export default function GoalsView({ list, empty }: { list: GoalList; empty: stri
   );
 }
 
-/** In the meeting: earlier goals and how they're going, with a form to set, change, or stop them. */
-export function GoalEditor({ employeeId, employeeName }: { employeeId: number; employeeName: string }) {
-  const { goals: list, set, error: loadError } = useGoals(employeeId);
+/** A goal in the meeting's table, to look at. */
+export function GoalShown({ goal: g }: { goal: MeetingGoal }) {
+  return (
+    <>
+      <span className="font-bold">{showReviewNumber(g, g.target)}</span>
+      <GoalNote goal={g} />
+    </>
+  );
+}
+
+function GoalNote({ goal: g }: { goal: MeetingGoal }) {
+  return (
+    <span className="block text-[11px] opacity-70">
+      by {formatDate(g.reachBy, false)}
+      {g.weeksCounted > 0 && <span className="block">Met {g.weeksReached} of {g.weeksCounted} wks</span>}
+    </span>
+  );
+}
+
+type GoalSaving = ReturnType<typeof useGoalSaving>;
+
+/** Saves the goals typed into the meeting's table, one at a time, each as soon as its box is left. */
+export function useGoalSaving(employeeId: number | null, employeeName: string, list: GoalList | null, onGoals?: (g: GoalList) => void) {
   const { confirm } = useDialogs();
-  const [adding, setAdding] = useState(false);
-  const [changing, setChanging] = useState<number | null>(null);
+  const current = list?.goals.filter((g) => g.current) ?? [];
+  // One day for the whole list: the furthest one already set, or a few weeks out.
+  const latest = current.map((g) => g.reachBy).filter((d) => d > todayIso()).sort().at(-1);
+  const [picked, setPicked] = useState<string | null>(null);
+  const by = picked ?? latest ?? addDays(todayIso(), DEFAULT_WEEKS * 7);
   const [error, setError] = useState<string | null>(null);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
 
-  if (!list) return <p className={`text-sm ${loadError ? 'text-[var(--danger)]' : 'opacity-60'}`}>{loadError ?? 'Loading goals…'}</p>;
-  const current = list.goals.filter((g) => g.current);
-  const free = list.measures.filter((m) => !current.some((g) => g.measure === m.measure));
+  /** False if it didn't save; the reason shows under the table. */
+  function run(action: () => Promise<GoalList>): Promise<boolean> {
+    const next = queue.current.then(async () => {
+      setError(null);
+      try {
+        onGoals?.(await action());
+        return true;
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Could not save that goal');
+        return false;
+      }
+    });
+    queue.current = next;
+    return next;
+  }
 
+  async function save(measure: GoalMeasure, goal: MeetingGoal | undefined, target: number) {
+    if (!employeeId) return false;
+    return run(() => (goal
+      ? api.changeMeetingGoal(goal.id, target, goal.reachBy > todayIso() ? goal.reachBy : by)
+      : api.addMeetingGoal(employeeId, measure, target, by)));
+  }
+
+  /** Clearing a box: the goal goes away, once they've said yes. */
   async function stop(g: MeetingGoal) {
     const isNew = g.setOn === todayIso();
     if (!(await confirm({
@@ -150,123 +194,66 @@ export function GoalEditor({ employeeId, employeeName }: { employeeId: number; e
       message: isNew ? `${employeeName} won't see it anymore.` : `It moves to ${employeeName}'s past goals, and reminders about it stop.`,
       confirmLabel: isNew ? 'Remove goal' : 'Stop goal',
       danger: true,
-    }))) return;
+    }))) return false;
+    return run(() => api.stopMeetingGoal(g.id));
+  }
+
+  /** A new day moves every goal in the list to it, and any added after. */
+  function changeDate(day: string | null) {
+    if (!day) return;
+    setPicked(day);
     setError(null);
-    try {
-      set(await api.stopMeetingGoal(g.id));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not stop that goal');
+    for (const g of current) {
+      if (g.reachBy !== day) void run(() => api.changeMeetingGoal(g.id, g.target, day));
     }
   }
 
+  return { by, error, save, stop, changeDate };
+}
+
+/** A blank in the meeting's table. Typing a number sets the goal, a new number changes it, and clearing it stops it. */
+export function GoalInput({ measure: m, goal, saving }: { measure: GoalList['measures'][number]; goal?: MeetingGoal; saving: GoalSaving }) {
+  const saved = !goal ? '' : m.unit === 'CENTS' ? goal.target.toFixed(2) : String(goal.target);
+  const [text, setText] = useState(saved);
+  const [busy, setBusy] = useState(false);
+  const allowed = m.unit === 'NUMBER' ? /^\d*$/ : /^\d*\.?\d{0,2}$/;
+
+  async function leave() {
+    if (busy || (text === '' ? !goal : Number(text) === goal?.target)) return;
+    setBusy(true);
+    const done = text === '' ? await saving.stop(goal!) : await saving.save(m.measure, goal, Number(text));
+    // Kept their goal after all: put its number back. A number that didn't save stays, to fix.
+    if (!done && text === '') setText(saved);
+    setBusy(false);
+  }
+
   return (
-    <section className="rounded-xl border border-[var(--border)] p-4 text-sm">
-      <h3 className="font-extrabold">Goals for {employeeName}</h3>
-      <p className="mt-1 text-xs opacity-60">{employeeName} sees these on their Meetings tab as soon as you add them.</p>
-      {!list.linked ? (
-        <p className="mt-2 opacity-70">Goals need their account matched to a Salon Ultimate name. Set it on their Employee info profile.</p>
-      ) : (
-        <>
-          {current.length > 0 && (
-            <>
-              <ul className="divide-y divide-[var(--border)]">
-                {current.map((g) => (
-                  <GoalRow key={g.id} goal={g} through={list.through}>
-                    {changing === g.id ? (
-                      <GoalForm list={list} goal={g} onCancel={() => setChanging(null)}
-                        onSave={async (_, target, by) => { set(await api.changeMeetingGoal(g.id, target, by)); setChanging(null); }} />
-                    ) : (
-                      <div className="mt-2 flex gap-4 text-xs font-bold">
-                        <button type="button" className="py-1 text-[var(--accent-strong)] hover:underline" onClick={() => setChanging(g.id)}>Change</button>
-                        <button type="button" className="py-1 text-[var(--danger)] hover:underline" onClick={() => void stop(g)}>
-                          {g.setOn === todayIso() ? 'Remove' : 'Stop'}
-                        </button>
-                      </div>
-                    )}
-                  </GoalRow>
-                ))}
-              </ul>
-              <Freshness list={list} />
-            </>
-          )}
-          {adding ? (
-            <GoalForm list={{ ...list, measures: free }} onCancel={() => setAdding(false)}
-              onSave={async (measure, target, by) => { set(await api.addMeetingGoal(employeeId, measure, target, by)); setAdding(false); }} />
-          ) : free.length > 0 && (
-            <button type="button" className="btn-ghost mt-3" onClick={() => setAdding(true)}>{current.length ? 'Add another goal' : 'Set a goal'}</button>
-          )}
-        </>
-      )}
-      <PastGoals list={list} />
-      {error && <p className="mt-2 text-[var(--danger)]">{error}</p>}
-    </section>
+    <>
+      <span className="flex items-center justify-end gap-1">
+        {m.unit !== 'NUMBER' && <span className="opacity-60">$</span>}
+        <input className="input w-14 px-1.5 py-1 text-right sm:w-20" inputMode={m.unit === 'NUMBER' ? 'numeric' : 'decimal'} maxLength={8}
+          aria-label={`${m.label} goal each week${m.unit === 'NUMBER' ? '' : ', in dollars'}`} value={text} readOnly={busy}
+          onChange={(e) => { if (allowed.test(e.target.value)) setText(e.target.value); }}
+          onBlur={() => void leave()}
+          // Enter saves the goal, not the whole meeting.
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }} />
+      </span>
+      {busy ? <span className="block text-[11px] opacity-70">Saving…</span> : goal && <GoalNote goal={goal} />}
+    </>
   );
 }
 
-/** Not a form element: it sits inside the meeting's own form, which has its own Save. */
-function GoalForm({ list, goal, onSave, onCancel }: {
-  list: GoalList;
-  goal?: MeetingGoal;
-  onSave: (measure: GoalMeasure, target: number, by: string) => Promise<void>;
-  onCancel: () => void;
-}) {
-  const [measure, setMeasure] = useState<GoalMeasure>(goal?.measure ?? list.measures[0].measure);
-  const [target, setTarget] = useState(goal ? String(goal.target) : '');
-  const [by, setBy] = useState<string | null>(goal?.reachBy ?? addDays(todayIso(), DEFAULT_WEEKS * 7));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const picked = list.measures.find((m) => m.measure === measure);
-  const amount = Number(target);
-
-  async function save() {
-    if (!(amount > 0) || !by) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await onSave(measure, amount, by);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save that goal');
-      setBusy(false);
-    }
-  }
-
-  // Enter saves the goal, not the whole meeting.
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key !== 'Enter' || !(e.target instanceof HTMLInputElement)) return;
-    e.preventDefault();
-    void save();
-  };
-
+/** Under the table: the day to reach the goals by, and anything that went wrong saving one. */
+export function GoalDate({ saving, employeeName }: { saving: GoalSaving; employeeName: string }) {
   return (
-    <div className="mt-3 space-y-3 rounded-xl bg-[var(--surface-2)] p-4" onKeyDown={onKeyDown}>
-      <div className="grid gap-3 sm:grid-cols-3">
-        {goal ? null : (
-          <label className="block">
-            <span className="mb-1 block font-semibold opacity-80">Goal for</span>
-            <select className="input cursor-pointer" value={measure} onChange={(e) => setMeasure(e.target.value as GoalMeasure)}>
-              {list.measures.map((m) => <option key={m.measure} value={m.measure}>{m.label}</option>)}
-            </select>
-          </label>
-        )}
-        <label className="block">
-          <span className="mb-1 block font-semibold opacity-80">Each week{picked && picked.unit !== 'NUMBER' ? ', in dollars' : ''}</span>
-          <input className="input" inputMode="decimal" value={target}
-            onChange={(e) => { if (/^\d*\.?\d{0,2}$/.test(e.target.value)) setTarget(e.target.value); }} />
-          {!goal && picked?.latest && (
-            <span className="mt-1 block text-xs opacity-60">
-              {showReviewNumber(picked, picked.latest.value)} the week of {weekRangeLabel(picked.latest.weekStart)}
-            </span>
-          )}
-        </label>
-        <DateField label="Reach it by" value={by} onChange={setBy} />
+    <div className="mt-3 space-y-2">
+      {saving.error && <p className="font-semibold text-[var(--danger)]">{saving.error}</p>}
+      <div className="sm:ml-auto sm:max-w-52">
+        <DateField label="Reach the goals by" value={saving.by} onChange={saving.changeDate} />
       </div>
-      <div className="flex gap-2">
-        <button type="button" className="btn" disabled={busy || !(amount > 0) || !by} onClick={() => void save()}>
-          {busy ? 'Saving…' : goal ? 'Save goal' : 'Add goal'}
-        </button>
-        <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
-      </div>
-      {error && <p className="text-[var(--danger)]">{error}</p>}
+      <p className="text-xs opacity-60 sm:text-right">
+        Each goal saves when you leave its box, and {employeeName} sees it right away. Clear a box to stop that goal.
+      </p>
     </div>
   );
 }

@@ -8,7 +8,7 @@ import MeetingDue, { MeetingRhythm } from '@/src/components/MeetingDue';
 import MeetingFields from '@/src/components/MeetingFields';
 import ReviewNumbers from '@/src/components/ReviewNumbers';
 import HaircutTimes from '@/src/components/HaircutTimes';
-import GoalsView, { GoalEditor, GoalReminderSwitch, useGoals } from '@/src/components/MeetingGoals';
+import GoalsView, { GoalReminderSwitch, useGoals } from '@/src/components/MeetingGoals';
 import { useDialogs } from '@/src/components/Dialogs';
 import { TopicsToDiscuss, usePendingTopics } from '@/src/components/MeetingTopics';
 import MeetingList, { EmployeeMeetings } from '@/src/components/MeetingList';
@@ -84,7 +84,7 @@ function Meetings({ preset }: { preset: number | null }) {
     <div className="mx-auto max-w-3xl space-y-6">
       <h1 className="text-3xl font-extrabold tracking-tight">Meetings</h1>
 
-      {user && data.withMe?.openSince && <MeetingNow item={data.withMe} />}
+      {user && data.withMe?.openSince && <MeetingNow item={data.withMe} refresh={checks} />}
 
       {data.people.length > 0 && (
         <>
@@ -141,8 +141,8 @@ function Meetings({ preset }: { preset: number | null }) {
   );
 }
 
-/** The employee's side of a meeting in progress: the numbers their manager is looking at. */
-function MeetingNow({ item }: { item: MeetingAssignment }) {
+/** The employee's side of a meeting in progress: the numbers their manager is looking at, and goals as they're set. */
+function MeetingNow({ item, refresh }: { item: MeetingAssignment; refresh: number }) {
   return (
     <section className="card space-y-4 border-2 border-[var(--accent)] p-5">
       <div>
@@ -151,7 +151,7 @@ function MeetingNow({ item }: { item: MeetingAssignment }) {
           Started {formatDateTime(item.openSince)}. These are the numbers you&apos;re going over. The notes show here once {item.managerName} saves them.
         </p>
       </div>
-      <ReviewNumbers employeeId={item.employeeId} employeeName={item.employeeName} mine />
+      <ReviewNumbers employeeId={item.employeeId} employeeName={item.employeeName} mine refresh={refresh} />
       <HaircutTimes employeeId={item.employeeId} employeeName={item.employeeName} mine />
     </section>
   );
@@ -201,7 +201,7 @@ function PersonRow({ item, onOpen, onChanged }: { item: MeetingAssignment; onOpe
 
 /**
  * The manager's side. Picking someone shows their numbers to look over first; Start meeting shows the same
- * numbers to the employee and opens goals and notes.
+ * numbers to the employee and opens the notes and the goal boxes beside the numbers.
  */
 function MeetingForm({ people, employeeId, onEmployee, onChanged, onSaved }: {
   people: MeetingAssignment[];
@@ -313,11 +313,10 @@ function MeetingForm({ people, employeeId, onEmployee, onChanged, onSaved }: {
         </div>
       ))}
       {employee && <TopicsToDiscuss topics={pending.filter((t) => !checked.includes(t.id))} onCheck={employee.openSince ? checkOff : undefined} />}
-      {employee && <ReviewNumbers key={employee.employeeId} employeeId={employee.employeeId} employeeName={employee.employeeName} />}
+      {employee && <ReviewNumbers key={employee.employeeId} employeeId={employee.employeeId} employeeName={employee.employeeName} setsGoals={!!employee.openSince} />}
       {employee && <HaircutTimes key={`cuts-${employee.employeeId}`} employeeId={employee.employeeId} employeeName={employee.employeeName} />}
       {employee?.openSince && (
         <>
-          <GoalEditor key={`goals-${employee.employeeId}`} employeeId={employee.employeeId} employeeName={employee.employeeName} />
           <MeetingFields employeeName={employee.employeeName} date={date} notes={notes} onDate={setDate} onNotes={setNotes} />
           <div className="flex flex-wrap items-center gap-3">
             <button type="submit" className="btn" disabled={busy || !date || !notes.trim()}>{busy ? 'Saving…' : 'Save meeting'}</button>
