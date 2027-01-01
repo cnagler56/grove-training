@@ -11,6 +11,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
@@ -60,41 +61,60 @@ public class StatsService {
 	private final SalonUltimateClient salonUltimate;
 	private final PayService pay;
 	private final com.grove.Repository.SalesCreditRepository credits;
+	private final ClosedDayService closedDays;
 	private final ZoneId zone;
 
 	public StatsService(WeeklyStatRepository stats, StatsImportRepository imports, UserRepository users,
 			SalonUltimateClient salonUltimate, PayService pay, com.grove.Repository.SalesCreditRepository credits,
-			@Value("${app.time-zone:America/Chicago}") String zone) {
+			ClosedDayService closedDays, @Value("${app.time-zone:America/Chicago}") String zone) {
 		this.stats = stats;
 		this.imports = imports;
 		this.users = users;
 		this.salonUltimate = salonUltimate;
 		this.pay = pay;
 		this.credits = credits;
+		this.closedDays = closedDays;
 		this.zone = ZoneId.of(zone);
 	}
 
 	/** The Saturday that starts the most recent week that has ended. */
 	public LocalDate latestCompleteWeek() {
-		return latestCompleteWeek(LocalDateTime.now(zone));
+		LocalDateTime now = LocalDateTime.now(zone);
+		LocalDate thisWeek = now.toLocalDate().with(TemporalAdjusters.previousOrSame(DayOfWeek.SATURDAY));
+		return latestCompleteWeek(now, closedIn(thisWeek));
 	}
 
 	/**
 	 * A Saturday-to-Friday week is over 30 minutes after Friday's closing, when the daily
 	 * pull runs ({@link DailySalesService#pullTime}); before that, it's the week before.
+	 * When the salon is closed that Friday, it's over after the last day it was open.
 	 */
-	public static LocalDate latestCompleteWeek(LocalDateTime now) {
+	public static LocalDate latestCompleteWeek(LocalDateTime now, Set<LocalDate> closed) {
 		LocalDate thisWeek = now.toLocalDate().with(TemporalAdjusters.previousOrSame(DayOfWeek.SATURDAY));
-		return now.isBefore(DailySalesService.pullTime(thisWeek.plusDays(6))) ? thisWeek.minusWeeks(1) : thisWeek;
+		return now.isBefore(overAt(thisWeek, closed)) ? thisWeek.minusWeeks(1) : thisWeek;
+	}
+
+	/** When a week's numbers are all in. A week closed every day still waits for its Friday. */
+	private static LocalDateTime overAt(LocalDate week, Set<LocalDate> closed) {
+		for (int i = 6; i >= 0; i--) {
+			if (!closed.contains(week.plusDays(i))) return DailySalesService.pullTime(week.plusDays(i));
+		}
+		return DailySalesService.pullTime(week.plusDays(6));
+	}
+
+	private Set<LocalDate> closedIn(LocalDate week) {
+		return closedDays.closedBetween(week, week.plusDays(6)).keySet();
 	}
 
 	/**
 	 * Friday at 6:30pm, 30 minutes after Friday's 6pm closing (the owner's choice), with retries
 	 * that night and Saturday in case a timecard was still open or Salon Ultimate didn't answer.
+	 * The Thursday and earlier Friday runs are for a week that ended early because Friday is closed.
 	 * Once the week has pulled fine the later runs do nothing. Scheduled jobs run one at a time,
 	 * so this never overlaps the daily pull at the same minute.
 	 */
-	@Scheduled(cron = "0 30 18,20,22 * * FRI", zone = "${app.time-zone:America/Chicago}")
+	@Scheduled(cron = "0 30 20,22 * * THU", zone = "${app.time-zone:America/Chicago}")
+	@Scheduled(cron = "0 30 6,10,14,18,20,22 * * FRI", zone = "${app.time-zone:America/Chicago}")
 	@Scheduled(cron = "0 0 6,10,14,18 * * SAT", zone = "${app.time-zone:America/Chicago}")
 	public void pullLastWeek() {
 		LocalDate week = latestCompleteWeek();
@@ -112,8 +132,10 @@ public class StatsService {
 		CompletableFuture.runAsync(() -> importWeek(week));
 	}
 
+	/** Saved, and not before the week was over: a Friday marked closed and then opened after all needs pulling again. */
 	private boolean isDone(LocalDate week) {
-		return imports.findById(week).map(i -> i.getStatus() == Status.OK).orElse(false);
+		return imports.findById(week)
+			.map(i -> i.getStatus() == Status.OK && !i.getAttemptedAt().isBefore(overAt(week, closedIn(week)))).orElse(false);
 	}
 
 	/**

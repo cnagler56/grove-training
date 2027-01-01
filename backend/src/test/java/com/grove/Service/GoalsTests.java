@@ -90,7 +90,9 @@ class GoalsTests {
 		org.mockito.Mockito.when(salonUltimate.isConfigured()).thenReturn(true);
 		org.mockito.Mockito.when(salonUltimate.detailedServiceByEmployee(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 19)))
 			.thenReturn(SalonUltimateReportTest.DETAILED_SERVICE);
-		goals.set(nov, new GoalsService.Goals(new BigDecimal("30000"), 60, 80, new BigDecimal("2.00")));
+		// Saved directly: owners can't set goals for a month this long ago.
+		settings.save(new com.grove.Domain.AppSetting(GoalsService.KEY_PREFIX + nov,
+			GoalsService.format(new GoalsService.Goals(new BigDecimal("30000"), 60, 80, new BigDecimal("2.00")))));
 		goals.refreshCounts(nov, today);
 	}
 
@@ -175,13 +177,13 @@ class GoalsTests {
 
 	@Test
 	void ownersSetGoalsAndSettingsDecideWhoSeesThem() throws Exception {
-		mvc.perform(put("/api/owner/goals/2026-12").cookie(owner).contentType(MediaType.APPLICATION_JSON)
+		mvc.perform(put("/api/owner/goals/" + YearMonth.now()).cookie(owner).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"sales\":45000,\"waxes\":70,\"treatments\":null,\"ppg\":12.5}"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.sales").value(45000))
 			.andExpect(jsonPath("$.treatments").doesNotExist());
-		mvc.perform(get("/api/owner/goals/2026-12").cookie(owner)).andExpect(jsonPath("$.waxes").value(70));
-		mvc.perform(put("/api/owner/goals/2026-12").cookie(login("max@grove.test")).contentType(MediaType.APPLICATION_JSON)
+		mvc.perform(get("/api/owner/goals/" + YearMonth.now()).cookie(owner)).andExpect(jsonPath("$.waxes").value(70));
+		mvc.perform(put("/api/owner/goals/" + YearMonth.now()).cookie(login("max@grove.test")).contentType(MediaType.APPLICATION_JSON)
 			.content("{\"sales\":1}")).andExpect(status().isForbidden());
 
 		// Managers see the card by default; stylists don't until the owner allows it.

@@ -119,18 +119,16 @@ public class PayrollService {
 	}
 
 	public PayPeriods periods() {
-		return periodsAround(payrollDay(LocalDateTime.now(zone)));
+		return periodsAround(payrollDay(LocalDate.now(zone), statsService.latestCompleteWeek()));
 	}
 
 	/**
-	 * The day that picks the default period. A week is over 30 minutes after Friday's closing,
-	 * when it's pulled, so from then on Friday counts as Saturday and the new period shows.
+	 * The day that picks the default period. Once this week is over (30 minutes after closing on its
+	 * last open day, when it's pulled) today counts as the Saturday after it, so the new period shows.
 	 */
-	public static LocalDate payrollDay(LocalDateTime now) {
-		LocalDate today = now.toLocalDate();
-		boolean afterFridayPull = today.getDayOfWeek() == java.time.DayOfWeek.FRIDAY
-			&& !now.isBefore(DailySalesService.pullTime(today));
-		return afterFridayPull ? today.plusDays(1) : today;
+	public static LocalDate payrollDay(LocalDate today, LocalDate latestCompleteWeek) {
+		LocalDate next = latestCompleteWeek.plusWeeks(1);
+		return today.isBefore(next) ? next : today;
 	}
 
 	/** Who notes can be written for: everyone active on the schedule, by name. */

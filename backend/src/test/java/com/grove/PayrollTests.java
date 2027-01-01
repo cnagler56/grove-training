@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.LocalDate;
+import java.util.Set;
 
 import jakarta.servlet.http.Cookie;
 
@@ -73,6 +74,26 @@ class PayrollTests {
 		check = service.periods().defaultCheckDate();
 	}
 
+	private static LocalDate payrollDay(java.time.LocalDateTime now, LocalDate... closed) {
+		return PayrollService.payrollDay(now.toLocalDate(), com.grove.Service.StatsService.latestCompleteWeek(now, Set.of(closed)));
+	}
+
+	@Test
+	void aClosedFridayEndsThePayPeriodAfterTheLastOpenDay() {
+		// New Year's Day is the Friday the Jan 8 check's period ends on. Thursday closes at 8.
+		LocalDate friday = LocalDate.of(2027, 1, 1);
+		LocalDate thursday = friday.minusDays(1);
+		var ready = com.grove.Service.DailySalesService.pullTime(thursday);
+		assertThat(payrollDay(ready.minusMinutes(1), friday)).isEqualTo(thursday);
+		assertThat(payrollDay(ready, friday)).isEqualTo(LocalDate.of(2027, 1, 2));
+		assertThat(payrollDay(friday.atTime(8, 0), friday)).isEqualTo(LocalDate.of(2027, 1, 2));
+		assertThat(PayrollService.defaultCheckDate(payrollDay(friday.atTime(8, 0), friday))).isEqualTo(LocalDate.of(2027, 1, 8));
+		// Thursday closed too: done after Wednesday. Open that Friday: still waits for it.
+		assertThat(payrollDay(thursday.atTime(8, 0), friday, thursday)).isEqualTo(LocalDate.of(2027, 1, 2));
+		assertThat(payrollDay(friday.atTime(8, 0))).isEqualTo(friday);
+		assertThat(payrollDay(friday.atTime(8, 0), thursday)).isEqualTo(friday);
+	}
+
 	@Test
 	void periodsAreKeyedByCheckDateAndDefaultToTheLatestFinishedOne() {
 		// The Nov 13 check pays Sat Oct 24 to Fri Nov 6.
@@ -90,14 +111,14 @@ class PayrollTests {
 		// A week is over 30 minutes after Friday's 6pm closing, when it's pulled: from Friday
 		// 6:30pm the new period is the default, and that week counts as the latest finished one.
 		var friday = LocalDate.of(2026, 11, 20);
-		assertThat(PayrollService.payrollDay(friday.atTime(18, 29))).isEqualTo(friday);
-		assertThat(PayrollService.payrollDay(friday.atTime(18, 30))).isEqualTo(friday.plusDays(1));
-		assertThat(PayrollService.defaultCheckDate(PayrollService.payrollDay(friday.atTime(18, 30)))).isEqualTo(LocalDate.of(2026, 11, 27));
-		assertThat(PayrollService.payrollDay(LocalDate.of(2026, 11, 19).atTime(23, 0))).isEqualTo(LocalDate.of(2026, 11, 19));
-		assertThat(com.grove.Service.StatsService.latestCompleteWeek(friday.atTime(18, 29))).isEqualTo(LocalDate.of(2026, 11, 7));
-		assertThat(com.grove.Service.StatsService.latestCompleteWeek(friday.atTime(18, 30))).isEqualTo(LocalDate.of(2026, 11, 14));
-		assertThat(com.grove.Service.StatsService.latestCompleteWeek(LocalDate.of(2026, 11, 21).atTime(6, 0))).isEqualTo(LocalDate.of(2026, 11, 14));
-		assertThat(com.grove.Service.StatsService.latestCompleteWeek(LocalDate.of(2026, 11, 18).atTime(12, 0))).isEqualTo(LocalDate.of(2026, 11, 7));
+		assertThat(payrollDay(friday.atTime(18, 29))).isEqualTo(friday);
+		assertThat(payrollDay(friday.atTime(18, 30))).isEqualTo(friday.plusDays(1));
+		assertThat(PayrollService.defaultCheckDate(payrollDay(friday.atTime(18, 30)))).isEqualTo(LocalDate.of(2026, 11, 27));
+		assertThat(payrollDay(LocalDate.of(2026, 11, 19).atTime(23, 0))).isEqualTo(LocalDate.of(2026, 11, 19));
+		assertThat(com.grove.Service.StatsService.latestCompleteWeek(friday.atTime(18, 29), Set.of())).isEqualTo(LocalDate.of(2026, 11, 7));
+		assertThat(com.grove.Service.StatsService.latestCompleteWeek(friday.atTime(18, 30), Set.of())).isEqualTo(LocalDate.of(2026, 11, 14));
+		assertThat(com.grove.Service.StatsService.latestCompleteWeek(LocalDate.of(2026, 11, 21).atTime(6, 0), Set.of())).isEqualTo(LocalDate.of(2026, 11, 14));
+		assertThat(com.grove.Service.StatsService.latestCompleteWeek(LocalDate.of(2026, 11, 18).atTime(12, 0), Set.of())).isEqualTo(LocalDate.of(2026, 11, 7));
 
 		var periods = PayrollService.periodsAround(LocalDate.of(2026, 11, 11));
 		assertThat(periods.periods()).extracting(x -> x.checkDate()).contains(LocalDate.of(2026, 11, 13), LocalDate.of(2026, 10, 30));
