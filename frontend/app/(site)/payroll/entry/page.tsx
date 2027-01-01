@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { api, type PayrollEntry, type PayrollPayWeek } from '@/src/lib/api';
+import { api, type PayrollEntry, type PayrollEntryPerson, type PayrollPayWeek } from '@/src/lib/api';
 import { formatDate, moneyCents } from '@/src/lib/format';
 import { ADP_SIGN_IN_URL, NOTE_KIND, halfScreen, signedAmount } from '@/src/lib/payroll';
 import { roleLabel } from '@/src/lib/roles';
@@ -26,8 +26,47 @@ function saveSpot(checkDate: string, i: number) {
   }
 }
 
+const seenKey = (checkDate: string) => `payrollEntrySeen:${checkDate}`;
+
+/** The boxes already clicked for this pay period, by their `key`. */
+function savedSeen(checkDate: string): string[] {
+  try {
+    const saved: unknown = JSON.parse(window.localStorage.getItem(seenKey(checkDate)) ?? '[]');
+    return Array.isArray(saved) ? saved.filter((k): k is string => typeof k === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveSeen(checkDate: string, seen: string[]) {
+  try {
+    window.localStorage.setItem(seenKey(checkDate), JSON.stringify(seen));
+  } catch {
+    // Not saved; they click them again next time.
+  }
+}
+
+interface Box { label: string; value: string; on: boolean; key: string }
+
+/** Someone's four boxes. A changed amount or a different note gives a box a new key, so it has to be clicked again. */
+function boxesFor(p: PayrollEntryPerson): Box[] {
+  const box = (label: string, amount: number, value: string, kind?: string): Box => ({
+    label, value, on: amount > 0,
+    key: [p.name, label, amount, ...p.notes.filter((n) => n.kind === kind).map((n) => `${n.id}:${n.amount}`)].join('|'),
+  });
+  return [
+    box('Paid time off', p.ptoHours, `${hrs(p.ptoHours)} hrs`),
+    box('Additions', p.additions, moneyCents(p.additions), 'ADDITION'),
+    box('Bonuses', p.bonuses, moneyCents(p.bonuses), 'BONUS'),
+    box('Deductions', p.deductions, moneyCents(p.deductions), 'DEDUCTION'),
+  ];
+}
+
 /** Edge says "Edg/" in its user agent; Chrome and others don't. */
 const inEdge = () => /\bEdg\//.test(navigator.userAgent);
+
+/** The microsoft-edge: link looks like leaving the page to the browser; the closing warning skips it. */
+let openingAdp = false;
 
 /**
  * Opens ADP's sign-in in Microsoft Edge, the only browser the owner's ADP login works in.
@@ -40,6 +79,8 @@ function openAdp() {
     const w = window.open(ADP_SIGN_IN_URL, 'grove-adp', halfScreen('right').features);
     w?.focus();
   } else {
+    openingAdp = true;
+    window.setTimeout(() => { openingAdp = false; }, 1000);
     window.location.assign(`microsoft-edge:${ADP_SIGN_IN_URL}`);
   }
 }
@@ -47,13 +88,17 @@ function openAdp() {
 /**
  * A small window for entering payroll into ADP: one person at a time with everything
  * to enter for them, and Next to move on. Opened from the Payroll tab on the left half
- * of the screen; ADP opens on the right half.
+ * of the screen; ADP opens on the right half. Each box with something in it has to be
+ * clicked before moving to anyone else.
  */
 export default function PayrollEntryPage() {
   const [entry, setEntry] = useState<PayrollEntry | null>(null);
   const [checkDate, setCheckDate] = useState('');
   const [index, setIndex] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [seen, setSeen] = useState<string[]>([]);
+  // They tried to leave with a box not clicked yet.
+  const [stopped, setStopped] = useState(false);
 
   useEffect(() => {
     // A window this page opened itself can be moved; one opened from the Payroll tab can too.
@@ -68,18 +113,46 @@ export default function PayrollEntryPage() {
     const load = (d: string) => api.payrollEntry(d).then((e) => {
       setEntry(e);
       setCheckDate(d);
+      setSeen(savedSeen(d));
       setIndex(Math.min(savedSpot(d), Math.max(0, e.people.length - 1)));
     });
     (asked ? load(asked) : api.payPeriods().then((p) => load(p.defaultCheckDate)))
       .catch((e) => setError(e.message));
   }, []);
 
+  const person = entry?.people[index];
+  const boxes = person ? boxesFor(person) : [];
+  const waiting = boxes.filter((b) => b.on && !seen.includes(b.key));
+  const held = waiting.length > 0;
+
   const go = useCallback((to: number) => {
     if (!entry) return;
     const next = Math.max(0, Math.min(entry.people.length - 1, to));
+    if (next === index) return;
+    if (held) {
+      setStopped(true);
+      return;
+    }
+    setStopped(false);
     setIndex(next);
     saveSpot(checkDate, next);
-  }, [entry, checkDate]);
+  }, [entry, checkDate, index, held]);
+
+  function toggle(b: Box) {
+    const next = seen.includes(b.key) ? seen.filter((k) => k !== b.key) : [...seen, b.key];
+    setSeen(next);
+    saveSeen(checkDate, next);
+  }
+
+  // Closing the window: only the browser's own warning is allowed here.
+  useEffect(() => {
+    if (!held) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      if (!openingAdp) e.preventDefault();
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [held]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -156,12 +229,14 @@ export default function PayrollEntryPage() {
               </table>
             )}
 
-            <dl className="grid grid-cols-4 gap-2 text-center">
-              <Total label="Paid time off" value={`${hrs(p.ptoHours)} hrs`} on={p.ptoHours > 0} />
-              <Total label="Additions" value={moneyCents(p.additions)} on={p.additions > 0} />
-              <Total label="Bonuses" value={moneyCents(p.bonuses)} on={p.bonuses > 0} />
-              <Total label="Deductions" value={moneyCents(p.deductions)} on={p.deductions > 0} />
-            </dl>
+            <div className="grid grid-cols-4 gap-2 text-center">
+              {boxes.map((b) => <Total key={b.label} box={b} seen={seen.includes(b.key)} missed={stopped} onClick={() => toggle(b)} />)}
+            </div>
+            {held && (
+              <p role="status" className={`text-xs font-semibold ${stopped ? 'text-[var(--danger)]' : 'opacity-70'}`}>
+                {stopped ? 'Before you leave' : 'Before moving on'}, click {waiting.map((b) => b.label).join(', ')} to acknowledge {waiting.length === 1 ? 'it' : 'each one'}.
+              </p>
+            )}
             {p.pendingPtoHours > 0 && (
               <p className="text-xs font-semibold text-[var(--warn)]">
                 {hrs(p.pendingPtoHours)} more paid time off hours are waiting for approval and aren&apos;t counted.
@@ -181,7 +256,7 @@ export default function PayrollEntryPage() {
             )}
           </section>
 
-          {last && <p className="text-center text-xs font-semibold text-[var(--success)]">That&apos;s everyone for this pay period.</p>}
+          {last && !held && <p className="text-center text-xs font-semibold text-[var(--success)]">That&apos;s everyone for this pay period.</p>}
           <p className="text-center text-xs opacity-50">The left and right arrow keys also move between people.</p>
         </>
       )}
@@ -205,11 +280,21 @@ function Line({ label, w1, w2, show, strong }: {
   );
 }
 
-function Total({ label, value, on }: { label: string; value: string; on: boolean }) {
+/** One of the four boxes. With something in it, it's a button to click once it's dealt with; clicking again undoes that. */
+function Total({ box: b, seen, missed, onClick }: { box: Box; seen: boolean; missed: boolean; onClick: () => void }) {
+  const inside = (
+    <>
+      <span className="block text-[11px] font-semibold uppercase tracking-wide opacity-70">{b.label}</span>
+      <span className="block font-extrabold tabular-nums">{b.value}</span>
+    </>
+  );
+  if (!b.on) return <div className="rounded-lg border-2 border-transparent bg-[var(--surface-2)] p-2 opacity-60">{inside}</div>;
   return (
-    <div className={`rounded-lg p-2 ${on ? 'bg-[var(--accent-soft)]' : 'bg-[var(--surface-2)] opacity-60'}`}>
-      <dt className="text-[11px] font-semibold uppercase tracking-wide opacity-70">{label}</dt>
-      <dd className="font-extrabold tabular-nums">{value}</dd>
-    </div>
+    <button type="button" aria-pressed={seen} onClick={onClick}
+      className={`cursor-pointer rounded-lg border-2 p-2 ${seen ? 'border-[var(--success)] bg-[var(--surface-2)]'
+        : `bg-[var(--accent-soft)] ${missed ? 'border-[var(--danger)]' : 'border-[var(--accent)]'}`}`}>
+      {inside}
+      <span className={`block text-[11px] font-bold ${seen ? 'text-[var(--success)]' : 'text-[var(--accent-strong)]'}`}>{seen ? 'Acknowledged' : 'Click'}</span>
+    </button>
   );
 }
